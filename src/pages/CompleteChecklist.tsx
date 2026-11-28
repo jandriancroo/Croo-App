@@ -58,7 +58,7 @@ interface ChecklistItem {
   options: any;
   is_required: boolean;
   requires_temperature_validation?: boolean;
-  /** freezer / refrigerator / walk_in / line / hot_holding / reheating, or null. */
+  /** freezer / refrigerator / walk_in / line / hot_holding / reheating / tempering_freezer, or null. */
   equipment_type?: string | null;
   reference_image_url?: string;
   reference_link?: string;

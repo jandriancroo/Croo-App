@@ -199,10 +199,10 @@ export function ChecklistItemInspector({ item, onChange, onEnter, onDuplicate, o
             </span>
           </span>
           <Select value={item.equipment_type || 'none'} onValueChange={(v) => set({ equipment_type: v === 'none' ? null : (v as EquipmentType) })}>
-            <SelectTrigger className="min-h-11 w-40" aria-label="Equipment"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="min-h-11 h-auto w-40 shrink-0 [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:text-left" aria-label="Equipment"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">Not set</SelectItem>
-              {EQUIPMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{TEMP_BANDS[t].label}</SelectItem>)}
+              {EQUIPMENT_TYPES.map((t) => <SelectItem key={t} value={t}>{TEMP_BANDS[t].label} ({safeRangeText(t)})</SelectItem>)}
             </SelectContent>
           </Select>
         </div>

@@ -10,7 +10,7 @@
 // borderline  = hot tags only: just under the line gets ONE retake prompt;
 //               a retake (or a typed number) still under the line saves FAILED.
 
-export type EquipmentType = 'freezer' | 'refrigerator' | 'walk_in' | 'line' | 'hot_holding' | 'reheating';
+export type EquipmentType = 'freezer' | 'refrigerator' | 'walk_in' | 'line' | 'hot_holding' | 'reheating' | 'tempering_freezer';
 
 export interface TempBand {
   label: string;
@@ -55,6 +55,11 @@ export const TEMP_BANDS: Record<EquipmentType, TempBand> = {
     label: 'Reheating', plural: 'reheating', hot: true,
     compliance: { min: 165, max: null }, possible: { min: 60, max: 250 }, borderlineFrom: 160,
     tip: 'Check the oven or reheat unit is at temp and food is reheated long enough. Food must reach 165°F within 2 hours.',
+  },
+  tempering_freezer: {
+    label: 'Tempering freezer', plural: 'tempering freezers', hot: false,
+    compliance: { min: 18, max: 24 }, possible: { min: 0, max: 40 },
+    tip: 'Check the thermostat setpoint and that the door closes fully. Bases should stay between 18 and 24°F. Call for service if it stays outside that range.',
   },
 };
 

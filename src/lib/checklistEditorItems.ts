@@ -18,7 +18,7 @@ export interface EditorItem {
   item_type: EditorItemType | string;
   is_required: boolean;
   temperature_alert_enabled?: boolean;
-  /** Temp tasks: freezer / refrigerator / walk_in / line / hot_holding / reheating, or null (broad check). */
+  /** Temp tasks: freezer / refrigerator / walk_in / line / hot_holding / reheating / tempering_freezer, or null (broad check). */
   equipment_type?: EquipmentType | null;
   options?: string[] | { minPhotos?: number } | null;
   reference_image_url?: string | null;

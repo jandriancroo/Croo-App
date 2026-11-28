@@ -827,6 +827,13 @@
       "when": 1795896672615,
       "tag": "0117_admin_unsend_message",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1795906553386,
+      "tag": "0118_tempering_freezer_equipment_type",
+      "breakpoints": true
     }
   ]
 }
