@@ -1,1 +1,1 @@
-- Chat message deletion is only ChatWindow multi-select (max 5, own messages, canUnsend) plus a confirm dialog; MessageBubble never unsends directly. Why: prevents accidental long-press deletes.
+- Chat bubbles show ReactionPicker, Reply and a tap/long-press menu; ChatWindow confirms one deletion through useChatActions. Own deletion keeps canUnsend; other-sender deletion uses admin_unsend_message and exact protected sender roles, never announcement chats. Why: prevent accidental deletion and cross-store moderation without bulk selection.

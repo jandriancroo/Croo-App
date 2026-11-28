@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { toast } from 'sonner';
 import { compressImage, uploadWithRetry } from '@/utils/imageCompression';
 import type { Message } from './useChatWindowData';
-import { sendChatMessage, pushChatMessage, unsendMessage } from '@/lib/chatMessages';
+import { sendChatMessage, pushChatMessage, unsendMessage, adminUnsendMessage } from '@/lib/chatMessages';
 
 interface UseChatActionsOptions {
   chatId: string;
@@ -175,41 +175,24 @@ export function useChatActions({
     }
   }, [chatId, onChatDeleted]);
 
-  const handleUnsendMessage = useCallback(async (messageId: string) => {
+  const handleUnsendMessage = useCallback(async (messageId: string, asAdmin = false) => {
+    if (!currentUserId) return false;
     try {
-      await unsendMessage(messageId, currentUserId!);
+      if (asAdmin) await adminUnsendMessage(messageId);
+      else await unsendMessage(messageId, currentUserId);
 
       // Optimistic update
       queryClient.setQueryData(['chat-messages', chatId], (old: Message[] | undefined) => {
         if (!old) return [];
-        return old.map(m => m.id === messageId ? { ...m, is_deleted_for_everyone: true, content: null, attachment_url: null } : m);
+        return old.map(m => m.id === messageId ? { ...m, is_deleted_for_everyone: true, content: null, attachment_url: null, attachment_type: null } : m);
       });
 
       toast.success('Message removed for everyone');
+      return true;
     } catch (error: any) {
       console.error('Error unsending message:', error);
       toast.error('Failed to remove message');
-    }
-  }, [currentUserId, chatId, queryClient]);
-
-  /** Multi-select delete-for-everyone. Only called after the confirm box is accepted. */
-  const handleUnsendMessages = useCallback(async (messageIds: string[]) => {
-    if (!currentUserId || messageIds.length === 0) return;
-    const results = await Promise.allSettled(messageIds.map(id => unsendMessage(id, currentUserId)));
-    const done = messageIds.filter((_, i) => results[i].status === 'fulfilled');
-    if (done.length) {
-      const doneSet = new Set(done);
-      queryClient.setQueryData(['chat-messages', chatId], (old: Message[] | undefined) => {
-        if (!old) return [];
-        return old.map(m => doneSet.has(m.id) ? { ...m, is_deleted_for_everyone: true, content: null, attachment_url: null } : m);
-      });
-    }
-    const failed = messageIds.length - done.length;
-    if (failed === 0) {
-      toast.success(done.length === 1 ? 'Message removed for everyone' : `${done.length} messages removed for everyone`);
-    } else {
-      results.forEach(r => { if (r.status === 'rejected') console.error('Error unsending message:', r.reason); });
-      toast.error(done.length ? `${done.length} removed, ${failed} failed` : 'Failed to remove messages');
+      return false;
     }
   }, [currentUserId, chatId, queryClient]);
 
@@ -260,7 +243,6 @@ export function useChatActions({
     
     handleDeleteChat,
     handleUnsendMessage,
-    handleUnsendMessages,
     handleFileUpload,
   };
 }

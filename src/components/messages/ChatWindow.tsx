@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Settings, Trash2, Megaphone, Users, Loader2, ChevronDown, CheckCheck } from 'lucide-react';
@@ -29,6 +29,9 @@ import {
 } from '@/components/ui/dialog';
 import { useChatWindowData, type ChatDetails } from '@/hooks/useChatWindowData';
 import { useChatActions } from '@/hooks/useChatActions';
+import { useQuery } from '@tanstack/react-query';
+import { canDeleteChatMessage } from '@/lib/chatMessages';
+import type { Message } from '@/hooks/useChatWindowData';
 
 const MobileScroller = forwardRef<HTMLDivElement, React.HTMLProps<HTMLDivElement>>((props, ref) => (
   <div
@@ -85,50 +88,40 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
     onChatDeleted,
   });
 
-  const displayMessages = messages;
-
-  // Multi-select delete-for-everyone (admins, own messages only, max 5, always confirmed).
-  const MAX_SELECT = 5;
-  const [selectMode, setSelectMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [deletingSelected, setDeletingSelected] = useState(false);
-
-  const exitSelect = useCallback(() => {
-    setSelectMode(false);
-    setSelectedIds([]);
-    setConfirmDeleteOpen(false);
-  }, []);
-
-  useEffect(() => { exitSelect(); }, [chatId, exitSelect]);
-
-  const toggleSelect = useCallback((m: { id: string }) => {
-    setSelectedIds(prev => {
-      if (prev.includes(m.id)) return prev.filter(id => id !== m.id);
-      if (prev.length >= MAX_SELECT) {
-        toast.error(`You can delete up to ${MAX_SELECT} messages at a time`);
-        return prev;
-      }
-      return [...prev, m.id];
-    });
-  }, []);
-
-  const startSelect = useCallback((m: { id: string }) => {
-    setSelectMode(true);
-    setSelectedIds([m.id]);
-  }, []);
-
-  const selectedMessages = displayMessages.filter(m => selectedIds.includes(m.id));
-
-  const confirmDeleteSelected = useCallback(async () => {
-    setDeletingSelected(true);
+  const [deleteMessage, setDeleteMessage] = useState<Message | null>(null);
+  const [deletingMessage, setDeletingMessage] = useState(false);
+  const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
+  useEffect(() => { setDeleteMessage(null); setRemovedIds(new Set()); }, [chatId]);
+  const displayMessages = useMemo(() => messages.map(m => removedIds.has(m.id)
+    ? { ...m, is_deleted_for_everyone: true, content: null, attachment_url: null, attachment_type: null } : m), [messages, removedIds]);
+  const senderIds = useMemo(() => Array.from(new Set(messages.map(m => m.sender_id))).sort(), [messages]);
+  const { data: senderRoles } = useQuery({
+    queryKey: ['chat-sender-roles', chatId, currentUserId, senderIds],
+    enabled: isAdmin && !!currentUserId && !chatDetails?.is_announcement && senderIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('user_roles').select('user_id, role').in('user_id', senderIds);
+      if (error) throw error;
+      const roles: Record<string, string[]> = Object.fromEntries(senderIds.map(id => [id, []]));
+      for (const row of data ?? []) roles[row.user_id]?.push(row.role);
+      return roles;
+    },
+  });
+  const requestDelete = useCallback((m: Message) => {
+    if (canDeleteChatMessage({ isOwnMessage: m.sender_id === currentUserId, canUnsend: isAdmin,
+      isAnnouncement: !!chatDetails?.is_announcement, isPending: m.isPending,
+      isDeleted: removedIds.has(m.id), senderRoles: senderRoles?.[m.sender_id] })) setDeleteMessage(m);
+  }, [currentUserId, isAdmin, chatDetails?.is_announcement, removedIds, senderRoles]);
+  const confirmDeleteMessage = async () => {
+    if (!deleteMessage || deletingMessage) return;
+    setDeletingMessage(true);
     try {
-      await actions.handleUnsendMessages(selectedIds);
-    } finally {
-      setDeletingSelected(false);
-      exitSelect();
-    }
-  }, [actions, selectedIds, exitSelect]);
+      const ok = await actions.handleUnsendMessage(deleteMessage.id, deleteMessage.sender_id !== currentUserId);
+      if (ok) {
+        setRemovedIds(prev => new Set([...prev, deleteMessage.id]));
+        setDeleteMessage(null);
+      }
+    } finally { setDeletingMessage(false); }
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -315,10 +308,8 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
                     onReaction={actions.handleReaction}
                     onReply={setReplyToMessage}
                     onImageClick={setViewingImage}
-                    selectMode={selectMode}
-                    isSelected={selectedIds.includes(message.id)}
-                    onToggleSelect={toggleSelect}
-                    onStartSelect={startSelect}
+                    senderRoles={senderRoles?.[message.sender_id]}
+                    onDelete={requestDelete}
                     sending={sending}
                   />
                 </div>
@@ -337,21 +328,8 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
         </div>
       )}
 
-      {/* Multi-select delete bar */}
-      {selectMode && (
-        <div className="border-t border-border px-4 py-3 flex items-center gap-3 bg-background" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
-          <span className="text-sm font-medium flex-1">{selectedIds.length} of {MAX_SELECT} selected</span>
-          <Button variant="ghost" onClick={exitSelect}>Cancel</Button>
-          {selectedIds.length > 0 && (
-            <Button variant="destructive" onClick={() => setConfirmDeleteOpen(true)}>
-              <Trash2 className="h-4 w-4 mr-1.5" /> Delete
-            </Button>
-          )}
-        </div>
-      )}
-
       {/* Input */}
-      {!chatDetails?.is_announcement && !selectMode && (
+      {!chatDetails?.is_announcement && (
         <IMessageInput
           value={newMessage}
           onChange={setNewMessage}
@@ -384,34 +362,21 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Delete selected messages confirmation */}
-      <AlertDialog open={confirmDeleteOpen} onOpenChange={(o) => { if (!deletingSelected) setConfirmDeleteOpen(o); }}>
+      <AlertDialog open={!!deleteMessage} onOpenChange={open => { if (!open && !deletingMessage) setDeleteMessage(null); }}>
         <AlertDialogContent className="duo-popup">
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {selectedIds.length} {selectedIds.length === 1 ? 'message' : 'messages'} for everyone?
-            </AlertDialogTitle>
+            <AlertDialogTitle>Delete message for everyone?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-2">
                 <p>Everyone in this chat will see "message removed". This can't be undone.</p>
-                <ul className="space-y-1 text-xs">
-                  {selectedMessages.map(m => (
-                    <li key={m.id} className="truncate rounded bg-muted px-2 py-1">
-                      {m.content || (m.attachment_url ? 'Attachment' : 'Message')}
-                    </li>
-                  ))}
-                </ul>
+                <p className="truncate rounded bg-muted px-2 py-1 text-xs">{deleteMessage?.content || (deleteMessage?.attachment_url ? 'Attachment' : 'Message')}</p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingSelected}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={deletingSelected}
-              onClick={(e) => { e.preventDefault(); void confirmDeleteSelected(); }}
-              className="bg-destructive text-destructive-foreground"
-            >
-              {deletingSelected ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Delete for everyone'}
+            <AlertDialogCancel disabled={deletingMessage}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={deletingMessage} onClick={e => { e.preventDefault(); void confirmDeleteMessage(); }} className="bg-destructive text-destructive-foreground">
+              {deletingMessage ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Delete for everyone'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -3,13 +3,15 @@ import { format } from 'date-fns';
 import { getDisplayName, getInitials } from '@/utils/displayName';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { MessageSquare, File, Clock, CircleDot, ImageIcon, Loader2 } from 'lucide-react';
+import { MessageSquare, File, Clock, MoreHorizontal, Trash2, ImageIcon, Loader2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { MessageContent } from './MessageContent';
 import { ReactionPicker } from './ReactionPicker';
 import { MessageReactions } from './MessageReactions';
 import { ReadReceipts } from './ReadReceipts';
 import { LazyImage } from './LazyImage';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { canDeleteChatMessage } from '@/lib/chatMessages';
 
 
 interface ParentMessageData {
@@ -54,11 +56,8 @@ interface MessageBubbleProps {
   onReaction: (messageId: string, reaction: string) => void;
   onReply: (message: Message) => void;
   onImageClick: (url: string) => void;
-  /** Multi-select delete mode (admins, own messages only). */
-  selectMode?: boolean;
-  isSelected?: boolean;
-  onToggleSelect?: (message: Message) => void;
-  onStartSelect?: (message: Message) => void;
+  senderRoles?: string[];
+  onDelete: (message: Message) => void;
   sending: boolean;
 }
 
@@ -78,10 +77,8 @@ export function MessageBubble({
   onReaction,
   onReply,
   onImageClick,
-  selectMode = false,
-  isSelected = false,
-  onToggleSelect,
-  onStartSelect,
+  senderRoles,
+  onDelete,
   sending,
 }: MessageBubbleProps) {
   const isPending = message.isPending;
@@ -93,31 +90,24 @@ export function MessageBubble({
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchMovedRef = useRef(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  // Ignore taps on the sheet right after it opens, so the long-press finger can't hit a row.
-  const sheetOpenedAtRef = useRef(0);
-  const canSelect = !!(canUnsend && isOwnMessage && !isPending && !isDeleted && !isAnnouncement && onStartSelect);
   const longPressFiredRef = useRef(false);
-  const openMobileActions = useCallback(() => {
-    longPressFiredRef.current = true;
-    sheetOpenedAtRef.current = Date.now();
-    setShowMobileActions(true);
-  }, []);
-  const sheetGuard = useCallback((fn: () => void) => () => {
-    if (Date.now() - sheetOpenedAtRef.current < 300) return;
-    fn();
-  }, []);
-
+  const actionsTriggerRef = useRef<HTMLButtonElement>(null);
+  const canDelete = canDeleteChatMessage({ isOwnMessage, canUnsend, isAnnouncement, isPending, isDeleted, senderRoles });
+  useEffect(() => () => { if (longPressTimer.current) clearTimeout(longPressTimer.current); }, []);
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    if (isPending || isDeleted || isAnnouncement || selectMode) return;
+    if (isPending || isDeleted) return;
+    const touch = e.touches[0];
+    if (!touch) return;
     touchMovedRef.current = false;
     longPressFiredRef.current = false;
-    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
     longPressTimer.current = setTimeout(() => {
       if (!touchMovedRef.current) {
-        openMobileActions();
+        longPressFiredRef.current = true;
+        setShowMobileActions(true);
       }
     }, 500);
-  }, [isPending, isDeleted, isAnnouncement, selectMode, openMobileActions]);
+  }, [isPending, isDeleted]);
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (!touchStartRef.current) return;
@@ -210,27 +200,8 @@ export function MessageBubble({
 
   return (
     <div
-      className={`flex gap-2 ${selectMode ? 'items-center' : ''} ${isOwnMessage ? 'flex-row-reverse' : ''} ${clusterSpacing} ${selectMode && canSelect ? 'cursor-pointer' : ''}`}
-      onClickCapture={selectMode ? (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (canSelect) onToggleSelect?.(message);
-      } : undefined}
+      className={`flex gap-2 ${isOwnMessage ? 'flex-row-reverse' : ''} ${clusterSpacing}`}
     >
-      {selectMode && (
-        <div className="w-6 flex-shrink-0 flex items-center justify-center" aria-hidden={!canSelect}>
-          {canSelect && (
-            <span
-              role="checkbox"
-              aria-checked={isSelected}
-              aria-label={isSelected ? 'Selected' : 'Not selected'}
-              className={`h-5 w-5 rounded-full border-2 flex items-center justify-center ${isSelected ? 'border-primary' : 'border-muted-foreground/50'}`}
-            >
-              {isSelected && <span className="h-3 w-3 rounded-full bg-primary" />}
-            </span>
-          )}
-        </div>
-      )}
       <div className="w-8 flex-shrink-0">
         {showAvatar && !isOwnMessage && (
           <Avatar className="h-8 w-8">
@@ -369,96 +340,39 @@ export function MessageBubble({
           )}
         </div>
 
-        {/* Desktop hover actions */}
-        {!isAnnouncement && !isPending && isLastInCluster && !selectMode && (
+        {!isPending && (
           <>
-            <div className="hidden sm:flex items-center gap-1 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <ReactionPicker onSelect={(reaction) => onReaction(message.id, reaction)} />
-              <Button size="icon-sm"
-                variant="ghost"
-                className=""
-                onClick={() => onReply(message)}
-              >
+            <div className="flex items-center gap-1 mt-1 text-muted-foreground">
+              <ReactionPicker onSelect={reaction => onReaction(message.id, reaction)} />
+              <Button size="icon-sm" variant="ghost" aria-label="Reply" onClick={() => onReply(message)}>
                 <MessageSquare className="h-3.5 w-3.5" />
               </Button>
-              {canSelect && (
-                <Button size="icon-sm"
-                  variant="ghost"
-                  onClick={() => onStartSelect?.(message)}
-                  title="Select messages to delete"
-                  aria-label="Select messages to delete"
-                >
-                  <CircleDot className="h-3.5 w-3.5" />
-                </Button>
-              )}
+              <Popover open={showMobileActions} onOpenChange={setShowMobileActions}>
+                <PopoverTrigger asChild>
+                  <Button ref={actionsTriggerRef} size="icon-sm" variant="ghost" aria-label="Message options">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-auto min-w-[160px] p-1" role="menu"
+                  onOpenAutoFocus={e => { if (longPressFiredRef.current) e.preventDefault(); }}>
+                  {canDelete ? (
+                    <Button variant="ghost" className="w-full justify-start gap-2 text-destructive hover:text-destructive" role="menuitem"
+                      onClick={() => { setShowMobileActions(false); onDelete(message); }}>
+                      <Trash2 className="h-4 w-4" /> Delete
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" className="w-full justify-start gap-2" role="menuitem"
+                      onClick={() => { setShowMobileActions(false); onReply(message); }}>
+                      <MessageSquare className="h-4 w-4" /> Reply
+                    </Button>
+                  )}
+                </PopoverContent>
+              </Popover>
             </div>
             <MessageReactions messageId={message.id} currentUserId={currentUserId} />
           </>
         )}
 
-        {/* Mobile long-press actions overlay */}
-        {showMobileActions && !isAnnouncement && !isPending && !selectMode && (
-          <div className="fixed inset-0 z-50 flex items-end justify-center" onClick={sheetGuard(() => setShowMobileActions(false))}>
-            <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
-            <div
-              className="relative w-full max-w-sm mx-4 mb-8 bg-popover rounded-2xl shadow-xl border border-border overflow-hidden animate-in slide-in-from-bottom-4 duration-200"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Quick reactions row */}
-              <div className="flex items-center justify-center gap-3 px-4 py-3 border-b border-border">
-                {['👍', '❤️', '😂', '😮', '😢', '🔥'].map((emoji) => (
-                  <button
-                    key={emoji}
-                    className="text-2xl hover:scale-125 active:scale-110 transition-transform"
-                    onClick={sheetGuard(() => {
-                      onReaction(message.id, emoji);
-                      setShowMobileActions(false);
-                    })}
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-              
-              {/* Action buttons */}
-              <button
-                className="w-full px-4 py-3.5 text-left text-sm font-medium flex items-center gap-3 hover:bg-accent active:bg-accent transition-colors"
-                onClick={sheetGuard(() => {
-                  onReply(message);
-                  setShowMobileActions(false);
-                })}
-              >
-                <MessageSquare className="h-4 w-4 text-muted-foreground" />
-                Reply
-              </button>
-              
-              {canSelect && (
-                <button
-                  className="w-full px-4 py-3.5 text-left text-sm font-medium flex items-center gap-3 hover:bg-accent active:bg-accent transition-colors"
-                  onClick={sheetGuard(() => {
-                    setShowMobileActions(false);
-                    onStartSelect?.(message);
-                  })}
-                >
-                  <CircleDot className="h-4 w-4 text-muted-foreground" />
-                  Select to delete
-                </button>
-              )}
-
-              <button
-                className="w-full px-4 py-3.5 text-left text-sm text-muted-foreground font-medium border-t border-border hover:bg-accent active:bg-accent transition-colors"
-                onClick={sheetGuard(() => setShowMobileActions(false))}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Mobile: always show reactions if any exist */}
-        {!isAnnouncement && !isPending && !isLastInCluster && (
-          <MessageReactions messageId={message.id} currentUserId={currentUserId} />
-        )}
       </div>
     </div>
   );

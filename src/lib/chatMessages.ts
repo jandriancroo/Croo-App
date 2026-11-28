@@ -90,3 +90,19 @@ export async function unsendMessage(messageId: string, userId: string) {
   }).eq('id', messageId);
   if (error) throw error;
 }
+
+/** Admin moderation is authorized entirely from the stored message and chat. */
+export async function adminUnsendMessage(messageId: string) {
+  const { error } = await supabase.rpc('admin_unsend_message', { _message_id: messageId });
+  if (error) throw error;
+}
+
+export function canDeleteChatMessage(opts: {
+  isOwnMessage: boolean; canUnsend: boolean; isAnnouncement: boolean;
+  isPending?: boolean; isDeleted?: boolean; senderRoles?: string[];
+}) {
+  if (!opts.canUnsend || opts.isPending || opts.isDeleted) return false;
+  if (opts.isOwnMessage) return true;
+  return !opts.isAnnouncement && opts.senderRoles !== undefined &&
+    !opts.senderRoles.some(role => ['admin', 'org_admin', 'super_admin'].includes(role));
+}

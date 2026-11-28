@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   invoke: vi.fn(async (_fn: string, _opts: { body: Record<string, any> }) => ({ data: null, error: null })),
   tables: {} as Record<string, any>,
+  rpc: vi.fn(),
 }));
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -26,12 +27,13 @@ vi.mock('@/integrations/supabase/client', () => ({
       return q;
     },
     functions: { invoke: h.invoke },
+    rpc: h.rpc,
   },
 }));
 
 vi.mock('@/utils/displayName', () => ({ getDisplayName: (fullName: string | null) => fullName ?? '' }));
 
-import { pushChatMessage } from './chatMessages';
+import { pushChatMessage, canDeleteChatMessage, adminUnsendMessage } from './chatMessages';
 
 const SENDER = 'sender-1';
 const OTHER = 'other-1';
@@ -45,6 +47,8 @@ function sentBody() {
 
 beforeEach(() => {
   h.invoke.mockClear();
+  h.rpc.mockReset();
+  h.rpc.mockResolvedValue({ error: null });
   h.tables = {
     chat_members: { rows: [{ user_id: OTHER }] },
     chats: { maybeSingle: { location_id: 'loc-1' } },
@@ -92,5 +96,43 @@ describe('pushChatMessage store routing', () => {
     h.tables.chat_members = { rows: [] };
     await pushChatMessage('chat-1', SENDER, 'hello');
     expect(h.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('single-message delete access', () => {
+  const other = { isOwnMessage: false, canUnsend: true, isAnnouncement: false, senderRoles: ['team_member'] };
+  it('own message requires the unchanged canUnsend gate', () => {
+    expect(canDeleteChatMessage({ ...other, isOwnMessage: true })).toBe(true);
+    expect(canDeleteChatMessage({ ...other, isOwnMessage: true, canUnsend: false })).toBe(false);
+  });
+  it('admin can remove another non-admin message', () => {
+    expect(canDeleteChatMessage(other)).toBe(true);
+    expect(canDeleteChatMessage({ ...other, canUnsend: false })).toBe(false);
+  });
+  it.each(['admin', 'org_admin', 'super_admin'])('protects sender role %s even with another lower role', role => {
+    expect(canDeleteChatMessage({ ...other, senderRoles: ['team_member', role] })).toBe(false);
+  });
+  it('does not expand protected roles to brand_admin or fbc', () => {
+    expect(canDeleteChatMessage({ ...other, senderRoles: ['brand_admin'] })).toBe(true);
+    expect(canDeleteChatMessage({ ...other, senderRoles: ['fbc'] })).toBe(true);
+  });
+  it('hides moderation until sender roles are loaded', () => {
+    expect(canDeleteChatMessage({ ...other, senderRoles: undefined })).toBe(false);
+  });
+  it('announcement chats forbid other-sender deletion but retain own gate', () => {
+    expect(canDeleteChatMessage({ ...other, isAnnouncement: true })).toBe(false);
+    expect(canDeleteChatMessage({ ...other, isAnnouncement: true, isOwnMessage: true })).toBe(true);
+  });
+  it('pending and deleted messages cannot be removed', () => {
+    expect(canDeleteChatMessage({ ...other, isPending: true })).toBe(false);
+    expect(canDeleteChatMessage({ ...other, isDeleted: true })).toBe(false);
+  });
+  it('admin removal sends only the message id', async () => {
+    await adminUnsendMessage('message');
+    expect(h.rpc).toHaveBeenCalledWith('admin_unsend_message', { _message_id: 'message' });
+  });
+  it('admin refusal propagates for the existing error toast', async () => {
+    h.rpc.mockResolvedValue({ error: { code: '42501', message: 'Not allowed' } });
+    await expect(adminUnsendMessage('message')).rejects.toMatchObject({ code: '42501' });
   });
 });
