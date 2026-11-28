@@ -813,6 +813,13 @@
       "when": 1795895267915,
       "tag": "0115_announcement_comment_edit_restore",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795896159274,
+      "tag": "0116_announcement_comment_gif_media_guard",
+      "breakpoints": true
     }
   ]
 }

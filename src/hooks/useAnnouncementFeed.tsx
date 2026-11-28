@@ -7,6 +7,7 @@ import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { toast } from 'sonner';
 import { createFeedPost } from '@/lib/feedPosts';
 import { useUserRole } from '@/hooks/useUserRole';
+import { allowedCommentGifs, isAllowedGifUrl, type CommentGif } from '@/lib/allowedGif';
 
 export interface FeedAuthor {
   id: string;
@@ -435,6 +436,7 @@ export interface FeedComment {
   author_id: string;
   parent_comment_id: string | null;
   body: string;
+  media: CommentGif[];
   created_at: string;
   edited_at: string | null;
   deleted_at: string | null;
@@ -456,7 +458,7 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
       if (!postId) return [];
       let q = supabase
         .from('announcement_comments')
-        .select('id, post_id, author_id, parent_comment_id, body, created_at, edited_at, deleted_at')
+        .select('id, post_id, author_id, parent_comment_id, body, media, created_at, edited_at, deleted_at')
         .eq('post_id', postId)
         .order('created_at', { ascending: true });
       if (!isAdmin) q = q.is('deleted_at', null);
@@ -484,6 +486,7 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
       }
       return data.map(d => ({
         ...d,
+        media: allowedCommentGifs(d.media),
         author: authorMap.get(d.author_id) ?? null,
         reactions: reactionsByComment.get(d.id) ?? [],
       })) as FeedComment[];
@@ -505,10 +508,14 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
   }, [postId, queryClient, subscribe]);
 
   const addComment = useMutation({
-    mutationFn: async ({ body, parentId }: { body: string; parentId?: string | null }) => {
+    mutationFn: async ({ body, parentId, media }: { body: string; parentId?: string | null; media?: CommentGif[] }) => {
       if (!user || !postId) throw new Error('Missing');
+      if (media?.some(item => item.type !== 'image/gif' || !isAllowedGifUrl(item.url))) {
+        throw new Error('Only Giphy GIFs are allowed');
+      }
       const { error } = await supabase.from('announcement_comments').insert({
         post_id: postId, author_id: user.id, body, parent_comment_id: parentId ?? null,
+        ...(media ? { media: media.map(item => ({ url: item.url, type: item.type })) } : {}),
       });
       if (error) throw error;
     },
@@ -566,7 +573,7 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
   return {
     comments: query.data ?? [],
     isLoading: query.isLoading,
-    addComment: (body: string, parentId?: string | null) => addComment.mutateAsync({ body, parentId }),
+    addComment: (body: string, parentId?: string | null, media?: CommentGif[]) => addComment.mutateAsync({ body, parentId, media }),
     deleteComment: deleteComment.mutateAsync,
     editComment: (id: string, body: string) => editComment.mutateAsync({ id, body }),
     restoreComment: restoreComment.mutateAsync,

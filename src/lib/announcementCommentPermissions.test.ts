@@ -32,7 +32,7 @@ beforeAll(async () => {
     CREATE TABLE organization_members(user_id uuid, organization_id uuid, org_role text);
     CREATE TABLE organizations(id uuid PRIMARY KEY, brand_id uuid);
     CREATE TABLE announcement_posts(id uuid PRIMARY KEY, location_id uuid, brand_id uuid);
-    CREATE TABLE announcement_comments(id uuid PRIMARY KEY, post_id uuid, author_id uuid, body text, edited_at timestamptz, deleted_at timestamptz);
+    CREATE TABLE announcement_comments(id uuid PRIMARY KEY, post_id uuid, author_id uuid, body text, media jsonb DEFAULT '[]'::jsonb, edited_at timestamptz, deleted_at timestamptz);
     CREATE FUNCTION has_role(uuid, text) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id=$1 AND role=$2) $$;
     CREATE FUNCTION has_role_or_higher(uuid, text) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id=$1 AND role IN ('admin','org_admin','brand_admin','fbc','super_admin')) $$;
     CREATE FUNCTION is_org_admin(uuid, uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS (SELECT 1 FROM organization_members WHERE user_id=$1 AND organization_id=$2 AND org_role='admin') $$;
@@ -44,6 +44,7 @@ beforeAll(async () => {
     INSERT INTO announcement_posts VALUES ('${post}','${location}','${brand}'),('${brandPost}',NULL,'${brand}');
   `);
   await db.exec(readFileSync('drizzle/migrations/0115_announcement_comment_edit_restore.sql', 'utf8'));
+  await db.exec(readFileSync('drizzle/migrations/0116_announcement_comment_gif_media_guard.sql', 'utf8'));
 }, 20000);
 
 beforeEach(async () => {
@@ -53,6 +54,26 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close(); });
 
 describe('announcement comment permissions', () => {
+  it('GIF guard accepts existing empty/null media and Giphy CDN GIFs', async () => {
+    for (const media of [null, [], [{ url: 'https://i.giphy.com/a.gif', type: 'image/gif' }], [{ url: 'https://media123.giphy.com/a.gif', type: 'image/gif' }]]) {
+      await db.query(`UPDATE announcement_comments SET media=$1::jsonb WHERE id=$2`, [JSON.stringify(media), comment]);
+      expect((await db.query(`SELECT media FROM announcement_comments WHERE id=$1`, [comment])).rows[0]).toEqual({ media });
+    }
+  });
+  it.each([
+    'http://media.giphy.com/a.gif', 'https://evil.com/a.gif',
+    'https://media.giphy.com.evil.com/a.gif', 'https://mediaevil.giphy.com/a.gif',
+    'https://media.giphy.com@evil.com/a.gif', 'https://user@media.giphy.com/a.gif',
+    'https://media.giphy.com:444/a.gif', 'https://media.giphy.com\\@evil.com/a.gif',
+    ' https://media.giphy.com/a.gif', 'javascript:alert(1)',
+  ])('GIF guard rejects untrusted URL on insert and update: %s', async url => {
+    const media = JSON.stringify([{ url, type: 'image/gif' }]);
+    await expect(db.query(`UPDATE announcement_comments SET media=$1::jsonb WHERE id=$2`, [media, comment])).rejects.toMatchObject({ code: '22023' });
+    await expect(db.query(`INSERT INTO announcement_comments(id,post_id,author_id,body,media) VALUES ('50000000-0000-0000-0000-000000000003',$1,$2,'',$3::jsonb)`, [post, author, media])).rejects.toMatchObject({ code: '22023' });
+  });
+  it.each([{}, [null], [{ type: 'image/gif' }], [{ url: 123, type: 'image/gif' }], [{ url: 'https://i.giphy.com/a.gif', type: 'text/html' }]])('GIF guard rejects malformed media %j', async media => {
+    await expect(db.query(`UPDATE announcement_comments SET media=$1::jsonb WHERE id=$2`, [JSON.stringify(media), comment])).rejects.toMatchObject({ code: '22023' });
+  });
   it('crew cannot edit or delete another author’s comment', async () => {
     await asUser(crew);
     await expect(db.query(`SELECT edit_announcement_comment('${comment}','Changed')`)).rejects.toMatchObject({ code: '42501' });

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   filter: vi.fn(),
   select: vi.fn(),
+  insert: vi.fn(),
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'author' } }) }));
@@ -27,12 +28,14 @@ beforeEach(() => {
     eq: vi.fn().mockReturnThis(),
     is: mocks.filter,
     order: vi.fn().mockReturnThis(),
+    insert: mocks.insert,
     then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve),
   };
   mocks.select.mockReturnValue(q);
   mocks.filter.mockReturnValue(q);
   mocks.from.mockReturnValue(q);
   mocks.rpc.mockResolvedValue({ error: null });
+  mocks.insert.mockResolvedValue({ error: null });
 });
 afterEach(cleanup);
 
@@ -44,6 +47,30 @@ function commentsHook() {
 }
 
 describe('announcement comment reads and actions', () => {
+  it('posts a GIF-only comment with empty body and the existing media field', async () => {
+    const { result } = commentsHook();
+    const media = [{ url: 'https://media1.giphy.com/example.gif', type: 'image/gif' as const }];
+    await act(async () => { await result.current.addComment('', null, media); });
+    expect(mocks.insert).toHaveBeenCalledWith({ post_id: 'post', author_id: 'author', body: '', parent_comment_id: null, media });
+  });
+  it('GIF replies keep the parent comment id', async () => {
+    const { result } = commentsHook();
+    const media = [{ url: 'https://i.giphy.com/example.gif', type: 'image/gif' as const }];
+    await act(async () => { await result.current.addComment('', 'parent', media); });
+    expect(mocks.insert).toHaveBeenCalledWith({ post_id: 'post', author_id: 'author', body: '', parent_comment_id: 'parent', media });
+  });
+  it('rejects untrusted GIF URLs before insert', async () => {
+    const { result } = commentsHook();
+    await act(async () => {
+      await expect(result.current.addComment('', null, [{ url: 'https://evil.com/a.gif', type: 'image/gif' }])).rejects.toThrow('Only Giphy GIFs are allowed');
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it('text-only comments keep their previous insert fields', async () => {
+    const { result } = commentsHook();
+    await act(async () => { await result.current.addComment('Original text'); });
+    expect(mocks.insert).toHaveBeenCalledWith({ post_id: 'post', author_id: 'author', body: 'Original text', parent_comment_id: null });
+  });
   it('regular users keep the live-only deleted_at filter', async () => {
     const { result } = commentsHook();
     await waitFor(() => expect(result.current.isLoading).toBe(false));

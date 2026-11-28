@@ -7,6 +7,8 @@ import { useAnnouncementComments, type FeedComment } from '@/hooks/useAnnounceme
 import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { ReactionPicker } from '@/components/messages/ReactionPicker';
+import { GifPicker } from '@/components/messages/GifPicker';
+import { allowedCommentGifs, isAllowedGifUrl } from '@/lib/allowedGif';
 import { PostActionsPopover } from './PostActionsPopover';
 import { useUserRole } from '@/hooks/useUserRole';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -113,6 +115,20 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
     }
   };
 
+  const handleGifSelect = async (url: string, parentId?: string) => {
+    if (!isAllowedGifUrl(url) || (parentId ? sendingReply : sending)) return;
+    const setBusy = parentId ? setSendingReply : setSending;
+    setBusy(true);
+    try {
+      await addComment('', parentId, [{ url, type: 'image/gif' }]);
+      if (parentId) setReplyingTo(null);
+    } catch {
+      // The existing comment mutation displays the error.
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const renderNode = (node: ThreadNode, depth: number) => {
     const c = node.comment;
     const name = c.author?.nickname || c.author?.full_name || 'Unknown';
@@ -142,6 +158,9 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
                   </div>
                 </div>
               ) : <div className="text-sm whitespace-pre-wrap break-words">{c.body}</div>}
+              {allowedCommentGifs(c.media).map((gif, index) => (
+                <img key={`${gif.url}-${index}`} src={gif.url} alt="GIF" loading="lazy" className="mt-1 rounded-lg max-w-full w-auto max-h-64 object-contain" />
+              ))}
             </div>
             <div className="text-[10px] text-muted-foreground mt-0.5 ml-1 flex items-center gap-3 flex-wrap">
               <span className={cn(isDeleted && 'opacity-50')}>
@@ -188,6 +207,9 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
 
             {isReplying && (
               <div className="flex items-center gap-2 mt-2">
+                <div className="shrink-0 [&>button]:border-0 [&>button]:shadow-none [&>button]:h-8 [&>button]:w-8 [&>button]:rounded-full [&>button]:hover:bg-muted">
+                  <GifPicker onSelect={url => { void handleGifSelect(url, c.id); }} />
+                </div>
                 <input
                   type="text"
                   autoFocus
@@ -199,7 +221,7 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
                   }}
                   placeholder={`Reply to ${name}...`}
                   maxLength={1000}
-                  className="flex-1 h-8 rounded-full bg-muted px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="flex-1 min-w-0 h-8 rounded-full bg-muted px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
                 <Button size="xs"
                   variant="ghost"
@@ -246,6 +268,9 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
 
       {allowComments && (
         <div className="flex items-center gap-2 pt-1">
+          <div className="shrink-0 [&>button]:border-0 [&>button]:shadow-none [&>button]:h-8 [&>button]:w-8 [&>button]:rounded-full [&>button]:hover:bg-muted">
+            <GifPicker onSelect={url => { void handleGifSelect(url); }} />
+          </div>
           <input
             id={`comment-input-${postId}`}
             type="text"
@@ -254,7 +279,7 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
             placeholder="Write a comment..."
             maxLength={1000}
-            className="flex-1 h-9 rounded-full bg-muted px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="flex-1 min-w-0 h-9 rounded-full bg-muted px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
           <Button size="xs"
             variant="ghost"
