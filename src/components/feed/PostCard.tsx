@@ -206,7 +206,7 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
           open={actionsOpen}
           onOpenChange={setActionsOpen}
           triggerRef={headerRef}
-          canEdit={isMine && !!onEdit}
+          canEdit={(isMine || canModerate) && !!onEdit}
           onEdit={() => {
             setEditBody(post.body);
             setEditOpen(true);

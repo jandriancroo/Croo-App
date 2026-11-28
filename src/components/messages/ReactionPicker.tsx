@@ -5,6 +5,7 @@ import { Smile } from 'lucide-react';
 
 interface ReactionPickerProps {
   onSelect: (reaction: string) => void;
+  valueFormat?: 'id' | 'emoji';
 }
 
 const REACTIONS = [
@@ -16,7 +17,7 @@ const REACTIONS = [
   { id: 'fire', emoji: '🔥', label: 'Fire' },
 ];
 
-export function ReactionPicker({ onSelect }: ReactionPickerProps) {
+export function ReactionPicker({ onSelect, valueFormat = 'id' }: ReactionPickerProps) {
   const [open, setOpen] = useState(false);
 
   const handleSelect = (reactionId: string) => {
@@ -27,7 +28,7 @@ export function ReactionPicker({ onSelect }: ReactionPickerProps) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="icon-sm" variant="ghost" className="">
+        <Button size="icon-sm" variant="ghost" className="" aria-label="Add reaction">
           <Smile className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
@@ -38,7 +39,7 @@ export function ReactionPicker({ onSelect }: ReactionPickerProps) {
               key={reaction.id}
               variant="ghost"
               className="p-0 text-lg hover:scale-125 transition-transform"
-              onClick={() => handleSelect(reaction.id)}
+              onClick={() => handleSelect(valueFormat === 'emoji' ? reaction.emoji : reaction.id)}
               title={reaction.label}
             >
               {reaction.emoji}

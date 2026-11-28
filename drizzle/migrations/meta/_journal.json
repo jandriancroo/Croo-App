@@ -806,6 +806,13 @@
       "when": 1795894600693,
       "tag": "0114_admin_read_deleted_announcement_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1795895267915,
+      "tag": "0115_announcement_comment_edit_restore",
+      "breakpoints": true
     }
   ]
 }

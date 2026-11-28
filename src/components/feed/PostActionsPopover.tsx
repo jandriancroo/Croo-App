@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Pencil, Pin, PinOff, Trash2, Undo2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 interface PostActionsPopoverProps {
   open: boolean;
@@ -11,6 +12,8 @@ interface PostActionsPopoverProps {
   canEdit: boolean;
   pinned?: boolean;
   onTogglePin?: () => void;
+  subject?: 'post' | 'comment';
+  onRestore?: () => void;
 }
 
 export function PostActionsPopover({
@@ -22,6 +25,8 @@ export function PostActionsPopover({
   canEdit,
   pinned,
   onTogglePin,
+  subject = 'post',
+  onRestore,
 }: PostActionsPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; placeAbove: boolean } | null>(null);
@@ -45,7 +50,9 @@ export function PostActionsPopover({
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
     const update = () => {
-      const r = triggerRef.current!.getBoundingClientRect();
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const r = trigger.getBoundingClientRect();
       const placeAbove = r.top > 140;
       setPos({
         top: placeAbove ? r.top - 8 : r.bottom + 8,
@@ -97,43 +104,53 @@ export function PostActionsPopover({
           className="bg-popover border-r border-b"
         />
         <div className="relative overflow-hidden rounded-xl">
+          {onRestore ? (
+            <Button variant="ghost"
+              onClick={() => { onOpenChange(false); onRestore(); }}
+              className="h-auto rounded-none justify-start w-full gap-3 px-4 py-3 text-sm text-popover-foreground"
+              role="menuitem"
+            >
+              <Undo2 className="h-4 w-4" /> Restore
+            </Button>
+          ) : <>
           {canEdit && (
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={() => {
                 onOpenChange(false);
                 onEdit();
               }}
-              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent active:bg-accent cursor-pointer text-sm text-popover-foreground select-none text-left"
+              className="h-auto rounded-none justify-start w-full gap-3 px-4 py-3 text-sm text-popover-foreground"
               role="menuitem"
             >
               <Pencil className="h-4 w-4" />
-              Edit post
-            </button>
+              {subject === 'comment' ? 'Edit' : 'Edit post'}
+            </Button>
           )}
           {onTogglePin && (
-            <button
+            <Button variant="ghost"
               type="button"
               onClick={() => { onOpenChange(false); onTogglePin(); }}
-              className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent active:bg-accent cursor-pointer text-sm text-popover-foreground select-none text-left"
+              className="h-auto rounded-none justify-start w-full gap-3 px-4 py-3 text-sm text-popover-foreground"
               role="menuitem"
             >
               {pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
               {pinned ? 'Unpin post' : 'Pin to top'}
-            </button>
+            </Button>
           )}
-          <button
+          <Button variant="ghost"
             type="button"
             onClick={() => {
               onOpenChange(false);
               onDelete();
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-accent active:bg-accent cursor-pointer text-sm text-destructive select-none text-left"
+            className="h-auto rounded-none justify-start w-full gap-3 px-4 py-3 text-sm text-destructive hover:text-destructive"
             role="menuitem"
           >
             <Trash2 className="h-4 w-4" />
-            Delete post
-          </button>
+            {subject === 'comment' ? 'Delete' : 'Delete post'}
+          </Button>
+          </>}
         </div>
       </div>
       <style>{`

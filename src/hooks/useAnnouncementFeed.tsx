@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { toast } from 'sonner';
 import { createFeedPost } from '@/lib/feedPosts';
+import { useUserRole } from '@/hooks/useUserRole';
 
 export interface FeedAuthor {
   id: string;
@@ -436,6 +437,7 @@ export interface FeedComment {
   body: string;
   created_at: string;
   edited_at: string | null;
+  deleted_at: string | null;
   author: FeedAuthor | null;
   reactions: { emoji: string; count: number; mine: boolean }[];
 }
@@ -444,18 +446,21 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const subscribe = opts?.subscribe ?? true;
-  const enabled = (opts?.enabled ?? true) && !!postId;
+  const { isAdmin } = useUserRole();
+  const enabled = ((opts?.enabled ?? true) || isAdmin) && !!postId && !!user;
 
   const query = useQuery({
-    queryKey: ['announcement-comments', postId],
+    queryKey: ['announcement-comments', postId, user?.id, isAdmin],
     enabled,
     queryFn: async (): Promise<FeedComment[]> => {
-      const { data, error } = await supabase
+      if (!postId) return [];
+      let q = supabase
         .from('announcement_comments')
-        .select('id, post_id, author_id, parent_comment_id, body, created_at, edited_at')
-        .eq('post_id', postId!)
-        .is('deleted_at', null)
+        .select('id, post_id, author_id, parent_comment_id, body, created_at, edited_at, deleted_at')
+        .eq('post_id', postId)
         .order('created_at', { ascending: true });
+      if (!isAdmin) q = q.is('deleted_at', null);
+      const { data, error } = await q;
       if (error) throw error;
       if (!data?.length) return [];
       const ids = Array.from(new Set(data.map(d => d.author_id)));
@@ -520,6 +525,24 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
     onError: (e: any) => toast.error(e.message ?? 'Delete failed'),
   });
 
+  const editComment = useMutation({
+    mutationFn: async ({ id, body }: { id: string; body: string }) => {
+      const { error } = await supabase.rpc('edit_announcement_comment', { _comment_id: id, _body: body });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['announcement-comments', postId] }),
+    onError: (e: any) => toast.error(e.message ?? 'Edit failed'),
+  });
+
+  const restoreComment = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc('restore_announcement_comment', { _comment_id: id });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['announcement-comments', postId] }),
+    onError: (e: any) => toast.error(e.message ?? 'Restore failed'),
+  });
+
   const toggleCommentReaction = useMutation({
     mutationFn: async ({ commentId, emoji, mine }: { commentId: string; emoji: string; mine: boolean }) => {
       if (!user) throw new Error('Not signed in');
@@ -545,6 +568,8 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
     isLoading: query.isLoading,
     addComment: (body: string, parentId?: string | null) => addComment.mutateAsync({ body, parentId }),
     deleteComment: deleteComment.mutateAsync,
+    editComment: (id: string, body: string) => editComment.mutateAsync({ id, body }),
+    restoreComment: restoreComment.mutateAsync,
     toggleCommentReaction: (commentId: string, emoji: string, mine: boolean) =>
       toggleCommentReaction.mutate({ commentId, emoji, mine }),
   };

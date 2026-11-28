@@ -16791,6 +16791,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      _can_moderate_announcement_comment: {
+        Args: { _comment_id: string }
+        Returns: boolean
+      }
       _can_override_goal: { Args: { _user_id: string }; Returns: boolean }
       _checklist_response_has_photo: {
         Args: { _image_url: string; _text: string }
@@ -17733,6 +17737,10 @@ export type Database = {
         Args: { _activation_at?: string; _source_id: string }
         Returns: string
       }
+      edit_announcement_comment: {
+        Args: { _body: string; _comment_id: string }
+        Returns: undefined
+      }
       effective_labor_rules: { Args: { _location_id: string }; Returns: Json }
       email_queue_dispatch: { Args: never; Returns: undefined }
       end_promo_tracker: { Args: { _id: string }; Returns: undefined }
@@ -18561,6 +18569,10 @@ export type Database = {
       resolve_goal: {
         Args: { _date: string; _location_id: string }
         Returns: number
+      }
+      restore_announcement_comment: {
+        Args: { _comment_id: string }
+        Returns: undefined
       }
       restore_schedule: {
         Args: { _dry_run?: boolean; _schedule_id: string; _target: string }
