@@ -7,7 +7,6 @@ export const LIGHT_FIELD_MASK = "rating,userRatingCount";
 /** Step 2 only when needed: reviews too (Enterprise + Atmosphere). */
 export const DETAILS_FIELD_MASK = "id,rating,userRatingCount,reviews,googleMapsUri";
 /** Re-pull reviews at least this often so cached Google content stays fresh. */
-export const FULL_PULL_MAX_AGE_DAYS = 7;
 export const SEARCH_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.googleMapsUri";
 /** Google returns at most 5; we never keep more. */
 export const MAX_REVIEWS = 5;
@@ -107,20 +106,27 @@ export function normalizeSearch(body: unknown): { placeId: string; name: string 
 }
 
 /**
- * After the cheap count check: pull the reviews only when the count moved,
- * nothing is stored yet, or the last full pull is too old (or never happened).
+ * After the cheap count check: pull the reviews only when the store has no
+ * stored review items yet, or Google's count went up. Equal or lower = light.
  */
 export function needsFullPull(input: {
   storedCount: number | null | undefined;
-  storedReviews: unknown;
-  lastFullFetchAt: string | null | undefined;
+  hasItems: boolean;
   newCount: number | null | undefined;
-  now: Date;
 }): boolean {
-  if (!Array.isArray(input.storedReviews) || input.storedReviews.length === 0) return true;
-  if (!input.lastFullFetchAt) return true;
-  const last = Date.parse(input.lastFullFetchAt);
-  if (!Number.isFinite(last)) return true;
-  if (input.now.getTime() - last > FULL_PULL_MAX_AGE_DAYS * 24 * 60 * 60 * 1000) return true;
-  return (input.newCount ?? null) !== (input.storedCount ?? null);
+  if (!input.hasItems) return true;
+  if (typeof input.newCount !== "number") return false;
+  return typeof input.storedCount !== "number" || input.newCount > input.storedCount;
+}
+
+/** Rows to insert: only reviews with a real Google review name ('places/...'). */
+export function reviewItemRows(locationId: string, reviews: StoredGoogleReview[]) {
+  return reviews
+    .filter((r) => typeof r.id === "string" && r.id.startsWith("places/"))
+    .map((r) => ({
+      location_id: locationId,
+      google_review_id: r.id,
+      publish_time: r.publishTime && Number.isFinite(Date.parse(r.publishTime)) ? r.publishTime : null,
+      review: r,
+    }));
 }

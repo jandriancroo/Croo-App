@@ -8510,6 +8510,41 @@ export type Database = {
           },
         ]
       }
+      location_google_review_items: {
+        Row: {
+          created_at: string
+          google_review_id: string
+          id: string
+          location_id: string
+          publish_time: string | null
+          review: Json
+        }
+        Insert: {
+          created_at?: string
+          google_review_id: string
+          id?: string
+          location_id: string
+          publish_time?: string | null
+          review: Json
+        }
+        Update: {
+          created_at?: string
+          google_review_id?: string
+          id?: string
+          location_id?: string
+          publish_time?: string | null
+          review?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_google_review_items_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       location_google_reviews: {
         Row: {
           active: boolean

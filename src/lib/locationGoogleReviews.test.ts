@@ -25,9 +25,11 @@ async function setup() {
     INSERT INTO locations VALUES ('${google}'),('${ovation}');
     INSERT INTO ovation_location_mappings VALUES ('${ovation}','ov-1');`);
   await db.exec(readFileSync('supabase/migrations/20261112200100_location_google_reviews.sql', 'utf8'));
-  await db.exec(readFileSync('drizzle/migrations/0112_google_reviews_per_store_window.sql', 'utf8'));
   await db.exec(`INSERT INTO location_google_reviews(location_id, place_id, rating, user_rating_count) VALUES
     ('${google}','ChIJgoogle000001',4.5,10),('${ovation}','ChIJovation00001',4.1,5)`);
+  await db.exec(readFileSync('drizzle/migrations/0112_google_reviews_per_store_window.sql', 'utf8'));
+  await db.exec(`UPDATE location_google_reviews SET reviews = (SELECT jsonb_agg(jsonb_build_object('id', 'places/g/reviews/' || n, 'publishTime', '2026-11-0' || n || 'T00:00:00Z', 'text', 'r' || n)) FROM generate_series(1, 6) n) || '[{"id":"review-0","text":"fake"}]'::jsonb WHERE location_id = '${google}'`);
+  await db.exec(readFileSync('drizzle/migrations/0113_google_review_items_history.sql', 'utf8'));
   return db;
 }
 async function asUser(db: PGlite, role: 'authenticated' | 'anon', uid: string | null) {
@@ -117,6 +119,22 @@ describe('location_google_reviews access', () => {
       expect(await due('2026-12-03T05:17:00Z')).toBe(true);
       await db.exec(`UPDATE location_google_reviews SET active = false`);
       expect(await due('2026-12-03T05:17:00Z')).toBe(false);
+    } finally { await db.close(); }
+  }, 20000);
+
+  it('backfills real Google IDs, dedupes, and the app gets the 5 newest', async () => {
+    const db = await setup();
+    try {
+      const n = async () => Number((await db.query<{ c: number }>(`SELECT count(*)::int AS c FROM location_google_review_items`)).rows[0].c);
+      expect(await n()).toBe(6);
+      await db.exec(readFileSync('drizzle/migrations/0113_google_review_items_history.sql', 'utf8').split('-- Backfill')[1].split('COMMENT ON COLUMN')[0].replace(/^[^\n]*\n/, ''));
+      expect(await n()).toBe(6);
+      await asUser(db, 'authenticated', staff);
+      const r = (await db.query<{ reviews: { text: string }[] }>(`SELECT reviews FROM get_location_google_reviews('${google}')`)).rows[0].reviews;
+      expect(r.map(x => x.text)).toEqual(['r6', 'r5', 'r4', 'r3', 'r2']);
+      await asUser(db, 'authenticated', outsider);
+      expect((await db.query(`SELECT 1 FROM location_google_review_items`)).rows.length).toBe(0);
+      await expect(db.query(`INSERT INTO location_google_review_items(location_id, google_review_id, review) VALUES ('${google}','places/x','{}')`)).rejects.toMatchObject({ code: '42501' });
     } finally { await db.close(); }
   }, 20000);
 

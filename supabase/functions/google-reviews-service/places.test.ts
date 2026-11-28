@@ -38,14 +38,19 @@ Deno.test("normalizeSearch drops bad IDs", () => {
   assertEquals(out[0].name, "Coop's");
 });
 
-import { needsFullPull } from "./places.ts";
+import { needsFullPull, reviewItemRows } from "./places.ts";
 
-Deno.test("needsFullPull: count change, empty, stale, or never pulled", () => {
-  const now = new Date("2026-11-12T14:00:00Z");
-  const base = { storedCount: 100, storedReviews: [{}], lastFullFetchAt: "2026-11-10T14:00:00Z", newCount: 100, now };
+Deno.test("needsFullPull: only no items or a higher count; no age rule", () => {
+  const base = { storedCount: 100, hasItems: true, newCount: 100 };
   assertEquals(needsFullPull(base), false);
+  assertEquals(needsFullPull({ ...base, newCount: 99 }), false);
   assertEquals(needsFullPull({ ...base, newCount: 101 }), true);
-  assertEquals(needsFullPull({ ...base, storedReviews: [] }), true);
-  assertEquals(needsFullPull({ ...base, lastFullFetchAt: null }), true);
-  assertEquals(needsFullPull({ ...base, lastFullFetchAt: "2026-11-04T13:00:00Z" }), true);
+  assertEquals(needsFullPull({ ...base, hasItems: false }), true);
+});
+
+Deno.test("reviewItemRows skips reviews without a real Google name", () => {
+  const out = normalizePlace({ reviews: [{ name: "places/x/reviews/1", publishTime: "2026-11-01T00:00:00Z" }, { rating: 5 }] });
+  const rows = reviewItemRows("loc", out.reviews);
+  assertEquals(rows.length, 1);
+  assertEquals(rows[0].google_review_id, "places/x/reviews/1");
 });

@@ -5,8 +5,9 @@
 // Actions
 //   refresh     service role / CRON_SECRET only (pg_cron hourly, within
 //               each store's own local business hours). Two steps per store: rating + count
-//               first; reviews only when the count changed, none are stored,
-//               or the last full pull is > 7 days old. Overwrites the row.
+//               first; reviews only when the count went up or the store has
+//               no stored reviews yet. New Google review IDs are added to
+//               location_google_review_items (never overwritten or deleted).
 //               Stores outside their own hours are skipped unless { force: true }.
 //   find_place  signed-in admin only. Text search to look up a store's place
 //               ID. Returns candidates; writes nothing.
@@ -22,6 +23,7 @@ import {
   LIGHT_FIELD_MASK,
   PLACES_BASE,
   needsFullPull,
+  reviewItemRows,
   SEARCH_FIELD_MASK,
   describePlacesError,
   isValidPlaceId,
@@ -36,7 +38,7 @@ const corsHeaders = {
 };
 const MAX_BODY = 2000;
 type Body = { action?: string; locationId?: string; force?: boolean; query?: string };
-type Row = { location_id: string; place_id: string; user_rating_count: number | null; reviews: unknown; last_full_fetch_at: string | null };
+type Row = { location_id: string; place_id: string; user_rating_count: number | null };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(body: unknown, status = 200) {
@@ -61,7 +63,7 @@ async function refresh(body: Body, key: string) {
   });
   let q = admin
     .from("location_google_reviews")
-    .select("location_id, place_id, user_rating_count, reviews, last_full_fetch_at")
+    .select("location_id, place_id, user_rating_count")
     .eq("active", true);
   if (body?.locationId) {
     if (!UUID.test(String(body.locationId))) return json({ error: "Bad locationId" }, 400);
@@ -105,24 +107,36 @@ async function refresh(body: Body, key: string) {
           update = { last_error: step1.error };
         } else {
           const lite = normalizePlace(step1.payload);
+          const { count: itemCount, error: cntErr } = await admin
+            .from("location_google_review_items")
+            .select("id", { count: "exact", head: true })
+            .eq("location_id", row.location_id);
+          if (cntErr) throw cntErr;
           const pullReviews = needsFullPull({
             storedCount: row.user_rating_count,
-            storedReviews: row.reviews,
-            lastFullFetchAt: row.last_full_fetch_at,
+            hasItems: (itemCount ?? 0) > 0,
             newCount: lite.user_rating_count,
-            now,
           });
           if (!pullReviews) {
             light++;
             update = { rating: lite.rating, user_rating_count: lite.user_rating_count, fetched_at: now.toISOString(), last_error: null };
           } else {
-            // Step 2: reviews too. Overwrite in place; no history is kept.
+            // Step 2: reviews too. Only new Google review IDs are added.
             const step2 = await placesGet(row.place_id, key, DETAILS_FIELD_MASK);
             if (!step2.ok) {
               update = { rating: lite.rating, user_rating_count: lite.user_rating_count, fetched_at: now.toISOString(), last_error: step2.error };
             } else {
-              full++;
-              update = { ...normalizePlace(step2.payload), fetched_at: now.toISOString(), last_full_fetch_at: now.toISOString(), last_error: null };
+              const place = normalizePlace(step2.payload);
+              const items = reviewItemRows(row.location_id, place.reviews);
+              const { error: insErr } = items.length
+                ? await admin.from("location_google_review_items").upsert(items, { onConflict: "location_id,google_review_id", ignoreDuplicates: true })
+                : { error: null };
+              if (insErr) {
+                update = { rating: lite.rating, user_rating_count: row.user_rating_count, fetched_at: now.toISOString(), last_error: "items_insert_failed" };
+              } else {
+                full++;
+                update = { rating: place.rating, user_rating_count: place.user_rating_count, google_maps_uri: place.google_maps_uri, fetched_at: now.toISOString(), last_full_fetch_at: now.toISOString(), last_error: null };
+              }
             }
           }
         }
