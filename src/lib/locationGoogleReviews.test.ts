@@ -20,9 +20,12 @@ async function setup() {
     CREATE TABLE locations(id uuid PRIMARY KEY);
     CREATE TABLE ovation_location_mappings(location_id uuid, ovation_location_id text);
     CREATE FUNCTION has_location_access(uuid, uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT $1 = '${staff}'::uuid $$;
+    CREATE TABLE location_settings(location_id uuid, timezone text, hours_open time, hours_close time);
+    CREATE TABLE location_hours(location_id uuid, day_of_week int, open_time time, close_time time, is_closed boolean DEFAULT false);
     INSERT INTO locations VALUES ('${google}'),('${ovation}');
     INSERT INTO ovation_location_mappings VALUES ('${ovation}','ov-1');`);
   await db.exec(readFileSync('supabase/migrations/20261112200100_location_google_reviews.sql', 'utf8'));
+  await db.exec(readFileSync('drizzle/migrations/0112_google_reviews_per_store_window.sql', 'utf8'));
   await db.exec(`INSERT INTO location_google_reviews(location_id, place_id, rating, user_rating_count) VALUES
     ('${google}','ChIJgoogle000001',4.5,10),('${ovation}','ChIJovation00001',4.1,5)`);
   return db;
@@ -67,24 +70,53 @@ describe('location_google_reviews access', () => {
     } finally { await db.close(); }
   }, 20000);
 
-  it('wakes hourly and only calls during 8 AM-10 PM Eastern (DST-safe)', async () => {
+  it('wakes hourly; the cron guard keeps its shape', async () => {
     const db = await setup();
     try {
       const jobs = (await db.query<{ schedule: string; command: string }>(`SELECT schedule, command FROM cron.job WHERE jobname = 'google-reviews-refresh'`)).rows;
       expect(jobs).toHaveLength(1);
       expect(jobs[0].schedule).toBe('17 * * * *');
       expect(jobs[0].command).toContain('WHERE public._google_reviews_refresh_due()');
-      const due = async (ts: string) => ((await db.query<{ d: boolean }>(`SELECT public._google_reviews_refresh_due('${ts}'::timestamptz) AS d`)).rows[0].d);
-      expect(await due('2026-07-01T12:17:00Z')).toBe(true);  // 8:17 EDT
-      expect(await due('2026-07-01T11:17:00Z')).toBe(false); // 7:17 EDT
-      expect(await due('2026-07-02T02:17:00Z')).toBe(true);  // 10:17 PM EDT
-      expect(await due('2026-07-02T03:17:00Z')).toBe(false); // 11:17 PM EDT
-      expect(await due('2026-12-02T13:17:00Z')).toBe(true);  // 8:17 EST
-      expect(await due('2026-12-02T12:17:00Z')).toBe(false); // 7:17 EST
-      expect(await due('2026-12-03T03:17:00Z')).toBe(true);  // 10:17 PM EST
-      expect(await due('2026-12-03T04:17:00Z')).toBe(false); // 11:17 PM EST
+    } finally { await db.close(); }
+  }, 20000);
+
+  it("each store's own local hours decide the window", async () => {
+    const db = await setup();
+    const win = async (id: string, ts: string) => ((await db.query<{ d: boolean }>(`SELECT public._location_in_review_window('${id}', '${ts}'::timestamptz) AS d`)).rows[0].d);
+    const due = async (ts: string) => ((await db.query<{ d: boolean }>(`SELECT public._google_reviews_refresh_due('${ts}'::timestamptz) AS d`)).rows[0].d);
+    try {
+      // No settings row and no hours: ET 8-22 fallback (Wed 2026-12-02).
+      expect(await win(google, '2026-12-02T13:17:00Z')).toBe(true);  // 8:17 EST
+      expect(await win(google, '2026-12-02T12:17:00Z')).toBe(false); // 7:17 EST
+      // Null timezone still falls back to ET.
+      await db.exec(`INSERT INTO location_settings VALUES ('${google}', NULL, NULL, NULL)`);
+      expect(await win(google, '2026-12-03T03:17:00Z')).toBe(true);  // 10:17 PM EST
+      expect(await win(google, '2026-12-03T04:17:00Z')).toBe(false); // 11:17 PM EST
+      // Chicago, no hours rows: 8-22 local.
+      await db.exec(`UPDATE location_settings SET timezone = 'America/Chicago'`);
+      expect(await win(google, '2026-12-03T04:17:00Z')).toBe(true);  // 10:17 PM CST
+      expect(await win(google, '2026-12-02T13:17:00Z')).toBe(false); // 7:17 CST
+      // Chicago with hours: Wed 10-20 (close hour inclusive), Sun 11-18, Mon closed.
+      await db.exec(`INSERT INTO location_hours VALUES ('${google}',3,'10:00','20:00',false),('${google}',0,'11:00','18:00',false),('${google}',1,'10:00','20:00',true)`);
+      expect(await win(google, '2026-12-02T16:17:00Z')).toBe(true);  // Wed 10:17 CST
+      expect(await win(google, '2026-12-02T15:17:00Z')).toBe(false); // Wed 9:17
+      expect(await win(google, '2026-12-03T02:17:00Z')).toBe(true);  // Wed 20:17
+      expect(await win(google, '2026-12-03T03:17:00Z')).toBe(false); // Wed 21:17
+      expect(await win(google, '2026-12-06T17:17:00Z')).toBe(true);  // Sun 11:17
+      expect(await win(google, '2026-12-07T01:17:00Z')).toBe(false); // Sun 19:17
+      expect(await win(google, '2026-12-07T18:17:00Z')).toBe(false); // Mon 12:17, closed
+      // Wrap past midnight: Wed 18:00-02:00.
+      await db.exec(`UPDATE location_hours SET open_time = '18:00', close_time = '02:00' WHERE day_of_week = 3`);
+      expect(await win(google, '2026-12-03T05:17:00Z')).toBe(true);  // Wed 23:17
+      expect(await win(google, '2026-12-02T08:17:00Z')).toBe(true);  // Wed 2:17
+      expect(await win(google, '2026-12-02T18:17:00Z')).toBe(false); // Wed 12:17
+      // Due if ANY active store is in its own window (ovation store: ET fallback).
+      expect(await due('2026-12-02T18:17:00Z')).toBe(true);  // google out, ovation 1:17 PM EST in
+      await db.exec(`UPDATE location_google_reviews SET active = false WHERE location_id = '${ovation}'`);
+      expect(await due('2026-12-02T18:17:00Z')).toBe(false);
+      expect(await due('2026-12-03T05:17:00Z')).toBe(true);
       await db.exec(`UPDATE location_google_reviews SET active = false`);
-      expect(await due('2026-12-02T15:17:00Z')).toBe(false);
+      expect(await due('2026-12-03T05:17:00Z')).toBe(false);
     } finally { await db.close(); }
   }, 20000);
 

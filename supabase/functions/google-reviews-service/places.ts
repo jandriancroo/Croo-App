@@ -8,10 +8,6 @@ export const LIGHT_FIELD_MASK = "rating,userRatingCount";
 export const DETAILS_FIELD_MASK = "id,rating,userRatingCount,reviews,googleMapsUri";
 /** Re-pull reviews at least this often so cached Google content stays fresh. */
 export const FULL_PULL_MAX_AGE_DAYS = 7;
-/** Scheduled runs: hourly, 8 AM through 10 PM Eastern (Georgetown business hours). */
-export const REFRESH_FIRST_HOUR_ET = 8;
-export const REFRESH_LAST_HOUR_ET = 22;
-export const isRefreshHourEt = (hour: number) => hour >= REFRESH_FIRST_HOUR_ET && hour <= REFRESH_LAST_HOUR_ET;
 export const SEARCH_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.googleMapsUri";
 /** Google returns at most 5; we never keep more. */
 export const MAX_REVIEWS = 5;
@@ -108,12 +104,6 @@ export function normalizeSearch(body: unknown): { placeId: string; name: string 
       address: str(pick(p, "formattedAddress")),
       googleMapsUri: httpsUrl(pick(p, "googleMapsUri")),
     }));
-}
-
-/** Hour of day in America/New_York (DST-safe). */
-export function easternHour(now: Date): number {
-  const h = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(now);
-  return Number(h);
 }
 
 /**

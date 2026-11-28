@@ -38,13 +38,7 @@ Deno.test("normalizeSearch drops bad IDs", () => {
   assertEquals(out[0].name, "Coop's");
 });
 
-import { easternHour, isRefreshHourEt, needsFullPull } from "./places.ts";
-
-Deno.test("easternHour handles DST", () => {
-  assertEquals(easternHour(new Date("2026-07-01T13:17:00Z")), 9); // EDT
-  assertEquals(easternHour(new Date("2026-12-01T14:17:00Z")), 9); // EST
-  assertEquals(easternHour(new Date("2026-12-01T13:17:00Z")), 8);
-});
+import { needsFullPull } from "./places.ts";
 
 Deno.test("needsFullPull: count change, empty, stale, or never pulled", () => {
   const now = new Date("2026-11-12T14:00:00Z");
@@ -54,8 +48,4 @@ Deno.test("needsFullPull: count change, empty, stale, or never pulled", () => {
   assertEquals(needsFullPull({ ...base, storedReviews: [] }), true);
   assertEquals(needsFullPull({ ...base, lastFullFetchAt: null }), true);
   assertEquals(needsFullPull({ ...base, lastFullFetchAt: "2026-11-04T13:00:00Z" }), true);
-});
-
-Deno.test("refresh hours are 8 AM through 10 PM Eastern", () => {
-  assertEquals([7, 8, 22, 23].map(isRefreshHourEt), [false, true, true, false]);
 });

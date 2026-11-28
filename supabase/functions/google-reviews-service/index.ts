@@ -3,11 +3,11 @@
 // get_location_google_reviews() from the database.
 //
 // Actions
-//   refresh     service role / CRON_SECRET only (pg_cron hourly, 8 AM-10 PM
-//               ET). Two steps per store: rating + count
+//   refresh     service role / CRON_SECRET only (pg_cron hourly, within
+//               each store's own local business hours). Two steps per store: rating + count
 //               first; reviews only when the count changed, none are stored,
 //               or the last full pull is > 7 days old. Overwrites the row.
-//               Outside those hours it skips unless { force: true }.
+//               Stores outside their own hours are skipped unless { force: true }.
 //   find_place  signed-in admin only. Text search to look up a store's place
 //               ID. Returns candidates; writes nothing.
 //
@@ -21,8 +21,6 @@ import {
   DETAILS_FIELD_MASK,
   LIGHT_FIELD_MASK,
   PLACES_BASE,
-  isRefreshHourEt,
-  easternHour,
   needsFullPull,
   SEARCH_FIELD_MASK,
   describePlacesError,
@@ -58,10 +56,6 @@ async function placesGet(placeId: string, key: string, mask: string) {
 
 async function refresh(body: Body, key: string) {
   const now = new Date();
-  // Hourly, 8 AM-10 PM ET only; the cron SQL guard does the same check first.
-  if (body?.force !== true && !isRefreshHourEt(easternHour(now))) {
-    return json({ ok: true, skipped: "outside_hours" });
-  }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
@@ -80,7 +74,21 @@ async function refresh(body: Body, key: string) {
   }
   // Skip switched-off (inactive) locations.
   const liveIds = new Set(await keepLiveLocationIds(admin, ((allRows ?? []) as Row[]).map((r) => r.location_id)));
-  const rows = ((allRows ?? []) as Row[]).filter((r) => liveIds.has(r.location_id));
+  let rows = ((allRows ?? []) as Row[]).filter((r) => liveIds.has(r.location_id));
+  // Each store's own local business hours (the cron SQL guard checks the same
+  // per store first). A failed check fails open: it is only a cheap count call.
+  if (body?.force !== true) {
+    const inWindow: Row[] = [];
+    for (const r of rows) {
+      const { data, error: wErr } = await admin.rpc("_location_in_review_window", { _location_id: r.location_id });
+      if (wErr) {
+        console.warn("[google-reviews] window check failed", wErr.code ?? "");
+        inWindow.push(r);
+      } else if (data === true) inWindow.push(r);
+    }
+    rows = inWindow;
+    if (rows.length === 0) return json({ ok: true, skipped: "outside_hours" });
+  }
 
   let light = 0;
   let full = 0;

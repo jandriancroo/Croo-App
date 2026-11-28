@@ -17028,6 +17028,10 @@ export type Database = {
         Args: { _location_id: string }
         Returns: string
       }
+      _location_in_review_window: {
+        Args: { _location_id: string; _now?: string }
+        Returns: boolean
+      }
       _org_role_notification_settings: {
         Args: { _location_id: string }
         Returns: {
