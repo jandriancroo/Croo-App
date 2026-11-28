@@ -5,6 +5,7 @@ import { Loader2, Send, Trash2, ThumbsUp, ThumbsDown, Reply } from 'lucide-react
 import { formatDistanceToNow } from 'date-fns';
 import { useAnnouncementComments, type FeedComment } from '@/hooks/useAnnouncementFeed';
 import { cn } from '@/lib/utils';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 interface Props {
   postId: string;
@@ -48,6 +49,7 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const { comments, isLoading, addComment, deleteComment, toggleCommentReaction } = useAnnouncementComments(postId, {
     subscribe: false,
@@ -146,7 +148,7 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
               )}
               {(isMine || canModerate) && (
                 <Button variant="ghost" size="icon-sm"
-                  onClick={() => { if (confirm('Delete comment?')) deleteComment(c.id); }}
+                  onClick={() => setConfirmDeleteId(c.id)}
                   className="[&_svg]:size-auto text-destructive opacity-0 group-hover:opacity-100 focus:opacity-100 transition inline-flex items-center gap-0.5"
                   aria-label="Delete comment"
                 >
@@ -236,6 +238,25 @@ export function InlineComments({ postId, allowComments, currentUserId, canModera
           </Button>
         </div>
       )}
+      <AlertDialog open={!!confirmDeleteId} onOpenChange={(o) => { if (!o) setConfirmDeleteId(null); }}>
+        <AlertDialogContent className="duo-popup">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this comment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove the comment from the post. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (confirmDeleteId) deleteComment(confirmDeleteId).catch(() => {}); setConfirmDeleteId(null); }}
+            >
+              Delete comment
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

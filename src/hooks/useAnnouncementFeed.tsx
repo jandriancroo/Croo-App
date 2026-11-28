@@ -513,10 +513,11 @@ export function useAnnouncementComments(postId: string | null, opts?: { subscrib
 
   const deleteComment = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('announcement_comments').update({ deleted_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await supabase.rpc('soft_delete_announcement_comment', { _comment_id: id });
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['announcement-comments', postId] }),
+    onError: (e: any) => toast.error(e.message ?? 'Delete failed'),
   });
 
   const toggleCommentReaction = useMutation({

@@ -18784,6 +18784,10 @@ export type Database = {
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
       snapshot_labor_pace_scorecard: { Args: never; Returns: number }
+      soft_delete_announcement_comment: {
+        Args: { _comment_id: string }
+        Returns: undefined
+      }
       soft_delete_announcement_post: {
         Args: { _post_id: string }
         Returns: undefined
