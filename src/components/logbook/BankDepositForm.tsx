@@ -15,6 +15,7 @@ import { DepositAuditDialog, type DepositAudit } from "./DepositAuditDialog";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
+import { useToast } from "@/hooks/use-toast";
 import { format, eachDayOfInterval, isBefore, startOfDay, isAfter, parse, isSameDay, isWithinInterval } from "date-fns";
 import { cn } from "@/lib/utils";
 
@@ -69,6 +70,7 @@ interface BankDepositFormProps {
 
 export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Angeles" }: BankDepositFormProps) {
   const { currentLocation } = useAppLocation();
+  const { toast } = useToast();
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [notes, setNotes] = useState("");
@@ -207,6 +209,27 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
     enabled: !!currentLocation,
   });
   
+  // End dates must already have a drawer count, independent of the summary range.
+  const { data: countedDrawerEntries = [] } = useQuery({
+    queryKey: ["counted-drawer-dates-for-deposit", currentLocation?.id, drawerCountCategory?.id],
+    queryFn: async () => {
+      if (!currentLocation || !drawerCountCategory) return [];
+      const { data, error } = await supabase
+        .from("logbook_entries")
+        .select("entry_date, created_at")
+        .eq("location_id", currentLocation.id)
+        .eq("category_id", drawerCountCategory.id)
+        .lte("created_at", new Date().toISOString());
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!currentLocation && !!drawerCountCategory,
+  });
+  const countedDrawerDates = useMemo(
+    () => new Set(countedDrawerEntries.map((entry) => entry.entry_date)),
+    [countedDrawerEntries]
+  );
+
   // Auto-fetch drawer entries when both dates are selected
   const shouldFetchEntries = !!startDate && !!endDate;
   
@@ -348,6 +371,7 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
     if (isAfter(date, today)) return true;
     if (isDateDeposited(date)) return true;
     if (startDate && isBefore(date, startDate)) return true;
+    if (!countedDrawerDates.has(format(date, "yyyy-MM-dd"))) return true;
     return false;
   };
   
@@ -366,6 +390,7 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
   
   const handleEndDateSelect = (date: Date | undefined) => {
     if (date && startDate) {
+      if (!countedDrawerDates.has(format(date, "yyyy-MM-dd"))) return;
       if (isBefore(date, startDate)) return;
       // Check if any date in range is already deposited
       const days = eachDayOfInterval({ start: startDate, end: date });
@@ -376,8 +401,34 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
     }
   };
   
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!startDate || !endDate || summary.includableDays.length === 0) return;
+    if (!currentLocation || !drawerCountCategory) return;
+
+    try {
+      const { data: endDateCounts, error } = await supabase
+        .from("logbook_entries")
+        .select("entry_date, created_at")
+        .eq("location_id", currentLocation.id)
+        .eq("category_id", drawerCountCategory.id)
+        .eq("entry_date", format(endDate, "yyyy-MM-dd"))
+        .lte("created_at", new Date().toISOString())
+        .limit(1);
+      if (error) throw error;
+      if (!endDateCounts?.length) {
+        toast({
+          variant: "destructive",
+          description: `Can't end a deposit on ${format(endDate, "EEE d")} — that day's drawer hasn't been counted yet. Pick the last counted day.`,
+        });
+        return;
+      }
+    } catch {
+      toast({
+        variant: "destructive",
+        description: "Couldn't check that day's drawer count. Please try again.",
+      });
+      return;
+    }
 
     const data: BankDepositData = {
       startDate: format(startDate, "yyyy-MM-dd"),
