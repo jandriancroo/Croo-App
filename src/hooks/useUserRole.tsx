@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth, withTimeout } from '@/lib/auth';
 
@@ -63,7 +63,8 @@ export const useUserRole = () => {
     queryKey: ['user-role', user?.id],
     queryFn: () => fetchUserRole(user!.id),
     retry: 3,
-    placeholderData: keepPreviousData,
+    // Keep the last good role only for the same user, never across a user switch.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey?.[1] === user?.id ? prev : undefined),
     enabled: !!user?.id,
     staleTime: 5 * 60 * 1000, // 5 minutes — picks up role changes reasonably fast
     gcTime: 1 * 60 * 60 * 1000, // Keep in memory for 1 hour

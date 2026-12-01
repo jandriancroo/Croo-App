@@ -4,10 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement, type ReactNode } from 'react';
 
 const rpc = vi.fn();
+const authState = { user: { id: 'u1' } };
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: (...a: unknown[]) => rpc(...a) } }));
 vi.mock('@/lib/auth', async () => {
   const actual = await vi.importActual<typeof import('@/lib/auth')>('@/lib/auth');
-  return { withTimeout: actual.withTimeout, useAuth: () => ({ user: { id: 'u1' }, loading: false }) };
+  return { withTimeout: actual.withTimeout, useAuth: () => ({ user: authState.user, loading: false }) };
 });
 
 import { fetchUserRole, useUserRole, ROLE_LOOKUP_TIMEOUT_MS } from './useUserRole';
@@ -58,5 +59,31 @@ describe('useUserRole', () => {
     await waitFor(() => expect(result.current.role).toBe('super_admin'));
     expect(rpc).toHaveBeenCalledTimes(3);
     expect(seen).not.toContain('team_member');
+  });
+});
+
+describe('useUserRole user switch', () => {
+  it("never shows the previous user's role to the next user while their lookup is pending", async () => {
+    rpc.mockReset();
+    authState.user = { id: 'userA' };
+    rpc.mockImplementation((_fn: string, args: { _user_id: string }) =>
+      args._user_id === 'userA' ? Promise.resolve({ data: 'super_admin', error: null }) : new Promise(() => {}));
+    const qc = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: qc }, children);
+    const seenForB: unknown[] = [];
+    const { result, rerender } = renderHook(() => {
+      const r = useUserRole();
+      if (authState.user.id === 'userB') seenForB.push(r.role);
+      return r;
+    }, { wrapper });
+    await waitFor(() => expect(result.current.role).toBe('super_admin'));
+    authState.user = { id: 'userB' };
+    rerender();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('get_user_role', { _user_id: 'userB' }));
+    rerender();
+    expect(seenForB.length).toBeGreaterThan(0);
+    expect(seenForB).not.toContain('super_admin');
+    expect(result.current.role).toBeNull();
+    authState.user = { id: 'u1' };
   });
 });
