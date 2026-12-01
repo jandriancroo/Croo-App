@@ -11,6 +11,7 @@ import { registerMenuControl, unregisterMenuControl } from '@/components/onboard
 import { registerDockControl, unregisterDockControl } from '@/components/dock/dockBridge';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
+import { resolveDisplayName, resolveFirstName } from '@/lib/displayName';
 import { Button } from '@/components/ui/button';
 import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -651,11 +652,12 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
     queryKey: ['user-profile', user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('profiles')
         .select('full_name, profile_photo_url, nickname')
         .eq('id', user.id)
         .single();
+      if (error) throw error;
       return data;
     },
     enabled: !!user?.id,
@@ -783,10 +785,14 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
     staleTime: 5 * 60 * 1000,
   });
 
-  const displayFullName = (userProfile as any)?.nickname
-    ? [(userProfile as any).nickname, ...(userProfile?.full_name?.split(' ').slice(1) || [])].join(' ')
-    : userProfile?.full_name;
-  const firstName = (userProfile as any)?.nickname || userProfile?.full_name?.split(' ')[0] || 'User';
+  const nameParts = {
+    nickname: (userProfile as any)?.nickname,
+    fullName: userProfile?.full_name,
+    metadataFullName: user?.user_metadata?.full_name,
+    email: user?.email,
+  };
+  const displayFullName = resolveDisplayName(nameParts);
+  const firstName = resolveFirstName(nameParts);
   const initials = displayFullName?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() || 'U';
 
   // Force refresh PWA - clears all caches, storage, and reloads (complete reset)
@@ -1350,7 +1356,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       <AvatarFallback>{initials}</AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{displayFullName || 'User'}</p>
+                      <p className="font-medium truncate">{displayFullName}</p>
                       <p className="text-xs text-muted-foreground">Tap to edit profile</p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />

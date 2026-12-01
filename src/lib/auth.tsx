@@ -33,7 +33,7 @@ const authNetworkError = (message = 'Login request timed out. Please check your 
   message,
 });
 
-const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, timeoutMessage?: string): Promise<T> => {
+export const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, timeoutMessage?: string): Promise<T> => {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -134,6 +134,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           void syncNativeSession(session);
         }
         if (event === 'SIGNED_OUT') void clearNativeSession();
+
+        // A role/profile lookup that failed or hung right after sign-in must not stick.
+        // Deferred: never call Supabase inside this callback (supabase-js auth lock deadlock).
+        if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED')) {
+          setTimeout(() => {
+            void queryClient.invalidateQueries({ queryKey: ['user-role'] });
+            void queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+          }, 0);
+        }
 
 
         // Update last_login_at on sign in (not token refresh)
