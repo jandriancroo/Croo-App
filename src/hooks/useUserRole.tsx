@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/lib/auth';
+import { useAuth, withTimeout } from '@/lib/auth';
 
 // Unified roles list (in hierarchy order, highest to lowest)
 export type AppRole = 'super_admin' | 'brand_admin' | 'org_admin' | 'admin' | 'manager' | 'shift_manager' | 'shift_manager_in_training' | 'scheduling_manager' | 'team_member';
@@ -39,24 +39,32 @@ export const ASSIGNABLE_ROLE_OPTIONS = buildRoleOptions([
 ]);
 
 
+export const ROLE_LOOKUP_TIMEOUT_MS = 10_000;
+
+// Throws on error, timeout, or an empty answer so React Query retries instead of caching a fake role.
+export const fetchUserRole = async (userId: string): Promise<AppRole> => {
+  const { data, error } = await withTimeout(
+    Promise.resolve(supabase.rpc('get_user_role', { _user_id: userId })),
+    ROLE_LOOKUP_TIMEOUT_MS,
+    'Role lookup timed out',
+  );
+  if (error) {
+    console.error('[useUserRole] Error fetching role for user:', userId, error);
+    throw error;
+  }
+  if (!data) throw new Error('Role lookup returned no role');
+  return data as AppRole;
+};
+
 export const useUserRole = () => {
   const { user, loading: authLoading } = useAuth();
 
   const { data: role, isLoading: roleQueryLoading } = useQuery({
     queryKey: ['user-role', user?.id],
-    queryFn: async () => {
-      if (!user?.id) return null;
-      
-      const { data, error } = await supabase
-        .rpc('get_user_role', { _user_id: user.id });
-
-      if (error) {
-        console.error('[useUserRole] Error fetching role for user:', user.id, error);
-        return 'team_member' as AppRole;
-      }
-      
-      return data as AppRole;
-    },
+    queryFn: () => fetchUserRole(user!.id),
+    retry: 3,
+    // Keep the last good role only for the same user, never across a user switch.
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey?.[1] === user?.id ? prev : undefined),
     enabled: !!user?.id,
     staleTime: 5 * 60 * 1000, // 5 minutes — picks up role changes reasonably fast
     gcTime: 1 * 60 * 60 * 1000, // Keep in memory for 1 hour
