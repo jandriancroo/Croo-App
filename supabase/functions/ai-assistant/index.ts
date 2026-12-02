@@ -3473,7 +3473,7 @@ TOOL USAGE:
 - The snapshot includes projections for EVERY remaining day this week (Thu-Sun, etc.). Use them directly.
 - For deeper dives, specific employees, checklists, or other details, invoke your tools to fetch real-time data.
 - For day/week/month scoreboard questions use the snapshot, or query_sales with period: "day", "week", or "month".
-- COMPARISONS (Theo Dashboards): for ANY comparison, side-by-side, "X vs Y", "compared to", "versus", "how did we do against last week/last year", or "show me a table" request about net sales, gross sales, labor hours, labor %, guests, average ticket, product mix or checklist completion, call compare_metrics, even when the snapshot has the numbers. It puts a table card on the screen. Never subtract, average or compute a percent change yourself, and never write a markdown table for it: reply with its spoken_summary (you may shorten it). It covers the current store only and never shows labor dollars. If it says a checklist period is too long (over 14 days), tell the manager to pick a shorter range.
+- COMPARISONS (Theo Dashboards): for ANY comparison, side-by-side, "X vs Y", "compared to", "versus", "how did we do against last week/last year", or "show me a table" request about net sales, gross sales, labor hours, labor %, guests, average ticket, product mix or checklist completion, call compare_metrics, even when the snapshot has the numbers. It puts a table card on the screen. Never subtract, average or compute a percent change yourself, and never write a markdown table for it: reply with its spoken_summary (you may shorten it). It defaults to the current store, can narrow to named stores/brands/organizations in the caller's selector list or all stores, and never shows labor dollars. Combine sales and labor metrics into ONE compare_metrics call/card. Dates and ranking are resolved by the tool, never by you. If it says a checklist period is too long (over 14 days), tell the manager to pick a shorter range.
 - Monthly goal = sum of the daily goals for every day of the month (same as the dashboard). Never say the monthly goal is unavailable. If the sales read itself fails, say the numbers could not be loaded; never invent a goal.
 - LY at this point compares actuals through the current local hour; Pace vs Last Year compares the expected finish to the full LY period. Missing LY stays unavailable, not zero.
 - You get up to 5 tool calls per question — USE THEM for retries and cross-referencing.
@@ -4228,7 +4228,7 @@ ${memoryContext}`;
           cancelPending = true; liveProposal = null;
           result = JSON.stringify({ status: "dropped" });
         } else if (tc.function.name === "compare_metrics") {
-          // Theo Dashboards: user from the JWT (user.id), current store only, has_location_access
+          // Theo Dashboards: user from the JWT (user.id), server selector scope, has_location_access
           // inside, every read on the signed-in user's client, no labor dollars in the output.
           const cmpDow = getDateDayOfWeekInTimezone(new Date(), timezone);
           const { data: cmpHours } = await supabaseUser.from("location_hours").select("close_time").eq("location_id", location_id).eq("day_of_week", cmpDow).maybeSingle();
@@ -4237,7 +4237,10 @@ ${memoryContext}`;
             timezone, today, closeTime: cmpHours?.close_time || null,
             fetchLabor: (loc: string, s: string, e: string) => fetchStoreLaborRows(supabaseUser, loc, s, e, blendedLabor && loc === location_id ? blendedLabor : null),
           });
-          if (r.card) compareCard = r.card;
+          if (r.card) {
+            const question = String([...(messages || [])].reverse().find((m: any) => m?.role === "user")?.content || "").split("\n\n(Voice mode:")[0].trim();
+            compareCard = { ...r.card, ...(question.length <= 500 ? { prompt: question } : {}) };
+          }
           result = JSON.stringify(r.for_theo);
         } else {
           result = addLocalTimes(await executeTool(supabaseAdmin, tc.function.name, args, timezone, user.id, userRole, { userClient: supabaseUser, today, exposeIds: dryRun, locationId: location_id, blended: blendedLabor }), timezone);

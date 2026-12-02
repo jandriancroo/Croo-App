@@ -7,6 +7,9 @@
 - Shift marketplace + support chats batch (Oct 23): built, waiting for Jordan's "ship". Not published.
 - Toast Status public downloads: blocked by workspace public-bucket restriction. Owner/admin must allow public buckets under Settings → Privacy & Security, then make toast-status-releases public. Release publishing deliberately returns 503 until then.
 
+## Done (Theo Dashboards Phase 2)
+- Shared Reports/Theo metric registry, server-resolved periods and selector-scoped store comparisons, backward-compatible cards, saved question/pin management. Migrations 0120/0121 applied; math/scope/security tests and signed-in desktop/phone/voice checks complete. No publish or deploy.
+
 ## Done (Nov 13)
 - Org/Location Active-Inactive switch: shipped to preview (not published). Anaheim Location left inactive, HH Blaze Inc Org active. Punch clock tablets and inventory jobs held for Jordan's OK.
 

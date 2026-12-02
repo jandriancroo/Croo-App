@@ -22,6 +22,7 @@ import { TheoVoiceOverlay } from './TheoVoiceOverlay';
 import { useTheoWizard, CHAT_COLORS, NO_ACTS, readActs, type Acts, type AnyProposal, type CoverScreen } from './theoWizard';
 import { AudioLines } from 'lucide-react';
 import { askTheoStream, TheoStreamError } from '@/lib/theoStream';
+import { TheoSavedComparisons } from './TheoSavedComparisons';
 import { TheoCompareCard } from './TheoCompareCard';
 import { readComparePayload, type ComparePayload } from '@/lib/theoCompare';
 
@@ -571,6 +572,7 @@ export function AiAssistantBubble() {
                         Sales, labor, schedules, checklists — I have access to your live store data.
                       </p>
                     </div>
+                    <TheoSavedComparisons onAsk={sendMessage} disabled={loading} />
                     <div className="grid grid-cols-1 gap-2 pt-1">
                       {SUGGESTIONS.map((s, i) => (
                         <motion.button
@@ -608,7 +610,7 @@ export function AiAssistantBubble() {
                             </div>
                             <div className="rounded-2xl border border-border bg-card p-4">
                             <AiMarkdownRenderer content={msg.content} />
-                            {msg.compare && <TheoCompareCard data={msg.compare} className="mt-3 border border-border" />}
+                            {msg.compare && <TheoCompareCard data={msg.compare} prompt={messages.slice(0, i).reverse().find(m => m.role === "user")?.content} className="mt-3 border border-border" />}
                             {!loading && i > 0 && (
                               <div className="mt-2 flex items-center gap-1">
                               <button

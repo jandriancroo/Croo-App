@@ -43,7 +43,7 @@ import html2canvas from 'html2canvas';
 import Papa from 'papaparse';
 import { useMultiLocationReportData, type LocationReportData } from '@/hooks/useReportData';
 import { useCategorySegments, SEGMENT_ORDER, type CogsSegment } from '@/hooks/useCategorySegments';
-import { GROSS_FOOTNOTE } from '@/lib/grossSales';
+import { GROSS_FOOTNOTE, REPORT_BLOCKS, UNIT_SYMBOLS } from '@/lib/reports/metricRegistry';
 
 // ============ TYPES ============
 type Orientation = 'portrait' | 'landscape';
@@ -75,10 +75,10 @@ const DATA_LIBRARY: { type: BlockType; title: string; icon: any; description: st
   { type: 'inventory', title: 'Inventory Summary', icon: Package, description: 'Starting count, purchases by vendor, COGS%' },
   { type: 'cogs_by_category', title: 'COGS by Category', icon: Package, description: 'Per-category COGS (Food, Paper, Chemicals, etc.)' },
   { type: 'cogs_by_segment', title: 'COGS by Segment (P&L)', icon: Package, description: 'P&L rollup — Food, Paper, Beverages, Supplies, Alcohol' },
-  { type: 'labor', title: 'Gross Labor', icon: Clock, description: 'Hours, OT, DOT, gross wages' },
+  { type: 'labor', title: REPORT_BLOCKS.labor.title, icon: Clock, description: 'Hours, OT, DOT, gross wages' },
   { type: 'cash', title: 'Cash Over/Short', icon: DollarSign, description: 'Drawer counts, daily/weekly variance' },
-  { type: 'sales', title: 'Sales Total', icon: DollarSign, description: 'Net sales for the period' },
-  { type: 'gross_sales', title: 'Gross Sales Total', icon: DollarSign, description: 'Before discounts, comps, promos and refunds (no tax or tips)' },
+  { type: 'sales', title: REPORT_BLOCKS.sales.title, icon: DollarSign, description: 'Net sales for the period' },
+  { type: 'gross_sales', title: REPORT_BLOCKS.gross_sales.title, icon: DollarSign, description: 'Before discounts, comps, promos and refunds (no tax or tips)' },
   { type: 'spacer', title: 'Spacer', icon: LayoutIcon, description: 'Vertical white space' },
 ];
 
@@ -574,7 +574,7 @@ function renderBlock(block: ReportBlock, locationData: LocationReportData) {
       return (
         <div>
           <h3 className="font-semibold text-sm mb-2">{block.title}</h3>
-          <div className="text-2xl font-bold tabular-nums">${locationData.sales.net.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+          <div className="text-2xl font-bold tabular-nums">{UNIT_SYMBOLS[REPORT_BLOCKS.sales.unit]}{locationData.sales.net.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
           {block.options?.showGuests !== false && (
             <div className="text-xs text-muted-foreground">Guests: {locationData.sales.guests.toLocaleString()}</div>
           )}
@@ -586,7 +586,7 @@ function renderBlock(block: ReportBlock, locationData: LocationReportData) {
         <div>
           <h3 className="font-semibold text-sm mb-2">{block.title}</h3>
           <div className="text-2xl font-bold tabular-nums">
-            {locationData.sales.gross != null ? `$${locationData.sales.gross.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
+            {locationData.sales.gross != null ? `${UNIT_SYMBOLS[REPORT_BLOCKS.gross_sales.unit]}${locationData.sales.gross.toLocaleString(undefined, { maximumFractionDigits: 0 })}` : '—'}
           </div>
           {locationData.sales.gross == null && locationData.sales.salesDays > 0 && (
             <div className="text-xs text-muted-foreground">Gross available for {locationData.sales.grossDays} of {locationData.sales.salesDays} days</div>
@@ -624,7 +624,7 @@ export default function Reporting() {
       { id: crypto.randomUUID(), type: 'header', title: 'Inventory' },
       { id: crypto.randomUUID(), type: 'inventory', title: 'Inventory Summary' },
       { id: crypto.randomUUID(), type: 'header', title: 'Labor' },
-      { id: crypto.randomUUID(), type: 'labor', title: 'Gross Labor' },
+      { id: crypto.randomUUID(), type: 'labor', title: REPORT_BLOCKS.labor.title },
       { id: crypto.randomUUID(), type: 'header', title: 'Cash' },
       { id: crypto.randomUUID(), type: 'cash', title: 'Cash Over/Short' },
     ],

@@ -4,7 +4,8 @@ import { format } from 'date-fns';
 import { calculateCountItemValue } from '@/utils/countItemValue';
 import { fetchRecipeCosts } from '@/utils/recipeCostCalculation';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
-import { periodSalesTotals } from '@/lib/reports/periodTotals';
+import { reportPeriodTotals } from '@/lib/reports/loaderMath';
+import { combineSalesTotals } from '@/lib/reports/metricRegistry';
 
 export interface CogsCategoryRow {
   category: string;
@@ -105,7 +106,7 @@ async function fetchLocationData(
   const salesRows = salesR.data || [];
   // Shared with Theo's compare_metrics (src/lib/reports/periodTotals.ts): net, guests, and
   // gross (visibility only; null when any selling day is missing a gross piece).
-  const salesTotals = periodSalesTotals(salesRows);
+  const salesTotals = reportPeriodTotals(salesRows, null, fromISO === toISO).sales;
   const salesNet = salesTotals.net;
   const guests = salesTotals.guests;
   const grossDays = salesTotals.grossDays;
@@ -160,15 +161,18 @@ async function fetchLocationData(
   }
   const laborAgg = dayRows.reduce(
     (acc, r) => ({
-      totalHours: acc.totalHours + r.totalHours,
+      totalHours: acc.totalHours,
       regularHours: acc.regularHours,
       otHours: acc.otHours + r.otHours,
       dotHours: acc.dotHours + r.dotHours,
-      grossWages: acc.grossWages + r.grossWages,
+      grossWages: acc.grossWages,
       days: acc.days,
     }),
     { totalHours: 0, regularHours: 0, otHours: 0, dotHours: 0, grossWages: 0, days: dayRows }
   );
+  const reportLabor = reportPeriodTotals(salesRows, dayRows.map(r => ({ hours: r.totalHours, cost: r.grossWages })), fromISO === toISO).labor;
+  laborAgg.totalHours = reportLabor?.hours ?? 0;
+  laborAgg.grossWages = reportLabor?.cost ?? 0;
   laborAgg.regularHours = Math.max(0, laborAgg.totalHours - laborAgg.otHours - laborAgg.dotHours);
 
   // === Inventory: SOURCE OF TRUTH = inventory period panel ===
@@ -591,10 +595,7 @@ export function useMultiLocationReportData(locationIds: string[], from: Date, to
 
       // Combined / org total
       const combined: LocationReportData = JSON.parse(JSON.stringify(EMPTY_DATA));
-      // Combined gross only when every store's gross is complete for the range.
-      combined.sales.gross = results.length > 0 && results.every(r => r.sales.gross != null || r.sales.salesDays === 0) && results.some(r => r.sales.gross != null)
-        ? results.reduce((sum, r) => sum + (r.sales.gross ?? 0), 0)
-        : null;
+      combined.sales = combineSalesTotals(results.map(r => r.sales));
       const vendorMap = new Map<string, number>();
       const catMap = new Map<string, { starting: number; purchases: number; ending: number }>();
       results.forEach(r => {
@@ -614,10 +615,6 @@ export function useMultiLocationReportData(locationIds: string[], from: Date, to
         combined.labor.otHours += r.labor.otHours;
         combined.labor.dotHours += r.labor.dotHours;
         combined.labor.grossWages += r.labor.grossWages;
-        combined.sales.net += r.sales.net;
-        combined.sales.guests += r.sales.guests;
-        combined.sales.grossDays += r.sales.grossDays;
-        combined.sales.salesDays += r.sales.salesDays;
         // Labor: aggregate by date
         r.labor.days.forEach(d => {
           const ex = combined.labor.days.find(x => x.date === d.date);

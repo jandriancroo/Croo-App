@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { checklistGroup, metricRow, mixGroup, normalizeMetrics, periodValues, resolvePeriod, resolveRelative, runCompareMetrics, spokenSummary } from "./compareTool.ts";
+import { checklistGroup, metricRow, mixGroup, normalizeMetrics, periodValues, resolvePeriod, resolveRelative, alignPeriod, filterComparisonDays, runCompareMetrics, spokenSummary } from "./compareTool.ts";
 import { grossFromRange, laborPercentOnNet, periodSalesTotals } from "../_shared/reports/periodTotals.ts";
 
 const LOC = "0d1477e5-791d-42f4-9245-ad8b2e75c41c";
@@ -15,8 +15,8 @@ function userDb(sales: any[], gross: any = { gross_sales: 1000, sales_days: 2, g
       select: () => q, eq: (k: string, v: any) => { filters[k] = v; return q; },
       gte: (k: string, v: any) => { filters.gte = v; return q; }, lte: (k: string, v: any) => { filters.lte = v; return q; },
       order: () => q, in: () => q,
-      maybeSingle: () => Promise.resolve({ data: table === "locations" ? { name: "Hayward" } : null, error: null }),
-      then: (res: any) => res({ data: table === "sales_cache" ? sales.filter((r) => r.sale_date >= filters.gte && r.sale_date <= filters.lte) : [], error: null }),
+      maybeSingle: () => Promise.resolve({ data: table === "locations" ? { name: "Hayward" } : table === "profiles" ? { all_locations_enabled: false } : null, error: null }),
+      then: (res: any) => res({ data: table === "sales_cache" ? sales.filter((r) => r.sale_date >= filters.gte && r.sale_date <= filters.lte) : table === "user_locations" ? [{ locations: { id: LOC, name: "Hayward", is_active: true } }] : [], error: null }),
     };
     return q;
   };
@@ -111,11 +111,11 @@ Deno.test("runCompareMetrics: access denied -> error, nothing read", async () =>
   const r = await runCompareMetrics({ location_id: LOC, metrics: ["net_sales"], period_a: { period: "week" } }, deps(db, admin));
   assertEquals(r.card, null);
   assertEquals(r.for_theo.error, "You don't have access to that location.");
-  assertEquals(db.calls.length, 0);
+  assert(!db.calls.includes("from:sales_cache"));
   assertEquals(admin.calls[0].args, { _user_id: "user-from-jwt", _location_id: LOC });
 });
 
-Deno.test("runCompareMetrics: other or extra stores are refused before any read", async () => {
+Deno.test("runCompareMetrics: out-of-scope stores are refused before metric reads", async () => {
   for (const args of [
     { location_id: "11111111-1111-1111-1111-111111111111", metrics: ["net_sales"], period_a: { period: "week" } },
     { location_id: LOC, compare_location_id: "x", metrics: ["net_sales"], period_a: { period: "week" } },
@@ -124,15 +124,16 @@ Deno.test("runCompareMetrics: other or extra stores are refused before any read"
     const db = userDb(SALES), admin = adminDb(true);
     const r = await runCompareMetrics(args, deps(db, admin));
     assertEquals(r.card, null);
-    assert(String(r.for_theo.error).includes("current store only"));
-    assertEquals(db.calls.length + admin.calls.length, 0);
+    assert(/access|comparison level/.test(String(r.for_theo.error)));
+    assert(!db.calls.includes("from:sales_cache"));
   }
 });
 
 Deno.test("runCompareMetrics: this week vs last week -> valid card, user-client reads only, no labor dollars", async () => {
   const db = userDb(SALES, { gross_sales: 5300, sales_days: 2, gross_days: 2 }), admin = adminDb(true);
   const r = await runCompareMetrics({ location_id: LOC, metrics: ["net_sales", "gross_sales", "labor_hours", "labor_pct", "guest_count", "avg_ticket", "labor_cost"], period_a: { period: "week", date: "2026-11-10" }, period_b: { compare_to: "prior" } }, deps(db, admin));
-  const card = r.card!;
+  const card = r.card;
+  if (!card) throw new Error(JSON.stringify(r.for_theo));
   assertEquals(card.kind, "theo_compare");
   assertEquals(card.store_name, "Hayward");
   assertEquals(card.rows.map((x) => x.key), ["net_sales", "gross_sales", "labor_hours", "labor_pct", "guest_count", "avg_ticket"]);
@@ -151,8 +152,52 @@ Deno.test("runCompareMetrics: this week vs last week -> valid card, user-client 
 Deno.test("runCompareMetrics: gross shows — when the RPC is refused; checklist month too long", async () => {
   const db = userDb(SALES, null, true), admin = adminDb(true);
   const r = await runCompareMetrics({ location_id: LOC, metrics: ["gross_sales", "checklist_completion"], period_a: { period: "month", date: "2026-10-10" } }, deps(db, admin));
-  assertEquals(r.card!.rows[0].a, null);
-  assert(r.card!.rows[0].note);
-  assert(r.card!.groups[0].hidden_reason?.includes("too long"));
-  assert(spokenSummary(r.card!).includes("too long"));
+  if (!r.card) throw new Error(JSON.stringify(r.for_theo));
+  assertEquals(r.card.rows[0].a, null);
+  assert(r.card.rows[0].note);
+  assert(r.card.groups[0].hidden_reason?.includes("too long"));
+  assert(spokenSummary(r.card).includes("too long"));
+});
+
+Deno.test("first full week of last month aligns to elapsed days, never the partial first week", () => {
+  const a = resolvePeriod({ period: "week" }, "2026-12-02", zone);
+  const b = resolvePeriod({ period: "first_week", months_ago: 1 }, "2026-12-02", zone);
+  if ("error" in a || "error" in b) throw new Error("period resolution failed");
+  assertEquals([b.start, b.end, b.label], ["2026-11-02", "2026-11-08", "First week of Nov"]);
+  const cut = alignPeriod(a, b);
+  assertEquals([cut.start, cut.end, cut.label], ["2026-11-02", "2026-11-04", "First week of Nov (same days)"]);
+  assertEquals(alignPeriod(a, b, "full").end, "2026-11-08");
+});
+Deno.test("named October last year, full vs same-days, past month YoY", () => {
+  const a = resolvePeriod({ period: "month" }, "2026-12-02", zone);
+  const b = resolvePeriod({ period: "month", month: 10, year: 2025 }, "2026-12-02", zone);
+  if ("error" in a || "error" in b) throw new Error("period resolution failed");
+  assertEquals([b.start, b.end, b.label], ["2025-10-01", "2025-10-31", "October 2025"]);
+  assertEquals(alignPeriod(a, b).end, "2025-10-02");
+  assertEquals(alignPeriod(a, b, "full").end, "2025-10-31");
+  assertEquals(resolveRelative(b, "last_year", zone).end, "2024-10-31");
+});
+Deno.test("trailing four weeks vs prior four, and before/after date", () => {
+  const a = resolvePeriod({ period: "trailing", count: 4, unit: "weeks" }, "2026-12-02", zone);
+  if ("error" in a) throw new Error(a.error);
+  assertEquals([a.start, a.end], ["2026-11-05", "2026-12-02"]);
+  const b = resolveRelative(a, "prior", zone);
+  assertEquals([b.start, b.end], ["2026-10-08", "2026-11-04"]);
+  const after = resolvePeriod({ period: "after", date: "2026-11-10", count: 7 }, "2026-12-02", zone);
+  if ("error" in after) throw new Error(after.error);
+  assertEquals([after.start, after.end], ["2026-11-10", "2026-11-16"]);
+  const before = resolveRelative(after, "prior", zone);
+  assertEquals([before.start, before.end], ["2026-11-03", "2026-11-09"]);
+});
+Deno.test("weekday and weekend filters select dates, not UTC instants", () => {
+  const rows = [{ date: "2026-11-06" }, { date: "2026-11-07" }, { date: "2026-11-08" }, { date: "2026-11-09" }];
+  assertEquals(filterComparisonDays(rows, [1,2,3,4,5], "date", zone).map(r => r.date), ["2026-11-06", "2026-11-09"]);
+  assertEquals(filterComparisonDays(rows, [6,7], "date", zone).map(r => r.date), ["2026-11-07", "2026-11-08"]);
+});
+Deno.test("product shares use period net and movers sort largest absolute change", () => {
+  const a = [{ net_sales: 1000, product_mix: [{ itemName: "Pizza", netSales: 500 }, { itemName: "Soda", netSales: 100 }] }];
+  const b = [{ net_sales: 500, product_mix: [{ itemName: "Pizza", netSales: 450 }, { itemName: "Soda", netSales: 300 }] }];
+  const g = mixGroup(a, b, undefined, 15, "top_movers");
+  assertEquals(g.rows[0].label, "Soda");
+  assertEquals([g.rows[0].a_share, g.rows[0].b_share, g.rows[0].share_change], [10,60,-50]);
 });

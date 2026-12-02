@@ -15149,6 +15149,40 @@ export type Database = {
           },
         ]
       }
+      theo_saved_comparisons: {
+        Row: {
+          created_at: string
+          id: string
+          pinned: boolean
+          prompt: string
+          sort_order: number
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          prompt: string
+          sort_order?: number
+          title: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          pinned?: boolean
+          prompt?: string
+          sort_order?: number
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       theo_voice_openers: {
         Row: {
           created_at: string

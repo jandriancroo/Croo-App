@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { TheoVoiceOrb, type TheoVoiceOrbHandle } from './TheoVoiceOrb';
 import { playCue, type TheoCue } from './theoCues';
 import { NO_ACTS, readActs, isShiftAction, type Acts, type AnyProposal, type CoverScreen, type TheoWizard } from './theoWizard';
+import { TheoSavedComparisons } from './TheoSavedComparisons';
 import { TheoCompareCard } from './TheoCompareCard';
 import { readComparePayload, type ComparePayload } from '@/lib/theoCompare';
 
@@ -420,7 +421,7 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
       // (one preview at a time: keep the preview and just say the numbers).
       const spoken = cmp.spoken_summary || answer;
       const shown = !actionRef.current && !screenRef.current;
-      if (shown) setCompare(cmp);
+      if (shown) setCompare({ ...cmp, prompt: question });
       onExchange?.(question, answer || spoken);
       if (answer || spoken) historyRef.current = [...historyRef.current, { q: question, a: (answer || spoken).slice(0, CARRY_ANSWER_CHARS) }].slice(-CARRY_MAX);
       setLongAnswer(false);
@@ -745,6 +746,7 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
           {visibleCaption}
         </div>
       )}
+      {!action && !screen && <div className="w-full max-w-[420px] px-4"><TheoSavedComparisons disabled={phase === 'thinking' || phase === 'connecting'} onAsk={question => { setPhase('thinking'); void askTheo(question).then(result => { const answer = JSON.parse(result).answer; if (answer) setCaption(answer); setPhase('idle'); }).catch(() => { setError('Theo could not load that dashboard.'); setPhase('error'); }); }} /></div>}
       <div className="flex flex-wrap justify-center gap-2 px-4 pb-[max(env(safe-area-inset-bottom),28px)]">
         {phase === 'idle' && (
           <button onClick={() => { const w = mode === 'talk'; setTimeout(() => start(w), 0); }}

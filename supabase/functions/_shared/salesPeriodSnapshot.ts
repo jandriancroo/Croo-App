@@ -64,9 +64,9 @@ export async function readSalesPeriods(client: any, locationId: string, date?: s
     }
     const full = totals?.[name === 'day' ? 'ly_day_total' : name === 'week' ? 'ly_week_total' : 'ly_month_total'] ?? null;
     const prior = name === 'day' ? priorDay : name === 'week' ? sum(b.priorWeekStart, b.priorWeekEnd) : sum(b.priorMonthStart, b.priorMonthEnd);
-    periods[name] = { ...metrics, start: a, end: z, ly_at_point: atPoint[name], ly_scaled_to_hour: atPoint.scaled,
+    periods[name] = { ...metrics, start: a, end: z, ly_at_point: atPoint[name as keyof typeof ranges], ly_scaled_to_hour: atPoint.scaled,
       ly_full_period: full == null ? null : Number(full), prior_period: prior,
-      actual_vs_ly: comparison(metrics.sales, atPoint[name]), actual_vs_prior: comparison(metrics.sales, prior),
+      actual_vs_ly: comparison(metrics.sales, atPoint[name as keyof typeof ranges]), actual_vs_prior: comparison(metrics.sales, prior),
       pace_vs_last_year: metrics.pace > 0 && Number(full) > 0 ? comparison(metrics.pace, Number(full)) : null };
   }
   return { today, target, zone, bounds: b, rows, periods, todayPace };

@@ -1,1 +1,2 @@
 - Team Feed posts only via src/lib/feedPosts.ts (createFeedPost / deleteFeedPost), shared by the feed composer and Theo's Post announcement tap. Why: one save, one push path.
+- Theo saved dashboards use useTheoSavedComparisons and TheoSavedComparisons in both chat and voice, storing only title/question/pin/order and re-asking through existing Theo paths. Why: permission checks and current numbers run on every tap.
