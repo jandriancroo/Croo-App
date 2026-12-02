@@ -14,7 +14,7 @@ export const COMPARE_METRICS_TOOL = {
   type: "function",
   function: {
     name: "compare_metrics",
-    description: "Compare metrics between two periods for permitted stores (default: current store; a store, brand or organization name narrows scope; all stores uses only the caller's store list) and show them as a table card on screen (chat and voice). Use for ANY comparison, side-by-side, 'X vs Y', 'this week vs last week', 'compared to last year', or 'table of' question about net sales, gross sales, labor hours, labor %, guests, average ticket, product mix (items) or checklist completion. Put combined sales and labor (net sales, guests, avg ticket, labor hours and labor %) in ONE call/card. Supports named months, first full Monday–Sunday week of a month, trailing N days/weeks, before/after a date, weekdays/weekends, ranking by A or change. Never compute dates or differences yourself; this tool does the math. Labor dollars are never on the card. Checklist periods max 14 days; product mix periods max 31 days.",
+    description: "Compare metrics between two periods for permitted stores (default: current store; a store, brand or organization name narrows scope; all stores uses only the caller's store list) and show them as a table card on screen (chat and voice). Use for ANY comparison, side-by-side, 'X vs Y', 'this week vs last week', 'compared to last year', or 'table of' question about net sales, gross sales, labor hours, labor %, guests, average ticket, product mix (items) or checklist completion. Put combined sales and labor (net sales, guests, avg ticket, labor hours and labor %) in ONE call/card. Supports named months, first full Monday–Sunday week of a month, trailing N days/weeks, before/after a date, weekdays/weekends, ranking by A or change. For weekdays vs weekends in ONE card, use the same date range with period_a.days_of_week=[1,2,3,4,5] and period_b.days_of_week=[6,7]; top-level days_of_week additionally filters both periods. Never compute dates or differences yourself; this tool does the math. Labor dollars are never on the card. Checklist periods max 14 days; product mix periods max 31 days.",
     parameters: {
       type: "object",
       properties: {
@@ -28,6 +28,7 @@ export const COMPARE_METRICS_TOOL = {
           type: "object",
           description: "First period (usually the more recent one).",
           properties: {
+            days_of_week: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 }, description: "Filter A only by ISO weekday; also restricted by top-level days_of_week if supplied." },
             period: { type: "string", enum: ["day", "week", "month", "custom", "first_week", "trailing", "after", "before"], description: "day / week (Mon–Sun) / month, or custom with start_date+end_date" },
             month: { type: "integer", minimum: 1, maximum: 12 }, year: { type: "integer", description: "Explicit year for a named month" },
             months_ago: { type: "integer", minimum: 0, description: "Month offset, e.g. 1 = last month" },
@@ -42,6 +43,7 @@ export const COMPARE_METRICS_TOOL = {
           type: "object",
           description: "Second period. Either the same shape as period_a, or { compare_to: 'prior' | 'last_year' } to resolve it from period_a on the server (prior = previous day-of-week last week / previous week / previous month; last_year = 364 days earlier, or the same month last year).",
           properties: {
+            days_of_week: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 }, description: "Filter B only by ISO weekday; also restricted by top-level days_of_week if supplied." },
             align: { type: "string", enum: ["same_days", "full"], description: "Default same_days if A is in progress; full preserves all of B." },
             month: { type: "integer", minimum: 1, maximum: 12 }, year: { type: "integer" }, months_ago: { type: "integer", minimum: 0 },
             count: { type: "integer", minimum: 1, maximum: 400 }, unit: { type: "string", enum: ["days", "weeks"] },
@@ -159,6 +161,15 @@ export function alignPeriod(a: ResolvedPeriod, b: ResolvedPeriod, align?: string
 export function filterComparisonDays(rows: any[], days: number[] | undefined, field: string, zone: string): any[] {
   if (!days?.length) return rows;
   return rows.filter(r => days.includes(D(r[field], zone).weekday));
+}
+
+function filteredPeriodLabel(period: ResolvedPeriod, days: number[] | undefined): string {
+  if (!days) return period.label;
+  const unique = [...new Set(days)].sort();
+  if (unique.join() === "1,2,3,4,5") return "Weekdays (Mon–Fri)";
+  if (unique.join() === "6,7") return "Weekends (Sat–Sun)";
+  const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return `${period.label} (${unique.map(d => names[d - 1]).join(", ")})`;
 }
 
 export interface PeriodValues {
@@ -315,7 +326,10 @@ async function runStoreComparison(args: any, deps: CompareDeps) {
   else { B = resolvePeriod(pb, deps.today, zone); if (!("error" in B)) B = alignPeriod(A, B, pb?.align); }
   if ("error" in B) return fail(B.error);
   const days = args?.days_of_week;
-  if (days != null && (!Array.isArray(days) || !days.length || days.some((d: any) => !Number.isInteger(d) || d < 1 || d > 7))) return fail("days_of_week must contain ISO weekdays 1–7.");
+  const periodDaysA = args?.period_a?.days_of_week, periodDaysB = pb?.days_of_week;
+  if ([days, periodDaysA, periodDaysB].some(ds => ds != null && (!Array.isArray(ds) || !ds.length || ds.some((d: any) => !Number.isInteger(d) || d < 1 || d > 7)))) return fail("days_of_week must contain ISO weekdays 1–7.");
+  const effectiveDays = (own: number[] | undefined): number[] | undefined => own && days ? own.filter(d => days.includes(d)) : own ?? days;
+  const daysA = effectiveDays(periodDaysA), daysB = effectiveDays(periodDaysB);
   const lenA = daysIn(A.start, A.end), lenB = daysIn(B.start, B.end);
   if (Math.max(lenA, lenB) > MAX_SALES_DAYS) return fail(`Each period can be at most ${MAX_SALES_DAYS} days.`);
 
@@ -342,16 +356,17 @@ async function runStoreComparison(args: any, deps: CompareDeps) {
     deps.storeName ? Promise.resolve({ data: { name: deps.storeName } }) : db.from("locations").select("name").eq("id", loc).maybeSingle(),
   ]);
   if (sA.error || sB.error) return fail("Sales for this store couldn't be loaded.");
-  sA.data = filterComparisonDays(sA.data || [], days, "sale_date", zone);
-  sB.data = filterComparisonDays(sB.data || [], days, "sale_date", zone);
-  lA.rows = lA.rows == null ? null : filterComparisonDays(lA.rows, days, "date", zone);
-  lB.rows = lB.rows == null ? null : filterComparisonDays(lB.rows, days, "date", zone);
-  if (cA?.days) cA.days = filterComparisonDays(cA.days, days, "date", zone);
-  if (cB?.days) cB.days = filterComparisonDays(cB.days, days, "date", zone);
-  if (days?.length) {
-    const raw = (rows: any[]) => { const t = periodSalesTotals(rows); return { gross_sales: t.gross, sales_days: t.salesDays, gross_days: t.grossDays }; };
-    gA.data = raw(sA.data); gB.data = raw(sB.data);
-  }
+  // An empty intersection selects no days, not every day.
+  const filtered = (rows: any[], ds: number[] | undefined, field: string) => ds?.length === 0 ? [] : filterComparisonDays(rows, ds, field, zone);
+  sA.data = filtered(sA.data || [], daysA, "sale_date");
+  sB.data = filtered(sB.data || [], daysB, "sale_date");
+  lA.rows = lA.rows == null ? null : filtered(lA.rows, daysA, "date");
+  lB.rows = lB.rows == null ? null : filtered(lB.rows, daysB, "date");
+  if (cA?.days) cA.days = filtered(cA.days, daysA, "date");
+  if (cB?.days) cB.days = filtered(cB.days, daysB, "date");
+  const raw = (rows: any[]) => { const t = periodSalesTotals(rows); return { gross_sales: t.gross, sales_days: t.salesDays, gross_days: t.grossDays }; };
+  if (daysA) gA.data = raw(sA.data);
+  if (daysB) gB.data = raw(sB.data);
   const vA = periodValues(sA.data || [], gA.data, !!gA.error, lA.error ? null : lA.rows, A.start === A.end);
   const vB = periodValues(sB.data || [], gB.data, !!gB.error, lB.error ? null : lB.rows, B.start === B.end);
   const rows: CompareRow[] = scalar.map((m) => {
@@ -373,8 +388,8 @@ async function runStoreComparison(args: any, deps: CompareDeps) {
   const title = rows.length === 1 && !groups.length ? rows[0].label : groups.length === 1 && !rows.length ? groups[0].title : "Comparison";
   const base = {
     kind: "theo_compare" as const, version: 2 as const, title, store_name: storeName,
-    period_a: { label: A.label, start: A.start, end: A.end, range: fmtRange(A.start, A.end, zone) },
-    period_b: { label: B.label, start: B.start, end: B.end, range: fmtRange(B.start, B.end, zone) },
+    period_a: { label: filteredPeriodLabel(A, daysA), start: A.start, end: A.end, range: fmtRange(A.start, A.end, zone) },
+    period_b: { label: filteredPeriodLabel(B, daysB), start: B.start, end: B.end, range: fmtRange(B.start, B.end, zone) },
     rows, groups, notes, ...(scalar.includes("gross_sales") ? { footnote: GROSS_FOOTNOTE } : {}),
   };
   const card: ComparePayload = { ...base, spoken_summary: spokenSummary(base) };

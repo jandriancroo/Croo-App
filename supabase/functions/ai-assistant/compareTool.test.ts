@@ -201,3 +201,46 @@ Deno.test("product shares use period net and movers sort largest absolute change
   assertEquals(g.rows[0].label, "Soda");
   assertEquals([g.rows[0].a_share, g.rows[0].b_share, g.rows[0].share_change], [10,60,-50]);
 });
+
+Deno.test("per-period weekday filters compare weekdays against weekends with shared sales and labor totals", async () => {
+  const sales = [
+    { sale_date: "2026-11-06", net_sales: 200, guest_count: 10, gross_sales: 220 },
+    { sale_date: "2026-11-07", net_sales: 300, guest_count: 10, gross_sales: 330 },
+    { sale_date: "2026-11-08", net_sales: 500, guest_count: 20, gross_sales: 550 },
+    { sale_date: "2026-11-09", net_sales: 400, guest_count: 20, gross_sales: 440 },
+  ];
+  const args = {
+    metrics: ["guest_count", "avg_ticket", "labor_hours", "labor_pct", "gross_sales"],
+    period_a: { period: "month", month: 11, year: 2026, days_of_week: [1,2,3,4,5] },
+    period_b: { period: "month", month: 11, year: 2026, days_of_week: [6,7] },
+  };
+  const context = deps(userDb(sales), adminDb(true), {
+    today: "2026-12-01",
+    fetchLabor: async () => ({ rows: sales.map((r, i) => ({ date: r.sale_date, hours: i + 1, cost: (i + 1) * 10 })), error: null }),
+  });
+  const result = await runCompareMetrics(args, context);
+  if (!result.card) throw new Error(JSON.stringify(result.for_theo));
+  const values = (key: string) => { const r = result.card?.rows.find(r => r.key === key); return [r?.a, r?.b]; };
+  assertEquals(values("guest_count"), [30, 30]);
+  assertEquals(values("avg_ticket"), [20, 26.67]);
+  assertEquals(values("labor_hours"), [5, 5]);
+  assertEquals(values("labor_pct"), [8.3, 6.3]);
+  assertEquals(values("gross_sales"), [660, 880]);
+
+  const common = await runCompareMetrics({ ...args, days_of_week: [1,6] }, context);
+  assertEquals(common.card?.rows.find(r => r.key === "guest_count")?.a, 20);
+  assertEquals(common.card?.rows.find(r => r.key === "guest_count")?.b, 10);
+  const disjoint = await runCompareMetrics({ ...args, days_of_week: [1] }, context);
+  assertEquals(disjoint.card?.rows.find(r => r.key === "guest_count")?.b, null);
+});
+
+Deno.test("per-period weekday filters reject invalid ISO weekdays before data reads", async () => {
+  for (const side of ["period_a", "period_b"]) {
+    const db = userDb(SALES);
+    const args: any = { metrics: ["avg_ticket"], period_a: { period: "week" }, period_b: { compare_to: "prior" } };
+    args[side].days_of_week = [0, 8];
+    const result = await runCompareMetrics(args, deps(db, adminDb(true)));
+    assertEquals(result.card, null);
+    assert(!db.calls.includes("from:sales_cache"));
+  }
+});
