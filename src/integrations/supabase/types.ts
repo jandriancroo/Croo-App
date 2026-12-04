@@ -8814,6 +8814,9 @@ export type Database = {
           pfg_auto_revert_on_failure: boolean
           pfg_keep_alive_minutes: number
           pfg_last_keep_alive_at: string | null
+          rebuild_completed_at: string | null
+          rebuild_error: string | null
+          rebuild_stage: string | null
           token_expires_at: string | null
           updated_at: string
         }
@@ -8837,6 +8840,9 @@ export type Database = {
           pfg_auto_revert_on_failure?: boolean
           pfg_keep_alive_minutes?: number
           pfg_last_keep_alive_at?: string | null
+          rebuild_completed_at?: string | null
+          rebuild_error?: string | null
+          rebuild_stage?: string | null
           token_expires_at?: string | null
           updated_at?: string
         }
@@ -8859,6 +8865,9 @@ export type Database = {
           pfg_auto_revert_on_failure?: boolean
           pfg_keep_alive_minutes?: number
           pfg_last_keep_alive_at?: string | null
+          rebuild_completed_at?: string | null
+          rebuild_error?: string | null
+          rebuild_stage?: string | null
           token_expires_at?: string | null
           updated_at?: string
         }
@@ -18421,9 +18430,11 @@ export type Database = {
         Returns: {
           card_state: string
           days_loaded: number
+          goals_ready: boolean
           integration_type: string
           job_open: boolean
           last_error: string
+          stage: string
           total_days: number
         }[]
       }

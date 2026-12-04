@@ -45,6 +45,7 @@ interface Body {
   startDate?: string;     // for sync_range
   endDate?: string;       // for sync_range
   dates?: string[];       // for sync_dates (batch)
+  skipTips?: boolean;     // sync_dates only: historical year load never writes daily_tips
 }
 
 
@@ -448,6 +449,7 @@ async function syncOneDay(
   date: string,
   tz: string,
   grossOnly = false,
+  skipTips = false,
 ) {
   const { startMs, endMs } = businessDayWindowMs(date, tz);
   // Serialize to avoid Clover 429s; retry inside cloverFetch handles transient throttling.
@@ -585,6 +587,8 @@ async function syncOneDay(
   if (mailErr) throw new Error(`sales_cache upsert failed for ${date}: ${mailErr.message}`);
 
   // ── Dual-write: daily_tips (parity with QU flow) ────────────────────────
+  // Skipped for the historical year load: past tips were already paid out.
+  if (!skipTips) {
   // Clover reports CC/debit tips per payment; cash tips are not declared at POS.
   // Aggregate all non-cash tender tips as total_cc_tips; cash defaults to 0
   // (manual entry can override later if we add UI for it).
@@ -611,6 +615,7 @@ async function syncOneDay(
     }
   } catch (e) {
     console.error(`[clover-sync] daily_tips error for ${date}:`, e);
+  }
   }
 
   // YOY reference fields remain actual-sales metadata, never goal seeds.
@@ -822,7 +827,8 @@ Deno.serve(async (req) => {
     const results: any[] = [];
     for (const d of dates) {
       try {
-        results.push(await syncOneDay(supabase, locationId, creds, d, tz, action === "backfill_gross"));
+        results.push(await syncOneDay(supabase, locationId, creds, d, tz, action === "backfill_gross",
+          action === "sync_dates" && body.skipTips === true));
       } catch (e) {
         console.error(`[clover-sync] ${locationId} ${d} failed:`, e);
         results.push({ date: d, error: e instanceof Error ? e.message : String(e) });

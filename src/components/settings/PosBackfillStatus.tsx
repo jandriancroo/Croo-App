@@ -14,7 +14,16 @@ interface ProgressRow {
   total_days: number;
   last_error: string | null;
   job_open: boolean;
+  stage?: 'sales' | 'goals' | 'done' | null;
+  goals_ready?: boolean | null;
 }
+
+/** Ordered steps after connecting a POS. No tips step: past tips were already paid out. */
+const STEPS: { key: 'sales' | 'goals' | 'done'; label: string }[] = [
+  { key: 'sales', label: 'Sales' },
+  { key: 'goals', label: 'Goals' },
+  { key: 'done', label: 'Done' },
+];
 
 const STATE_LABEL: Record<ProgressRow['card_state'], string> = {
   running: 'Running',
@@ -82,6 +91,25 @@ export function PosBackfillStatus({ locationId, integrationType }: { locationId:
           </Button>
         )}
       </div>
+      {!isToast && row.stage && (
+        <div className="flex items-center gap-1.5 flex-wrap text-xs">
+          {STEPS.map((step, i) => {
+            const current = STEPS.findIndex((x) => x.key === row.stage);
+            const finished = i < current || row.stage === 'done';
+            const label = step.key === 'sales'
+              ? `Sales ${loaded} of ${total}`
+              : step.key === 'goals' && finished ? 'Goals ready' : step.label;
+            return (
+              <span key={step.key} className="flex items-center gap-1.5">
+                {i > 0 && <span className="text-muted-foreground">›</span>}
+                <span className={finished ? 'text-foreground' : i === current ? 'font-medium text-foreground' : 'text-muted-foreground'}>
+                  {label}
+                </span>
+              </span>
+            );
+          })}
+        </div>
+      )}
       {isToast && (
         <p className="text-xs text-muted-foreground">Toast history is loaded by the Toast robot, a day at a time.</p>
       )}

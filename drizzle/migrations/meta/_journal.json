@@ -862,6 +862,13 @@
       "when": 1796403264038,
       "tag": "0122_pos_sales_backfill_auto_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796404313866,
+      "tag": "0123_pos_backfill_derived_rebuild",
+      "breakpoints": true
     }
   ]
 }

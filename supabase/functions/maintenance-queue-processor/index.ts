@@ -109,7 +109,7 @@ async function drainQueue() {
             retry_count: newRetry,
             started_at: null,
             // Backoff for POS sales year loads: 2, 4 minutes before the next try.
-            ...(SALES_BACKFILL_TYPES.includes(task.task_type) && !waitingOnStage
+            ...((SALES_BACKFILL_TYPES.includes(task.task_type) || task.task_type === REBUILD_TASK) && !waitingOnStage
               ? { not_before: new Date(Date.now() + 2 ** newRetry * 60_000).toISOString() }
               : {}),
             ...(waitingOnStage ? { created_at: new Date().toISOString() } : {}),
@@ -123,6 +123,9 @@ async function drainQueue() {
 
         if (SALES_BACKFILL_TYPES.includes(task.task_type) && newRetry >= MAX_RETRIES) {
           await markSalesBackfillFailed(supabase, task, errorMsg);
+        }
+        if (task.task_type === REBUILD_TASK && newRetry >= MAX_RETRIES) {
+          await markRebuildFailed(supabase, task);
         }
 
         // If PFG token refresh permanently failed, auto-create a support ticket
@@ -166,6 +169,8 @@ async function processTask(
     case "backfill_clover_sales":
     case "backfill_aloha_sales":
       return await processSalesBackfill(supabase, supabaseUrl, supabaseKey, task);
+    case "rebuild_derived_sales":
+      return await processRebuildDerivedSales(supabase, supabaseUrl, supabaseKey, task);
     case "opus_bulk_extract":
       return await processOpusBulkExtract(supabaseUrl, supabaseKey, task);
     default:
@@ -586,11 +591,11 @@ async function processSalesBackfill(
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` };
   if (task.task_type === "backfill_sales") {
     url = `${supabaseUrl}/functions/v1/sales-service?action=sync-dates`;
-    init = { method: "POST", headers, body: JSON.stringify({ locationId, dates }) };
+    init = { method: "POST", headers, body: JSON.stringify({ locationId, dates, skipTips: true }) };
   } else {
     const fn = task.task_type === "backfill_clover_sales" ? "clover-sync" : "aloha-sync";
     url = `${supabaseUrl}/functions/v1/${fn}`;
-    init = { method: "POST", headers, body: JSON.stringify({ action: "sync_dates", locationId, dates }) };
+    init = { method: "POST", headers, body: JSON.stringify({ action: "sync_dates", locationId, dates, skipTips: true }) };
   }
 
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) }).catch((e) => {
@@ -616,8 +621,17 @@ async function processSalesBackfill(
       backfill_resume_date: done ? null : nextEnd,
       backfill_last_progress_at: now,
       backfill_error: null,
-      ...(done ? { backfill_status: "completed", backfill_completed_at: now } : { backfill_status: "in_progress" }),
+      // Sales done → derived rebuild runs next; the year is Done only after it.
+      ...(done
+        ? { backfill_status: "rebuilding", rebuild_stage: REBUILD_STAGES[0], rebuild_error: null, rebuild_completed_at: null }
+        : { backfill_status: "in_progress" }),
     }).eq("id", integ.id);
+    if (done) {
+      const { error: rbError } = await supabase.from("maintenance_queue").insert({
+        task_type: REBUILD_TASK, location_id: locationId, status: "pending",
+      });
+      if (rbError) console.error("[QUEUE] Failed to queue rebuild (sweeper will retry)");
+    }
   }
 
   if (!done) {
@@ -637,4 +651,68 @@ async function markSalesBackfillFailed(supabase: ReturnType<typeof createClient>
     .eq("location_id", task.location_id)
     .eq("integration_type", SALES_BACKFILL_INTEGRATION[task.task_type])
     .not("backfill_anchor_date", "is", null);
+}
+
+// ============================================================================
+// POST-BACKFILL REBUILD — one resumable task per location after the sales year
+// finishes. Each stage calls an existing builder; no math lives here. Cursor is
+// location_integrations.rebuild_stage (the next unfinished stage). Tips are
+// never rebuilt (past tips were already paid out).
+// Inventoried and skipped (see SHARED_WORKSPACE ticket): projections/pace (inside
+// the goal engine run), SDLY/SWLY (read live from sales_cache, no cache),
+// hourly/daypart (written by the POS sync itself), gross (sales_cache trigger),
+// theo_day_insights / croo_ai_briefings (AI, built on demand / today only),
+// dow_sales_profile + usage rates (locked inventory system), Smart Close
+// outcomes/scorecard (own nightly learning path), reviews (Google, not sales).
+// ============================================================================
+const REBUILD_TASK = "rebuild_derived_sales";
+export const REBUILD_STAGES = ["goals"] as const;
+
+async function runRebuildStage(stage: string, supabaseUrl: string, supabaseKey: string, locationId: string) {
+  if (stage === "goals") {
+    // Shared goal engine: Planning for the coming week (NULL-only, so a locked
+    // week is never overwritten) + Living through month-end. Overrides untouched.
+    const res = await fetch(`${supabaseUrl}/functions/v1/goal-engine`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` },
+      body: JSON.stringify({ action: "run_location", locationId, writePlanning: true }),
+      signal: AbortSignal.timeout(90_000),
+    }).catch((e) => { throw new Error(e?.name === "TimeoutError" ? "timed out" : "request failed"); });
+    await res.body?.cancel();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return;
+  }
+  throw new Error("unknown rebuild stage");
+}
+
+async function processRebuildDerivedSales(
+  supabase: ReturnType<typeof createClient>, supabaseUrl: string, supabaseKey: string, task: any,
+) {
+  const { data: integ } = await supabase.from("location_integrations")
+    .select("id, rebuild_stage, backfill_status")
+    .eq("location_id", task.location_id).eq("is_active", true)
+    .in("integration_type", Object.values(SALES_BACKFILL_INTEGRATION))
+    .not("backfill_anchor_date", "is", null)
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (!integ || integ.rebuild_stage === "done") return { skipped: true };
+  let idx = Math.max(0, REBUILD_STAGES.indexOf((integ.rebuild_stage ?? REBUILD_STAGES[0]) as any));
+  for (; idx < REBUILD_STAGES.length; idx++) {
+    const stage = REBUILD_STAGES[idx];
+    await runRebuildStage(stage, supabaseUrl, supabaseKey, task.location_id);
+    const next = REBUILD_STAGES[idx + 1] ?? "done";
+    const now = new Date().toISOString();
+    await supabase.from("location_integrations").update({
+      rebuild_stage: next, rebuild_error: null, backfill_last_progress_at: now,
+      ...(next === "done"
+        ? { backfill_status: "completed", backfill_completed_at: now, rebuild_completed_at: now, backfill_error: null }
+        : {}),
+    }).eq("id", integ.id);
+  }
+  return { done: true };
+}
+
+async function markRebuildFailed(supabase: ReturnType<typeof createClient>, task: any) {
+  await supabase.from("location_integrations")
+    .update({ backfill_status: "failed", rebuild_error: "Sales loaded, but goals could not be rebuilt. Press Re-run to try again." })
+    .eq("location_id", task.location_id).eq("backfill_status", "rebuilding");
 }

@@ -12,7 +12,7 @@ const corsHeaders = { ...sdkCorsHeaders, 'Access-Control-Allow-Headers': `${sdkC
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => DateTime.fromFormat(value, 'yyyy-MM-dd').isValid);
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('tick') }),
-  z.object({ action: z.literal('run_location'), locationId: z.string().uuid(), force: z.boolean().optional() }),
+  z.object({ action: z.literal('run_location'), locationId: z.string().uuid(), force: z.boolean().optional(), writePlanning: z.boolean().optional() }),
   z.object({ action: z.literal('ensure_living'), locationId: z.string().uuid(), weekStart: date }),
 ]);
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -64,7 +64,7 @@ Deno.serve(async req => {
     if (body.action === 'run_location') {
       const tz = await getLocationTimezone(supabase, body.locationId);
       const T = todayInTimezone(tz);
-      const result = await runGoalEngine(supabase, body.locationId, { T, tz, source: 'manual', writePlanning: false });
+      const result = await runGoalEngine(supabase, body.locationId, { T, tz, source: 'manual', writePlanning: body.writePlanning === true });
       return reply({ success: true, ...result });
     }
 
