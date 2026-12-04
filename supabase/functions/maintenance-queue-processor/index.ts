@@ -48,12 +48,17 @@ async function drainQueue() {
   const supabase = createClient(supabaseUrl, supabaseKey);
 
   try {
-    // Grab pending or retryable tasks (oldest first)
+    // Sweeper: un-stick timed-out POS sales year loads and requeue stalled ones from their cursor.
+    const { error: sweepError } = await supabase.rpc("sweep_pos_sales_backfills");
+    if (sweepError) console.error("[QUEUE] sales backfill sweeper failed");
+
+    // Grab pending or retryable tasks (oldest first), skipping ones still in retry backoff
     const { data: tasks, error: fetchError } = await supabase
       .from("maintenance_queue")
       .select("*")
       .in("status", ["pending", "error"])
       .lt("retry_count", MAX_RETRIES)
+      .or(`not_before.is.null,not_before.lte.${new Date().toISOString()}`)
       .order("created_at", { ascending: true })
       .limit(BATCH_SIZE);
 
@@ -103,6 +108,10 @@ async function drainQueue() {
             error_message: errorMsg,
             retry_count: newRetry,
             started_at: null,
+            // Backoff for POS sales year loads: 2, 4 minutes before the next try.
+            ...(SALES_BACKFILL_TYPES.includes(task.task_type) && !waitingOnStage
+              ? { not_before: new Date(Date.now() + 2 ** newRetry * 60_000).toISOString() }
+              : {}),
             ...(waitingOnStage ? { created_at: new Date().toISOString() } : {}),
           })
           .eq("id", task.id);
@@ -111,6 +120,10 @@ async function drainQueue() {
 
         results.push({ id: task.id, task_type: task.task_type, status: "error", error: errorMsg });
         console.error(`[QUEUE] ✗ ${task.task_type} for location ${task.location_id}: ${errorMsg}`);
+
+        if (SALES_BACKFILL_TYPES.includes(task.task_type) && newRetry >= MAX_RETRIES) {
+          await markSalesBackfillFailed(supabase, task, errorMsg);
+        }
 
         // If PFG token refresh permanently failed, auto-create a support ticket
         if (task.task_type === "refresh_pfg_token" && newRetry >= MAX_RETRIES) {
@@ -150,11 +163,9 @@ async function processTask(
     case "labor_intelligence":
       return await processLaborIntelligence(supabaseUrl, supabaseKey, task);
     case "backfill_sales":
-      return await processBackfillSales(supabase, supabaseUrl, supabaseKey, task);
     case "backfill_clover_sales":
-      return await processBackfillCloverSales(supabase, supabaseUrl, supabaseKey, task);
     case "backfill_aloha_sales":
-      return await processBackfillAlohaSales(supabase, supabaseUrl, supabaseKey, task);
+      return await processSalesBackfill(supabase, supabaseUrl, supabaseKey, task);
     case "opus_bulk_extract":
       return await processOpusBulkExtract(supabaseUrl, supabaseKey, task);
     default:
@@ -471,81 +482,6 @@ async function createSystemSupportTicket(
 }
 
 // ============================================================================
-// BACKFILL SALES — calls sales-service sync-dates in 7-day batches
-// target_date = the END date for this batch (work backward 7 days from it)
-// Auto-queues next batch until 371 days (53 weeks) are covered
-// ============================================================================
-const BACKFILL_BATCH_DAYS = 7;
-const BACKFILL_TOTAL_DAYS = 371; // 53 weeks for full YOY projection coverage
-
-async function processBackfillSales(
-  supabase: ReturnType<typeof createClient>,
-  supabaseUrl: string,
-  supabaseKey: string,
-  task: any
-) {
-  const locationId = task.location_id;
-  const batchEndDate = new Date(task.target_date + "T12:00:00Z");
-
-  // Generate 7 dates ending at target_date, going backward
-  const dates: string[] = [];
-  for (let i = 0; i < BACKFILL_BATCH_DAYS; i++) {
-    const d = new Date(batchEndDate);
-    d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-
-  console.log(`[QUEUE] backfill_sales: ${locationId} batch ending ${task.target_date}, ${dates.length} dates`);
-
-  // Call sync-dates (caps at 30 per call, we send 7)
-  const response = await fetch(`${supabaseUrl}/functions/v1/sales-service?action=sync-dates`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` },
-    body: JSON.stringify({ locationId, dates }),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`HTTP ${response.status}: ${text}`);
-  }
-
-  const result = await response.json();
-  console.log(`[QUEUE] backfill_sales batch done: ${result.synced || 0}/${result.total || 0} days synced`);
-
-  // Calculate how many days back we've now gone from today
-  const today = new Date();
-  const oldestDateInBatch = new Date(batchEndDate);
-  oldestDateInBatch.setDate(oldestDateInBatch.getDate() - (BACKFILL_BATCH_DAYS - 1));
-  const daysCovered = Math.floor((today.getTime() - oldestDateInBatch.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (daysCovered < BACKFILL_TOTAL_DAYS) {
-    // Queue next batch — start from where this batch ended
-    const nextEndDate = new Date(oldestDateInBatch);
-    nextEndDate.setDate(nextEndDate.getDate() - 1);
-    const nextDateStr = nextEndDate.toISOString().slice(0, 10);
-
-    const { error: queueError } = await supabase
-      .from("maintenance_queue")
-      .insert({
-        task_type: "backfill_sales",
-        location_id: locationId,
-        target_date: nextDateStr,
-        status: "pending",
-      });
-
-    if (queueError) {
-      console.error(`[QUEUE] Failed to queue next backfill batch:`, queueError);
-    } else {
-      console.log(`[QUEUE] Queued next backfill batch for ${locationId} ending ${nextDateStr} (${daysCovered}/${BACKFILL_TOTAL_DAYS} days covered)`);
-    }
-  } else {
-    console.log(`[QUEUE] ✓ Backfill complete for ${locationId}: ${daysCovered} days covered`);
-  }
-
-  return result;
-}
-
-// ============================================================================
 // OPUS BULK EXTRACT — calls opus-service bulk_extract
 // ============================================================================
 async function processOpusBulkExtract(supabaseUrl: string, supabaseKey: string, task: any) {
@@ -582,137 +518,123 @@ async function processOpusBulkExtract(supabaseUrl: string, supabaseKey: string, 
 }
 
 // ============================================================================
-// BACKFILL CLOVER SALES — calls clover-sync sync_dates (Playa Bowls only)
-// Mirrors processBackfillSales but routes to the Clover mailroom path.
+// POS SALES YEAR LOAD — one path for QuBeyond / Clover / Aloha.
+// target_date = END date of this batch; each batch walks 7 days backward.
+// Progress + resume cursor live on location_integrations (backfill_* columns),
+// so a retry or the stalled-job sweeper resumes from the last loaded day.
+// Upserts in the POS sync paths make a re-run of any day safe.
 // ============================================================================
-async function processBackfillCloverSales(
-  supabase: ReturnType<typeof createClient>,
-  supabaseUrl: string,
-  supabaseKey: string,
-  task: any
-) {
-  const locationId = task.location_id;
-  const batchEndDate = new Date(task.target_date + "T12:00:00Z");
+const BACKFILL_BATCH_DAYS = 7;
+export const BACKFILL_TOTAL_DAYS = 366;
+const SALES_BACKFILL_TYPES = ["backfill_sales", "backfill_clover_sales", "backfill_aloha_sales"];
+const SALES_BACKFILL_INTEGRATION: Record<string, string> = {
+  backfill_sales: "qubeyond",
+  backfill_clover_sales: "clover",
+  backfill_aloha_sales: "aloha",
+};
 
-  const dates: string[] = [];
-  for (let i = 0; i < BACKFILL_BATCH_DAYS; i++) {
-    const d = new Date(batchEndDate);
-    d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-
-  console.log(`[QUEUE] backfill_clover_sales: ${locationId} batch ending ${task.target_date}, ${dates.length} dates`);
-
-  const response = await fetch(`${supabaseUrl}/functions/v1/clover-sync`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` },
-    body: JSON.stringify({ action: "sync_dates", locationId, dates }),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`HTTP ${response.status}: ${text}`);
-  }
-
-  const result = await response.json();
-  const synced = Array.isArray(result?.results) ? result.results.filter((r: any) => !r.error).length : 0;
-  console.log(`[QUEUE] backfill_clover_sales batch done: ${synced}/${dates.length} days synced`);
-
-  const today = new Date();
-  const oldestDateInBatch = new Date(batchEndDate);
-  oldestDateInBatch.setDate(oldestDateInBatch.getDate() - (BACKFILL_BATCH_DAYS - 1));
-  const daysCovered = Math.floor((today.getTime() - oldestDateInBatch.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (daysCovered < BACKFILL_TOTAL_DAYS) {
-    const nextEndDate = new Date(oldestDateInBatch);
-    nextEndDate.setDate(nextEndDate.getDate() - 1);
-    const nextDateStr = nextEndDate.toISOString().slice(0, 10);
-
-    const { error: queueError } = await supabase
-      .from("maintenance_queue")
-      .insert({
-        task_type: "backfill_clover_sales",
-        location_id: locationId,
-        target_date: nextDateStr,
-        status: "pending",
-      });
-
-    if (queueError) {
-      console.error(`[QUEUE] Failed to queue next clover backfill batch:`, queueError);
-    } else {
-      console.log(`[QUEUE] Queued next clover backfill batch for ${locationId} ending ${nextDateStr} (${daysCovered}/${BACKFILL_TOTAL_DAYS} days covered)`);
-    }
-  } else {
-    console.log(`[QUEUE] ✓ Clover backfill complete for ${locationId}: ${daysCovered} days covered`);
-  }
-
-  return { synced, total: dates.length, dates };
+function addDaysIso(iso: string, n: number): string {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function daysBetween(newer: string, older: string): number {
+  return Math.round((new Date(newer + "T12:00:00Z").getTime() - new Date(older + "T12:00:00Z").getTime()) / 86_400_000);
 }
 
-// ============================================================================
-// BACKFILL ALOHA SALES — calls aloha-sync sync_dates (BWW GO only)
-// Mirrors processBackfillCloverSales but routes to the Aloha mailroom path.
-// ============================================================================
-async function processBackfillAlohaSales(
+/** Plain-language error for the POS card. Never includes vendor payloads. */
+export function plainBackfillError(msg: string): string {
+  const m = msg.toLowerCase();
+  if (m.includes("timed out") || m.includes("timeout") || m.includes("http 504") || m.includes("http 546")) {
+    return "The POS took too long to answer several times. Press Re-run to continue.";
+  }
+  if (m.includes("http 401") || m.includes("http 403") || m.includes("auth")) {
+    return "The POS login was refused. Check the POS connection, then press Re-run.";
+  }
+  return "The POS did not send sales for some days. Press Re-run to try again.";
+}
+
+async function processSalesBackfill(
   supabase: ReturnType<typeof createClient>,
   supabaseUrl: string,
   supabaseKey: string,
-  task: any
+  task: any,
 ) {
   const locationId = task.location_id;
-  const batchEndDate = new Date(task.target_date + "T12:00:00Z");
+  const integrationType = SALES_BACKFILL_INTEGRATION[task.task_type];
+  const { data: integ } = await supabase
+    .from("location_integrations")
+    .select("id, backfill_anchor_date")
+    .eq("location_id", locationId)
+    .eq("integration_type", integrationType)
+    .maybeSingle();
+  const anchor: string | null = integ?.backfill_anchor_date ?? null;
+  // Legacy rows queued before the cursor existed: anchor on yesterday (UTC).
+  const effectiveAnchor = anchor ?? addDaysIso(new Date().toISOString().slice(0, 10), -1);
+  const lastDay = addDaysIso(effectiveAnchor, -(BACKFILL_TOTAL_DAYS - 1));
 
   const dates: string[] = [];
   for (let i = 0; i < BACKFILL_BATCH_DAYS; i++) {
-    const d = new Date(batchEndDate);
-    d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
+    const d = addDaysIso(task.target_date, -i);
+    if (d < lastDay) break;
+    dates.push(d);
   }
+  if (dates.length === 0) dates.push(task.target_date);
 
-  console.log(`[QUEUE] backfill_aloha_sales: ${locationId} batch ending ${task.target_date}, ${dates.length} dates`);
-
-  const response = await fetch(`${supabaseUrl}/functions/v1/aloha-sync`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` },
-    body: JSON.stringify({ action: "sync_dates", locationId, dates }),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`HTTP ${response.status}: ${text}`);
-  }
-
-  const result = await response.json();
-  const synced = Array.isArray(result?.results) ? result.results.filter((r: any) => !r.error).length : 0;
-  console.log(`[QUEUE] backfill_aloha_sales batch done: ${synced}/${dates.length} days synced`);
-
-  const today = new Date();
-  const oldestDateInBatch = new Date(batchEndDate);
-  oldestDateInBatch.setDate(oldestDateInBatch.getDate() - (BACKFILL_BATCH_DAYS - 1));
-  const daysCovered = Math.floor((today.getTime() - oldestDateInBatch.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (daysCovered < BACKFILL_TOTAL_DAYS) {
-    const nextEndDate = new Date(oldestDateInBatch);
-    nextEndDate.setDate(nextEndDate.getDate() - 1);
-    const nextDateStr = nextEndDate.toISOString().slice(0, 10);
-
-    const { error: queueError } = await supabase
-      .from("maintenance_queue")
-      .insert({
-        task_type: "backfill_aloha_sales",
-        location_id: locationId,
-        target_date: nextDateStr,
-        status: "pending",
-      });
-
-    if (queueError) {
-      console.error(`[QUEUE] Failed to queue next aloha backfill batch:`, queueError);
-    } else {
-      console.log(`[QUEUE] Queued next aloha backfill batch for ${locationId} ending ${nextDateStr} (${daysCovered}/${BACKFILL_TOTAL_DAYS} days covered)`);
-    }
+  let url: string;
+  let init: RequestInit;
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${supabaseKey}` };
+  if (task.task_type === "backfill_sales") {
+    url = `${supabaseUrl}/functions/v1/sales-service?action=sync-dates`;
+    init = { method: "POST", headers, body: JSON.stringify({ locationId, dates }) };
   } else {
-    console.log(`[QUEUE] ✓ Aloha backfill complete for ${locationId}: ${daysCovered} days covered`);
+    const fn = task.task_type === "backfill_clover_sales" ? "clover-sync" : "aloha-sync";
+    url = `${supabaseUrl}/functions/v1/${fn}`;
+    init = { method: "POST", headers, body: JSON.stringify({ action: "sync_dates", locationId, dates }) };
   }
 
-  return { synced, total: dates.length, dates };
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) }).catch((e) => {
+    throw new Error(e?.name === "TimeoutError" ? "timed out" : "request failed");
+  });
+  // Never keep vendor payloads: status code only.
+  if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status}`); }
+  const result = await response.json().catch(() => ({}));
+  const synced = task.task_type === "backfill_sales"
+    ? (result?.synced || 0)
+    : (Array.isArray(result?.results) ? result.results.filter((r: any) => !r.error).length : 0);
+  console.log(`[QUEUE] ${task.task_type}: ${locationId} batch ending ${task.target_date}, ${synced}/${dates.length} days`);
+
+  const oldest = dates[dates.length - 1];
+  const daysCovered = Math.min(BACKFILL_TOTAL_DAYS, daysBetween(effectiveAnchor, oldest) + 1);
+  const done = daysCovered >= BACKFILL_TOTAL_DAYS;
+  const nextEnd = addDaysIso(oldest, -1);
+
+  if (anchor && integ?.id) {
+    const now = new Date().toISOString();
+    await supabase.from("location_integrations").update({
+      backfill_days_completed: daysCovered,
+      backfill_resume_date: done ? null : nextEnd,
+      backfill_last_progress_at: now,
+      backfill_error: null,
+      ...(done ? { backfill_status: "completed", backfill_completed_at: now } : { backfill_status: "in_progress" }),
+    }).eq("id", integ.id);
+  }
+
+  if (!done) {
+    const { error: queueError } = await supabase.from("maintenance_queue").insert({
+      task_type: task.task_type, location_id: locationId, target_date: nextEnd, status: "pending",
+    });
+    if (queueError) console.error(`[QUEUE] Failed to queue next ${task.task_type} batch (sweeper will retry)`);
+  } else {
+    console.log(`[QUEUE] ✓ ${task.task_type} complete for ${locationId}`);
+  }
+  return { synced, total: dates.length };
+}
+
+async function markSalesBackfillFailed(supabase: ReturnType<typeof createClient>, task: any, errorMsg: string) {
+  await supabase.from("location_integrations")
+    .update({ backfill_status: "failed", backfill_error: plainBackfillError(errorMsg) })
+    .eq("location_id", task.location_id)
+    .eq("integration_type", SALES_BACKFILL_INTEGRATION[task.task_type])
+    .not("backfill_anchor_date", "is", null);
 }

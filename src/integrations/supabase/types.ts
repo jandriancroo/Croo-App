@@ -8796,9 +8796,12 @@ export type Database = {
       }
       location_integrations: {
         Row: {
+          backfill_anchor_date: string | null
           backfill_completed_at: string | null
           backfill_days_completed: number | null
           backfill_error: string | null
+          backfill_last_progress_at: string | null
+          backfill_resume_date: string | null
           backfill_started_at: string | null
           backfill_status: string | null
           cached_token_gw: string | null
@@ -8816,9 +8819,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          backfill_anchor_date?: string | null
           backfill_completed_at?: string | null
           backfill_days_completed?: number | null
           backfill_error?: string | null
+          backfill_last_progress_at?: string | null
+          backfill_resume_date?: string | null
           backfill_started_at?: string | null
           backfill_status?: string | null
           cached_token_gw?: string | null
@@ -8835,9 +8841,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          backfill_anchor_date?: string | null
           backfill_completed_at?: string | null
           backfill_days_completed?: number | null
           backfill_error?: string | null
+          backfill_last_progress_at?: string | null
+          backfill_resume_date?: string | null
           backfill_started_at?: string | null
           backfill_status?: string | null
           cached_token_gw?: string | null
@@ -9713,6 +9722,7 @@ export type Database = {
           error_message: string | null
           id: string
           location_id: string | null
+          not_before: string | null
           retry_count: number
           started_at: string | null
           status: string
@@ -9726,6 +9736,7 @@ export type Database = {
           error_message?: string | null
           id?: string
           location_id?: string | null
+          not_before?: string | null
           retry_count?: number
           started_at?: string | null
           status?: string
@@ -9738,6 +9749,7 @@ export type Database = {
           error_message?: string | null
           id?: string
           location_id?: string | null
+          not_before?: string | null
           retry_count?: number
           started_at?: string | null
           status?: string
@@ -17483,6 +17495,18 @@ export type Database = {
         Args: { _rules: Json; _shifts: Json; _wage: number }
         Returns: Json
       }
+      _pos_backfill_open_task: {
+        Args: { _location_id: string; _task_type: string }
+        Returns: boolean
+      }
+      _pos_backfill_start: {
+        Args: { _integration_id: string; _resume: boolean }
+        Returns: undefined
+      }
+      _pos_backfill_task_type: {
+        Args: { _integration_type: string }
+        Returns: string
+      }
       _pos_clock_feed_fresh: {
         Args: { _location_id: string }
         Returns: boolean
@@ -18392,6 +18416,17 @@ export type Database = {
           pin_pending_set_at: string
         }[]
       }
+      get_pos_backfill_progress: {
+        Args: { _location_id: string }
+        Returns: {
+          card_state: string
+          days_loaded: number
+          integration_type: string
+          job_open: boolean
+          last_error: string
+          total_days: number
+        }[]
+      }
       get_publishable_locations: {
         Args: { _user_id: string }
         Returns: {
@@ -19019,6 +19054,10 @@ export type Database = {
         }
         Returns: Json
       }
+      request_pos_sales_backfill: {
+        Args: { _location_id: string }
+        Returns: undefined
+      }
       resolve_goal: {
         Args: { _date: string; _location_id: string }
         Returns: number
@@ -19322,6 +19361,10 @@ export type Database = {
       submit_schedule_for_approval: {
         Args: { _schedule_id: string }
         Returns: Json
+      }
+      sweep_pos_sales_backfills: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       task_nudge_status: {
         Args: { _location_id: string; _task_id?: string }

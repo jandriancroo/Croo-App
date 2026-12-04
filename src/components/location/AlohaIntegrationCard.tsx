@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, Save, PlugZap, AlertTriangle, Rocket } from 'lucide-react';
+import { Loader2, Save, PlugZap, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { PosBackfillStatus } from '@/components/settings/PosBackfillStatus';
 
 interface AlohaIntegrationCardProps {
   locationId: string;
@@ -26,7 +27,6 @@ export default function AlohaIntegrationCard({ locationId }: AlohaIntegrationCar
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -89,23 +89,7 @@ export default function AlohaIntegrationCard({ locationId }: AlohaIntegrationCar
     }
   };
 
-  const syncYesterday = async () => {
-    setSyncing(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('aloha-sync', {
-        body: { action: 'sync_yesterday', locationId },
-      });
-      if (error) throw error;
-      if (!data?.success) throw new Error(data?.error ?? 'Sync failed');
-      const r = data?.results?.[0];
-      if (r?.error) throw new Error(r.error);
-      toast.success(`Aloha yesterday: $${Math.round(r?.net_sales ?? 0)} · ${r?.guest_count ?? 0} guests`);
-    } catch (e: any) {
-      toast.error(`Sync failed: ${e.message}`);
-    } finally {
-      setSyncing(false);
-    }
-  };
+
 
   return (
     <Card>
@@ -202,11 +186,8 @@ export default function AlohaIntegrationCard({ locationId }: AlohaIntegrationCar
             {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <PlugZap className="h-3.5 w-3.5 mr-1.5" />}
             Test login
           </Button>
-          <Button size="sm" variant="outline" onClick={syncYesterday} disabled={syncing || !isActive}>
-            {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Rocket className="h-3.5 w-3.5 mr-1.5" />}
-            Sync yesterday
-          </Button>
         </div>
+        {isActive && <PosBackfillStatus locationId={locationId} integrationType="aloha" />}
       </CardContent>
     </Card>
   );

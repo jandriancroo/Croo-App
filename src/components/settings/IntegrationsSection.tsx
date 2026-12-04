@@ -1,3 +1,4 @@
+import { PosBackfillStatus } from './PosBackfillStatus';
 import { useState, useEffect, useCallback } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -110,8 +111,6 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
   const [cloverTestResult, setCloverTestResult] = useState<'success' | 'error' | null>(null);
   const [cloverTestMessage, setCloverTestMessage] = useState<string | null>(null);
   const [cloverIsSaving, setCloverIsSaving] = useState(false);
-  const [cloverIsSyncing, setCloverIsSyncing] = useState(false);
-  const [cloverSyncResult, setCloverSyncResult] = useState<string | null>(null);
 
   // QuBeyond state
   const [credentials, setCredentials] = useState<QuBeyondCredentials>({ username: "", password: "", location_id: "", pull_labor: false });
@@ -119,9 +118,6 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<'success' | 'error' | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncProgress, setSyncProgress] = useState(0);
-  const [syncStatus, setSyncStatus] = useState<string | null>(null);
 
   // PA state
   const [paCredentials, setPaCredentials] = useState({ username: '', password: '', restaurant_id: '' });
@@ -440,36 +436,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
     }
   };
 
-  const runCloverSync = async (action: 'sync_today' | 'sync_yesterday') => {
-    if (!locationId) return;
-    setCloverIsSyncing(true);
-    setCloverSyncResult(null);
-    try {
-      const { data, error } = await supabase.functions.invoke('clover-sync', {
-        body: { action, locationId },
-      });
-      if (error) throw error;
-      if (data?.success) {
-        const r = data.results?.[0];
-        if (r?.error) {
-          setCloverSyncResult(`Error: ${r.error}`);
-          toast.error(`Clover sync failed: ${r.error}`);
-        } else {
-          const msg = `${r?.date}: $${(r?.net_sales ?? 0).toFixed(2)} · ${r?.orders ?? 0} orders · ${r?.payments ?? 0} payments`;
-          setCloverSyncResult(msg);
-          toast.success('Clover sync complete');
-        }
-      } else {
-        setCloverSyncResult(data?.error || 'Sync failed');
-        toast.error('Clover sync failed: ' + (data?.error || 'unknown'));
-      }
-    } catch (e) {
-      setCloverSyncResult(e instanceof Error ? e.message : String(e));
-      toast.error('Clover sync error: ' + (e instanceof Error ? e.message : 'Unknown'));
-    } finally {
-      setCloverIsSyncing(false);
-    }
-  };
+
 
   // Load Ovation active state from brand integration
   useEffect(() => {
@@ -668,34 +635,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
 
 
 
-  const triggerBackfill = async (integrationId: string) => {
-    try {
-      setIsSyncing(true); setSyncProgress(0); setSyncStatus("Starting sync...");
-      const pollInterval = setInterval(async () => {
-        const { data } = await supabase.from('location_integrations').select('backfill_status, backfill_days_completed, backfill_error').eq('id', integrationId).single();
-        if (data) {
-          const progress = Math.min((data.backfill_days_completed || 0) / 365 * 100, 100);
-          setSyncProgress(progress); setSyncStatus(data.backfill_error || `${data.backfill_days_completed || 0}/365 days`);
-          if (data.backfill_status === 'completed' || data.backfill_status === 'failed') {
-            clearInterval(pollInterval); setIsSyncing(false);
-            if (data.backfill_status === 'completed') toast.success("Sales data sync completed!");
-            else toast.error("Sync failed: " + (data.backfill_error || "Unknown error"));
-            queryClient.invalidateQueries({ queryKey: ['location-integration'] });
-          }
-        }
-      }, 2000);
-      supabase.functions.invoke('sales-service', { body: { locationId, daysBack: 365 }, headers: { 'X-Action': 'backfill' } }).then(({ data, error }) => {
-        if (error) { clearInterval(pollInterval); setIsSyncing(false); toast.error("Sync failed: " + error.message); return; }
-        if (data?.status === 'unprovisioned' || data?.error === 'STORE_NOT_PROVISIONED') {
-          clearInterval(pollInterval); setIsSyncing(false); setSyncProgress(0);
-          setSyncStatus("Store not authorized on QuBeyond's API");
-          setAuthStatus({ authorized: false, error: 'STORE_NOT_PROVISIONED' });
-          toast.error("QU has not authorized this store on the API client. Contact QuBeyond support.", { duration: 8000 });
-        }
-      });
-      toast.info("Syncing 365 days of sales data...", { duration: 5000 });
-    } catch (error) { console.error('[BACKFILL] Failed to trigger:', error); setIsSyncing(false); }
-  };
+
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -712,12 +652,12 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
         if (insertError) throw insertError;
         integrationId = inserted.id;
       }
-      if (isNewIntegration || (existing && existing.backfill_status !== 'completed')) return { integrationId, shouldBackfill: true };
-      return { integrationId, shouldBackfill: false };
+      // The year of sales is queued on the server when the POS turns on (trigger); no client backfill.
+      return { integrationId, isNewIntegration };
     },
-    onSuccess: (result) => {
+    onSuccess: () => {
       toast.success("Integration settings saved"); queryClient.invalidateQueries({ queryKey: ['location-integration'] });
-      if (result?.shouldBackfill && result.integrationId) triggerBackfill(result.integrationId);
+      queryClient.invalidateQueries({ queryKey: ['pos-backfill-progress', locationId] });
     },
     onError: (error) => { toast.error("Failed to save: " + (error instanceof Error ? error.message : "Unknown error")); }
   });
@@ -1034,32 +974,9 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
                 {saveMutation.isPending ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}
                 Save
               </Button>
-              {integration && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    if (authStatus && !authStatus.authorized) {
-                      toast.error("Cannot sync — store is not authorized on QuBeyond's API. Contact QU support to add this Operational Unit.");
-                      return;
-                    }
-                    triggerBackfill(integration.id);
-                  }}
-                  disabled={isSyncing || (authStatus ? !authStatus.authorized : false)}
-                  title={authStatus && !authStatus.authorized ? 'Blocked: QU has not authorized this store' : undefined}
-                >
-                  {isSyncing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1.5" />}
-                  Sync Sales
-                </Button>
-              )}
 
             </div>
-            {isSyncing && (
-              <div className="space-y-2">
-                <Progress value={syncProgress} className="h-2" />
-                <p className="text-xs text-muted-foreground text-center">{syncStatus}</p>
-              </div>
-            )}
+            {locationId && integration && <PosBackfillStatus locationId={locationId} integrationType="qubeyond" />}
           </div>
         </DialogContent>
       </Dialog>
@@ -2177,35 +2094,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             {locationId && cloverIntegration && (
               <RegisterLaborSwitch locationId={locationId} integrationType="clover" credentials={cloverIntegration.credentials} />
             )}
-            {cloverIntegration && (
-              <div className="space-y-2 pt-3 border-t">
-                <div className="text-xs font-medium text-muted-foreground">Sync sales from Clover</div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => runCloverSync('sync_today')}
-                    disabled={cloverIsSyncing}
-                  >
-                    {cloverIsSyncing ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : null}
-                    Sync Today
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => runCloverSync('sync_yesterday')}
-                    disabled={cloverIsSyncing}
-                  >
-                    Sync Yesterday
-                  </Button>
-                </div>
-                {cloverSyncResult && (
-                  <div className="text-xs rounded-md p-2 bg-muted text-muted-foreground">
-                    {cloverSyncResult}
-                  </div>
-                )}
-              </div>
-            )}
+            {locationId && cloverIntegration && <PosBackfillStatus locationId={locationId} integrationType="clover" />}
           </div>
         </DialogContent>
       </Dialog>
