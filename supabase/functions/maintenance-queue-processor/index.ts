@@ -628,7 +628,7 @@ async function processSalesBackfill(
     }).eq("id", integ.id);
     if (done) {
       const { error: rbError } = await supabase.from("maintenance_queue").insert({
-        task_type: REBUILD_TASK, location_id: locationId, status: "pending",
+        task_type: REBUILD_TASK, location_id: locationId, target_date: anchor, status: "pending",
       });
       if (rbError) console.error("[QUEUE] Failed to queue rebuild (sweeper will retry)");
     }

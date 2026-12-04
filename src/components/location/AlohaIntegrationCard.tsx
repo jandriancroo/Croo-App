@@ -110,8 +110,7 @@ export default function AlohaIntegrationCard({ locationId }: AlohaIntegrationCar
         <div className="text-xs text-muted-foreground flex items-start gap-2 rounded-md border border-blue-500/30 bg-blue-500/5 p-2">
           <AlertTriangle className="h-3.5 w-3.5 text-blue-500 shrink-0 mt-0.5" />
           <span>
-            BWW GO Aloha Insight portal. Test to verify login, Save to store credentials,
-            then Sync Yesterday to pull the first day of data.
+            BWW GO Aloha Insight portal. Test to verify login, Save to store credentials.
           </span>
         </div>
 
