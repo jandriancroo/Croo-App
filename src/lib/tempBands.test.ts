@@ -10,11 +10,11 @@ describe('equipment bands (shared config)', () => {
   it('has exactly the seven tags', () =>
     expect(EQUIPMENT_TYPES).toEqual(['freezer', 'refrigerator', 'walk_in', 'line', 'hot_holding', 'reheating', 'tempering_freezer']));
 
-  it.each([18, 24, 21])('tempering freezer %s°F passes', (temp) => {
+  it.each([18, 24, 25, 28])('tempering freezer %s°F passes', (temp) => {
     expect(classifyTemp('tempering_freezer', temp)).toBe('pass');
   });
 
-  it.each([17, 25])('tempering freezer %s°F fails', (temp) => {
+  it.each([17, 29])('tempering freezer %s°F fails', (temp) => {
     expect(classifyTemp('tempering_freezer', temp)).toBe('fail');
   });
 
@@ -22,8 +22,8 @@ describe('equipment bands (shared config)', () => {
     expect(classifyTemp('tempering_freezer', temp)).toBe('implausible');
   });
 
-  it('tempering freezer safe range is 18–24°F', () => {
-    expect(safeRangeText('tempering_freezer')).toBe('18–24°F');
+  it('tempering freezer safe range is 18–28°F', () => {
+    expect(safeRangeText('tempering_freezer')).toBe('18–28°F');
   });
 
   it('tempering freezer plausible range includes 0 and 40°F', () => {
@@ -33,9 +33,9 @@ describe('equipment bands (shared config)', () => {
 
   it('server and manual product checks use the tempering freezer band', () => {
     expect(applyBands(decideTemperature(21, 21), 'tempering_freezer')).toMatchObject({ temperature: 21, isValid: true, verdict: 'pass' });
-    expect(applyBands(decideTemperature(25, 25), 'tempering_freezer')).toMatchObject({ temperature: 25, isValid: false, verdict: 'fail' });
+    expect(applyBands(decideTemperature(29, 29), 'tempering_freezer')).toMatchObject({ temperature: 29, isValid: false, verdict: 'fail' });
     expect(planManualTemperature({ tempText: '21', existing: photoRow, canFixLegacy: false, equipmentType: 'tempering_freezer' })).toMatchObject({ kind: 'update', valid: true });
-    expect(planManualTemperature({ tempText: '25', existing: photoRow, canFixLegacy: false, equipmentType: 'tempering_freezer' })).toMatchObject({ kind: 'update', valid: false });
+    expect(planManualTemperature({ tempText: '29', existing: photoRow, canFixLegacy: false, equipmentType: 'tempering_freezer' })).toMatchObject({ kind: 'update', valid: false });
   });
 
   it('cold compliance: freezer -20..20, refrigerator/line/walk-in 30..41 (41 included)', () => {

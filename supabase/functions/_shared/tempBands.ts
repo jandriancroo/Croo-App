@@ -58,8 +58,8 @@ export const TEMP_BANDS: Record<EquipmentType, TempBand> = {
   },
   tempering_freezer: {
     label: 'Tempering freezer', plural: 'tempering freezers', hot: false,
-    compliance: { min: 18, max: 24 }, possible: { min: 0, max: 40 },
-    tip: 'Check the thermostat setpoint and that the door closes fully. Bases should stay between 18 and 24°F. Call for service if it stays outside that range.',
+    compliance: { min: 18, max: 28 }, possible: { min: 0, max: 40 },
+    tip: 'Check the thermostat setpoint and that the door closes fully. Bases should stay between 18 and 28°F. Call for service if it stays outside that range.',
   },
 };
 
