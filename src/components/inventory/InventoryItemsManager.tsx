@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useMemo } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ import ShortcutConfigSheet from "./ShortcutConfigSheet";
 import { VendorInvoiceNameHint } from "./VendorInvoiceNameHint";
 import StorageLocationManager from "./StorageLocationManager";
 import { fetchRecipeCosts } from "@/utils/recipeCostCalculation";
+import { readPersisted, writePersisted } from "@/utils/persistedQueryCache";
+import { RefreshStatus } from "./RefreshStatus";
 import { fetchBlueprintCosts, getBlueprintUnitCost } from "@/utils/blueprintCostCalculation";
 import { fetchBlueprintsForLocation } from "@/utils/resolveBrandId";
 import {
@@ -374,8 +376,14 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
   });
 
   // Fetch active items
-  const { data: items } = useQuery({
+  // Saved copy of the item list (per user + store): shows instantly, then
+  // refreshes in the background. Saves still refetch via invalidateQueries.
+  const itemsCacheKey = user?.id && locationId ? `inv-items:${user.id}:${locationId}` : null;
+  const itemsCached = useMemo(() => readPersisted<any[]>(itemsCacheKey), [itemsCacheKey]);
+  const { data: items, isFetching: itemsRefreshing, dataUpdatedAt: itemsUpdatedAt } = useQuery({
     queryKey: ["inventory-items", locationId],
+    initialData: itemsCached?.data,
+    initialDataUpdatedAt: itemsCached?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inventory_items")
@@ -389,6 +397,7 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
         .order("display_order");
       
       if (error) throw error;
+      writePersisted(itemsCacheKey, data);
       return data;
     },
     enabled: !!locationId,
@@ -512,7 +521,7 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
         : "Item hidden — it won't come back on sync"
       );
       queryClient.invalidateQueries({ queryKey: ["inventory-items", locationId] });
-      queryClient.invalidateQueries({ queryKey: ["inventory-items-hidden", locationId] });
+      queryClient.invalidateQueries({ queryKey: ["deactivated-brand-items", locationId] });
       setEditingItem(null);
       setLinkTargetItemId("");
     },
@@ -596,7 +605,8 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
       toast.success("Item updated");
       queryClient.invalidateQueries({ queryKey: ["inventory-items", locationId] });
       queryClient.invalidateQueries({ queryKey: ["inventory-storage-locations", locationId] });
-      queryClient.invalidateQueries({ queryKey: ["inventory-item-shortcuts", locationId] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-item-locations", locationId] });
+      queryClient.invalidateQueries({ queryKey: ["deactivated-brand-items", locationId] });
       setEditingItem(null);
     },
     onError: () => {
@@ -1220,6 +1230,7 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
       {mode === "items" && <>
       <Card>
         <div className="p-3 sm:p-4 space-y-2">
+          <RefreshStatus refreshing={itemsRefreshing} updatedAt={itemsUpdatedAt || undefined} className="-mb-1" />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2 font-semibold text-sm min-w-0">
               <Package className="h-4 w-4 flex-shrink-0" />

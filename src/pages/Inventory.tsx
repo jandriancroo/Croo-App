@@ -1,4 +1,4 @@
-import { useState, Suspense } from "react";
+import { useState, useMemo, Suspense } from "react";
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ClipboardList, Settings, Package, MapPin, ArrowLeft, DollarSign, ArrowRightLeft, Plus, FileText, Sparkles } from "lucide-react";
 import TransferDialog from "@/components/inventory/TransferDialog";
 import { useInventoryTransfers, getTransferTotalsForPeriod, Transfer } from "@/hooks/useInventoryTransfers";
+import { readPersisted, writePersisted } from "@/utils/persistedQueryCache";
 import MenuPricingCard from "@/components/inventory/menu-pricing/MenuPricingCard";
 import RecipeGeniusCard from "@/components/inventory/menu-pricing/RecipeGeniusCard";
 import InventoryCountTab from "@/components/inventory/InventoryCountTab";
@@ -92,7 +93,7 @@ const Inventory = () => {
   });
 
   // Get brand ID for this location — prefer locations.brand_id, fall back to org chain
-  const { data: brandInfo } = useQuery({
+  const { data: brandInfo, isPending: brandPending } = useQuery({
     queryKey: ["location-brand", locationId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -108,7 +109,7 @@ const Inventory = () => {
 
 
   const brandId = brandInfo ?? null;
-  const { conversionMap } = useBrandConversions(brandId);
+  const { conversionMap, isLoading: conversionsLoading } = useBrandConversions(brandId);
 
   // Check for in-progress count
   const { data: inProgressCount } = useQuery({
@@ -134,9 +135,19 @@ const Inventory = () => {
   // How many past periods the count list shows. Only those (plus the counts
   // their starting value depends on) get their line items loaded.
   const [countsShown, setCountsShown] = useState(4);
-  const { data: recentCounts } = useQuery({
+  // Saved copy of the last card values (per user + store) so the list shows
+  // instantly and refreshes in the background. See utils/persistedQueryCache.
+  const countsCacheKey = user?.id && locationId ? `inv-counts:${user.id}:${locationId}:${countsShown}` : null;
+  const countsCached = useMemo(() => readPersisted<any[]>(countsCacheKey), [countsCacheKey]);
+  const {
+    data: recentCounts,
+    isFetching: countsRefreshing,
+    dataUpdatedAt: countsUpdatedAt,
+  } = useQuery({
     queryKey: ["inventory-counts", locationId, conversionMap.size, countsShown],
     placeholderData: (prev) => prev,
+    initialData: countsCached?.data,
+    initialDataUpdatedAt: countsCached?.savedAt,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("inventory_counts")
@@ -194,20 +205,220 @@ const Inventory = () => {
       }
 
       const countIds = data.map(c => c.id).filter(id => neededIds.has(id));
-      const PAGE_SIZE = 1000;
-      const countItems: any[] = [];
-      for (let from = 0; ; from += PAGE_SIZE) {
-        const { data: page, error: pageErr } = await supabase
-          .from("inventory_count_items")
-          .select("id, count_id, item_id, quantity, cost_at_count, pack_quantity_at_count, inner_pack_quantity_at_count, entered_cases, entered_units, entered_inner_packs")
-          .in("count_id", countIds)
-          .order("count_id")
-          .range(from, from + PAGE_SIZE - 1);
-        if (pageErr) throw pageErr;
-        if (!page || page.length === 0) break;
-        countItems.push(...page);
-        if (page.length < PAGE_SIZE) break;
+
+      // ─── Purchases / sales / transfers for the list-row preview ─────────
+      // These only depend on which counts are shown, not on count values, so
+      // they load IN PARALLEL with the count lines below instead of after them.
+      const periodWindow = (c: any): { start: string; end: string } | null => {
+        const end = c.period_end_date as string | null;
+        if (!end) return null;
+        if (c.period_start_date) return { start: c.period_start_date, end };
+        if (c.period_type === "weekly") {
+          const d = new Date(end + "T12:00:00");
+          d.setDate(d.getDate() - 6);
+          return { start: d.toISOString().slice(0, 10), end };
+        }
+        if (c.period_type === "monthly") {
+          return { start: end.slice(0, 7) + "-01", end };
+        }
+        return null;
+      };
+
+      const completedWithWindow = data
+        .filter(c => neededIds.has(c.id) && (c.status === "completed" || c.status === "in_progress") && periodWindow(c))
+        .map(c => ({ c, win: periodWindow(c)! }));
+
+      // Loads everything the COGS % preview needs besides count values. The
+      // three groups (orders+sales, transfers, order assignments) are
+      // independent, so they run side by side. Same queries, same rules as before.
+      async function loadPeriodEnrichInputs(completedWithWindow: { c: any; win: { start: string; end: string } }[]) {
+          const earliestStart = completedWithWindow.reduce(
+            (min, x) => (x.win.start < min ? x.win.start : min),
+            completedWithWindow[0].win.start,
+          );
+          const latestEnd = completedWithWindow.reduce(
+            (max, x) => (x.win.end > max ? x.win.end : max),
+            completedWithWindow[0].win.end,
+          );
+
+          // Sales can run past the period end (sales_end_override, late/flex
+          // counts) or start before it (sales_start_override). Widen the sales
+          // fetch so the list pill sees the same days as PeriodDetailPanel.
+          let salesFetchStart = earliestStart;
+          let salesFetchEnd = latestEnd;
+          for (const { c } of completedWithWindow) {
+            const so = (c as any).sales_start_override as string | null;
+            const eo = (c as any).sales_end_override as string | null;
+            if (so && so < salesFetchStart) salesFetchStart = so;
+            if (eo && eo > salesFetchEnd) salesFetchEnd = eo;
+            if (c.counted_at) {
+              const cd = formatInTimeZone(new Date(c.counted_at), timezone, "yyyy-MM-dd");
+              if (cd > salesFetchEnd) salesFetchEnd = cd;
+            }
+          }
+
+
+        const ordersAndSales = (async () => {
+          return await Promise.all([
+            supabase.from("pfg_orders").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
+            supabase.from("pa_orders").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
+            supabase.from("vendor_invoices").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
+            supabase.from("sales_cache").select("sale_date,net_sales").eq("location_id", locationId).gte("sale_date", salesFetchStart).lte("sale_date", salesFetchEnd),
+          ]);
+
+
+        })();
+
+        const transfersP = (async () => {
+          let periodTransfers: Transfer[] = [];
+          {
+            const { data: tData } = await supabase
+              .from("inventory_transfers")
+              .select("*, inventory_transfer_items (*)")
+              .or(`from_location_id.eq.${locationId},to_location_id.eq.${locationId}`)
+              .eq("status", "received")
+              .gte("transfer_date", earliestStart)
+              .lte("transfer_date", latestEnd);
+            const tRows = (tData as any[]) || [];
+            const tItemIds = [...new Set(tRows.flatMap(t => (t.inventory_transfer_items || []).map((i: any) => i.item_id)))];
+            const packMap = new Map<string, number | null>();
+            if (tItemIds.length > 0) {
+              const { data: packRows } = await supabase
+                .from("inventory_items")
+                .select("id, pack_quantity")
+                .in("id", tItemIds);
+              for (const r of ((packRows as any[]) || [])) packMap.set(r.id, r.pack_quantity);
+            }
+            periodTransfers = tRows.map(t => ({
+              ...t,
+              inventory_transfer_items: (t.inventory_transfer_items || []).map((ti: any) => ({
+                ...ti,
+                pack_quantity: packMap.get(ti.item_id) ?? null,
+              })),
+            }));
+          }
+
+          return periodTransfers;
+        })();
+
+        const assignmentsP = (async () => {
+          const [assignAllRes, exclRes, weeklyCountsRes] = await Promise.all([
+            supabase
+              .from("inventory_order_assignments" as any)
+              .select("count_id, source_type, source_row_id, period_type")
+              .eq("location_id", locationId),
+            supabase
+              .from("inventory_order_exclusions" as any)
+              .select("count_id, source_type, source_row_id, period_type")
+              .eq("location_id", locationId),
+            supabase
+              .from("inventory_counts")
+              .select("id, period_end_date")
+              .eq("location_id", locationId)
+              .eq("is_sandbox", false)
+              .eq("period_type", "weekly"),
+          ]);
+          const assignAll = (assignAllRes.data as any[]) || [];
+          const exclAll = (exclRes.data as any[]) || [];
+          const weeklyCounts = (weeklyCountsRes.data as any[]) || [];
+
+          // key -> count_id, per period_type (same-type lock map)
+          const lockByType: Record<string, Map<string, string>> = {};
+          const directByCount: Record<string, Set<string>> = {};
+          for (const a of assignAll) {
+            const k = `${a.source_type}_${a.source_row_id}`;
+            (lockByType[a.period_type] ||= new Map()).set(k, a.count_id);
+            (directByCount[a.count_id] ||= new Set()).add(k);
+          }
+          const exclByCountType: Record<string, Set<string>> = {};
+          for (const e of exclAll) {
+            (exclByCountType[`${e.count_id}|${e.period_type}`] ||= new Set()).add(`${e.source_type}_${e.source_row_id}`);
+          }
+
+          const assignedByCount: Record<string, Set<string>> = {};
+          const idsByType: Record<string, Set<string>> = { pfg: new Set(), pa: new Set(), invoice: new Set() };
+          for (const { c, win } of completedWithWindow) {
+            const pt = c.period_type as string;
+            const set = new Set<string>();
+            const lockMap = lockByType[pt] || new Map();
+            for (const [k, cid] of lockMap) if (cid === c.id) set.add(k);
+            if (pt === "monthly" || pt === "yearly") {
+              const excl = exclByCountType[`${c.id}|${pt}`] || new Set();
+              for (const w of weeklyCounts) {
+                if (!w.period_end_date || w.period_end_date < win.start || w.period_end_date > win.end) continue;
+                for (const k of directByCount[w.id] || []) {
+                  const lockedTo = lockMap.get(k);
+                  if (excl.has(k) || (lockedTo && lockedTo !== c.id)) continue;
+                  set.add(k);
+                }
+              }
+            }
+            assignedByCount[c.id] = set;
+            for (const k of set) {
+              const i = k.indexOf("_");
+              idsByType[k.slice(0, i)]?.add(k.slice(i + 1));
+            }
+          }
+
+          const amountByKey: Record<string, number> = {};
+          if (Object.values(idsByType).some(s => s.size > 0)) {
+            const byIds = async (table: string, type: string) => {
+              const ids = [...idsByType[type]];
+              if (ids.length === 0) return;
+              const { data } = await supabase.from(table as any).select("id,total_amount").in("id", ids);
+              for (const row of ((data as any[]) || [])) {
+                amountByKey[`${type}_${row.id}`] = Number(row.total_amount) || 0;
+              }
+            };
+            await Promise.all([
+              byIds("pfg_orders", "pfg"),
+              byIds("pa_orders", "pa"),
+              byIds("vendor_invoices", "invoice"),
+            ]);
+          }
+
+
+          return { assignedByCount, amountByKey };
+        })();
+
+        const [[pfgRes, paRes, invRes, salesRes], periodTransfers, { assignedByCount, amountByKey }] =
+          await Promise.all([ordersAndSales, transfersP, assignmentsP]);
+
+        const allOrders: { delivery_date: string | null; total_amount: number | null }[] = [
+          ...((pfgRes.data as any[]) || []),
+          ...((paRes.data as any[]) || []),
+          ...((invRes.data as any[]) || []),
+        ];
+        const salesRows = (salesRes.data as any[]) || [];
+        return { salesRows, periodTransfers, assignedByCount, amountByKey, allOrders };
       }
+
+      const enrichFetchPromise = completedWithWindow.length > 0
+        ? loadPeriodEnrichInputs(completedWithWindow)
+        : Promise.resolve(null);
+      // Avoid an unhandled rejection if the count-line chain fails first.
+      enrichFetchPromise.catch(() => {});
+
+      // Count lines: one request per count, all at once (each count is a few
+      // hundred lines). Paged per count to stay under the 1000-row cap.
+      const PAGE_SIZE = 1000;
+      const fetchCountLines = async (countId: string) => {
+        const rows: any[] = [];
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data: page, error: pageErr } = await supabase
+            .from("inventory_count_items")
+            .select("id, count_id, item_id, quantity, cost_at_count, pack_quantity_at_count, inner_pack_quantity_at_count, entered_cases, entered_units, entered_inner_packs")
+            .eq("count_id", countId)
+            .order("id")
+            .range(from, from + PAGE_SIZE - 1);
+          if (pageErr) throw pageErr;
+          if (!page || page.length === 0) break;
+          rows.push(...page);
+          if (page.length < PAGE_SIZE) break;
+        }
+        return rows;
+      };
+      const countItems: any[] = (await Promise.all(countIds.map(fetchCountLines))).flat();
 
       // Get unique item IDs for cost lookup (include inner_pack_quantity + is_recipe)
       const itemIds = [...new Set((countItems || []).map(ci => ci.item_id))];
@@ -224,27 +435,35 @@ const Inventory = () => {
         }
       }
 
-      // Fetch recipe costs if any recipes exist
-      let recipeCostMap: Map<string, number> | null = null;
-      if (recipeIds.size > 0 && locationId) {
-        const { fetchRecipeCosts } = await import("@/utils/recipeCostCalculation");
-        try {
-          recipeCostMap = await fetchRecipeCosts(locationId);
-        } catch (e) {
-          // Keep the count list visible; recipe lines just show without a price.
-          console.warn("[Inventory] recipe prices unavailable", e);
-          recipeCostMap = null;
-        }
-      }
+      // Live recipe costs are ONLY used for in-progress counts (completed counts
+      // read their cost_at_count snapshot), so skip that whole load otherwise.
+      const inProgressIds = new Set(
+        (data || []).filter((c: any) => c.status === "in_progress").map((c: any) => c.id),
+      );
+      const needsLiveRecipeCosts = !!locationId && (countItems || []).some(
+        (ci: any) => inProgressIds.has(ci.count_id) && recipeIds.has(ci.item_id),
+      );
 
       const { calculateCountItemValue } = await import("@/utils/countItemValue");
       const { fetchLegsValuationContext, makeGetItemValueWithLegs } = await import("@/hooks/useLegsValuation");
+      void calculateCountItemValue;
 
       // Leg context shared with Review / Session / Export — one fetch covers
       // every count in the summary. When legs are off at this location the
       // helper returns empty maps and getItemValueWithLegs cleanly falls
       // through to the canonical parent-row path (no regression).
-      const legsCtx = await fetchLegsValuationContext({ locationId: locationId!, countIds });
+      const [recipeCostMap, legsCtx] = await Promise.all([
+        needsLiveRecipeCosts
+          ? import("@/utils/recipeCostCalculation")
+              .then(({ fetchRecipeCosts }) => fetchRecipeCosts(locationId!))
+              .catch((e) => {
+                // Keep the count list visible; recipe lines just show without a price.
+                console.warn("[Inventory] recipe prices unavailable", e);
+                return null as Map<string, number> | null;
+              })
+          : Promise.resolve(null as Map<string, number> | null),
+        fetchLegsValuationContext({ locationId: locationId!, countIds }),
+      ]);
       const getItemValueWithLegs = makeGetItemValueWithLegs(legsCtx);
 
       // Aggregate stats per count using the canonical valuation calculator so
@@ -288,182 +507,12 @@ const Inventory = () => {
       }
 
       // ─── Enrich with purchasesTotal + cogsPct for list-row preview ──────
-      // Lightweight 4-query bulk: pfg/pa/vendor_invoices by delivery_date and
-      // sales_cache by sale_date scoped to the earliest period start. Bucket
-      // into each count by [period_start, period_end] window. This is a
-      // glanceable preview — the expanded PeriodDetailPanel still owns the
-      // authoritative value (uses inventory_order_assignments junction).
-      const periodWindow = (c: any): { start: string; end: string } | null => {
-        const end = c.period_end_date as string | null;
-        if (!end) return null;
-        if (c.period_start_date) return { start: c.period_start_date, end };
-        if (c.period_type === "weekly") {
-          const d = new Date(end + "T12:00:00");
-          d.setDate(d.getDate() - 6);
-          return { start: d.toISOString().slice(0, 10), end };
-        }
-        if (c.period_type === "monthly") {
-          return { start: end.slice(0, 7) + "-01", end };
-        }
-        return null;
-      };
-
-      const completedWithWindow = data
-        .filter(c => neededIds.has(c.id) && (c.status === "completed" || c.status === "in_progress") && periodWindow(c))
-        .map(c => ({ c, win: periodWindow(c)! }));
-
+      // Glanceable preview — the expanded PeriodDetailPanel still owns the
+      // authoritative value. Inputs were loaded in parallel above.
       const enrichMap: Record<string, { purchasesTotal: number; cogsPct: number | null }> = {};
 
       if (completedWithWindow.length > 0) {
-        const earliestStart = completedWithWindow.reduce(
-          (min, x) => (x.win.start < min ? x.win.start : min),
-          completedWithWindow[0].win.start,
-        );
-        const latestEnd = completedWithWindow.reduce(
-          (max, x) => (x.win.end > max ? x.win.end : max),
-          completedWithWindow[0].win.end,
-        );
-
-        // Sales can run past the period end (sales_end_override, late/flex
-        // counts) or start before it (sales_start_override). Widen the sales
-        // fetch so the list pill sees the same days as PeriodDetailPanel.
-        let salesFetchStart = earliestStart;
-        let salesFetchEnd = latestEnd;
-        for (const { c } of completedWithWindow) {
-          const so = (c as any).sales_start_override as string | null;
-          const eo = (c as any).sales_end_override as string | null;
-          if (so && so < salesFetchStart) salesFetchStart = so;
-          if (eo && eo > salesFetchEnd) salesFetchEnd = eo;
-          if (c.counted_at) {
-            const cd = formatInTimeZone(new Date(c.counted_at), timezone, "yyyy-MM-dd");
-            if (cd > salesFetchEnd) salesFetchEnd = cd;
-          }
-        }
-
-        const [pfgRes, paRes, invRes, salesRes] = await Promise.all([
-          supabase.from("pfg_orders").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
-          supabase.from("pa_orders").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
-          supabase.from("vendor_invoices").select("delivery_date,total_amount").eq("location_id", locationId).gte("delivery_date", earliestStart).lte("delivery_date", latestEnd),
-          supabase.from("sales_cache").select("sale_date,net_sales").eq("location_id", locationId).gte("sale_date", salesFetchStart).lte("sale_date", salesFetchEnd),
-        ]);
-
-        // Received transfers in/out for this location across the shown periods
-        // (same received-only rule + shared line-value helper as PeriodDetailPanel).
-        let periodTransfers: Transfer[] = [];
-        {
-          const { data: tData } = await supabase
-            .from("inventory_transfers")
-            .select("*, inventory_transfer_items (*)")
-            .or(`from_location_id.eq.${locationId},to_location_id.eq.${locationId}`)
-            .eq("status", "received")
-            .gte("transfer_date", earliestStart)
-            .lte("transfer_date", latestEnd);
-          const tRows = (tData as any[]) || [];
-          const tItemIds = [...new Set(tRows.flatMap(t => (t.inventory_transfer_items || []).map((i: any) => i.item_id)))];
-          const packMap = new Map<string, number | null>();
-          if (tItemIds.length > 0) {
-            const { data: packRows } = await supabase
-              .from("inventory_items")
-              .select("id, pack_quantity")
-              .in("id", tItemIds);
-            for (const r of ((packRows as any[]) || [])) packMap.set(r.id, r.pack_quantity);
-          }
-          periodTransfers = tRows.map(t => ({
-            ...t,
-            inventory_transfer_items: (t.inventory_transfer_items || []).map((ti: any) => ({
-              ...ti,
-              pack_quantity: packMap.get(ti.item_id) ?? null,
-            })),
-          }));
-        }
-
-        const allOrders: { delivery_date: string | null; total_amount: number | null }[] = [
-          ...((pfgRes.data as any[]) || []),
-          ...((paRes.data as any[]) || []),
-          ...((invRes.data as any[]) || []),
-        ];
-        const salesRows = (salesRes.data as any[]) || [];
-
-        // ─── Same rules as the expanded PeriodDetailPanel ──────────────────
-        // The manager's checkboxes (inventory_order_assignments) are the only
-        // source of truth. Monthly/yearly counts also inherit their weekly
-        // children's deliveries, minus exclusions and minus anything locked to
-        // a different count of the same type. No date-window guessing.
-        const [assignAllRes, exclRes, weeklyCountsRes] = await Promise.all([
-          supabase
-            .from("inventory_order_assignments" as any)
-            .select("count_id, source_type, source_row_id, period_type")
-            .eq("location_id", locationId),
-          supabase
-            .from("inventory_order_exclusions" as any)
-            .select("count_id, source_type, source_row_id, period_type")
-            .eq("location_id", locationId),
-          supabase
-            .from("inventory_counts")
-            .select("id, period_end_date")
-            .eq("location_id", locationId)
-            .eq("is_sandbox", false)
-            .eq("period_type", "weekly"),
-        ]);
-        const assignAll = (assignAllRes.data as any[]) || [];
-        const exclAll = (exclRes.data as any[]) || [];
-        const weeklyCounts = (weeklyCountsRes.data as any[]) || [];
-
-        // key -> count_id, per period_type (same-type lock map)
-        const lockByType: Record<string, Map<string, string>> = {};
-        const directByCount: Record<string, Set<string>> = {};
-        for (const a of assignAll) {
-          const k = `${a.source_type}_${a.source_row_id}`;
-          (lockByType[a.period_type] ||= new Map()).set(k, a.count_id);
-          (directByCount[a.count_id] ||= new Set()).add(k);
-        }
-        const exclByCountType: Record<string, Set<string>> = {};
-        for (const e of exclAll) {
-          (exclByCountType[`${e.count_id}|${e.period_type}`] ||= new Set()).add(`${e.source_type}_${e.source_row_id}`);
-        }
-
-        const assignedByCount: Record<string, Set<string>> = {};
-        const idsByType: Record<string, Set<string>> = { pfg: new Set(), pa: new Set(), invoice: new Set() };
-        for (const { c, win } of completedWithWindow) {
-          const pt = c.period_type as string;
-          const set = new Set<string>();
-          const lockMap = lockByType[pt] || new Map();
-          for (const [k, cid] of lockMap) if (cid === c.id) set.add(k);
-          if (pt === "monthly" || pt === "yearly") {
-            const excl = exclByCountType[`${c.id}|${pt}`] || new Set();
-            for (const w of weeklyCounts) {
-              if (!w.period_end_date || w.period_end_date < win.start || w.period_end_date > win.end) continue;
-              for (const k of directByCount[w.id] || []) {
-                const lockedTo = lockMap.get(k);
-                if (excl.has(k) || (lockedTo && lockedTo !== c.id)) continue;
-                set.add(k);
-              }
-            }
-          }
-          assignedByCount[c.id] = set;
-          for (const k of set) {
-            const i = k.indexOf("_");
-            idsByType[k.slice(0, i)]?.add(k.slice(i + 1));
-          }
-        }
-
-        const amountByKey: Record<string, number> = {};
-        if (Object.values(idsByType).some(s => s.size > 0)) {
-          const byIds = async (table: string, type: string) => {
-            const ids = [...idsByType[type]];
-            if (ids.length === 0) return;
-            const { data } = await supabase.from(table as any).select("id,total_amount").in("id", ids);
-            for (const row of ((data as any[]) || [])) {
-              amountByKey[`${type}_${row.id}`] = Number(row.total_amount) || 0;
-            }
-          };
-          await Promise.all([
-            byIds("pfg_orders", "pfg"),
-            byIds("pa_orders", "pa"),
-            byIds("vendor_invoices", "invoice"),
-          ]);
-        }
-
+        const { salesRows, periodTransfers, assignedByCount, amountByKey, allOrders } = (await enrichFetchPromise)!;
 
         // Previous completed count's totalCost = this count's beginning.
         // Prefer same period_type chain (weekly→weekly, monthly→monthly), but
@@ -550,7 +599,7 @@ const Inventory = () => {
       }
 
       // Ensure all counts have stats even if no count items yet
-      return data.map(c => ({
+      const result = data.map(c => ({
         ...c,
         _stats: {
           ...(statsMap[c.id] || { totalItems: 0, countedItems: 0, totalCost: 0 }),
@@ -558,8 +607,12 @@ const Inventory = () => {
           cogsPct: enrichMap[c.id]?.cogsPct ?? null,
         },
       }));
+      writePersisted(countsCacheKey, result);
+      return result;
     },
-    enabled: !!locationId
+    // Wait for the store's brand + conversions so the numbers are computed
+    // ONCE with the full conversion map (it used to run twice).
+    enabled: !!locationId && !brandPending && !conversionsLoading,
   });
 
   // Start new count mutation — resumes existing in-progress count for the same period if one exists
@@ -820,6 +873,8 @@ const Inventory = () => {
                   locationId={locationId!}
                   inProgressCount={inProgressCount}
                   recentCounts={recentCounts}
+                  refreshing={countsRefreshing}
+                  lastUpdatedAt={countsUpdatedAt || undefined}
                   visibleCount={countsShown}
                   onLoadMore={() => setCountsShown(n => n + 4)}
                   onStartCount={handleStartCount}

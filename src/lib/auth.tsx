@@ -13,6 +13,7 @@ import {
 } from '@/lib/punchDevicePairing';
 
 import { setDebugWatchUser, debugWatchLog, debugWatchDeviceProfile } from '@/utils/debugWatch';
+import { clearPersisted } from "@/utils/persistedQueryCache";
 
 
 interface AuthContextType {
@@ -330,6 +331,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     queryClient.invalidateQueries({ queryKey: ['user-role'] });
     queryClient.invalidateQueries({ queryKey: ['locations'] });
     queryClient.resetQueries();
+    clearPersisted(); // saved inventory screens (utils/persistedQueryCache)
     
     await supabase.auth.signOut();
     navigate('/auth');

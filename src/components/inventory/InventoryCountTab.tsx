@@ -9,6 +9,7 @@ import { getEffectivePeriodEndDate } from "@/utils/periodLabelUtils";
 import { motion, AnimatePresence } from "framer-motion";
 
 import PeriodDetailPanel from "@/components/inventory/PeriodDetailPanel";
+import { RefreshStatus } from "@/components/inventory/RefreshStatus";
 import PendingTransfersSection from "@/components/inventory/PendingTransfersSection";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { useInventoryPeriodSettings, computePeriodEndDate } from "@/hooks/useInventoryPeriodSettings";
@@ -17,6 +18,10 @@ interface InventoryCountTabProps {
   locationId: string;
   inProgressCount: any | null;
   recentCounts: any[] | undefined;
+  /** True while fresh numbers load behind the saved ones. */
+  refreshing?: boolean;
+  /** When the shown numbers were last computed (ms). */
+  lastUpdatedAt?: number;
   /** How many past periods are shown (and have totals loaded). */
   visibleCount?: number;
   onLoadMore?: () => void;
@@ -30,6 +35,8 @@ export default function InventoryCountTab({
   locationId,
   inProgressCount,
   recentCounts,
+  refreshing = false,
+  lastUpdatedAt,
   onStartCount,
   onDeleteCount,
   onCreateCountForPeriod,
@@ -183,6 +190,15 @@ export default function InventoryCountTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safeIdx, maxPage]);
 
+  if (recentCounts === undefined) {
+    // First visit on this device: nothing saved yet, numbers still loading.
+    return (
+      <div className="py-12">
+        <RefreshStatus refreshing updatedAt={undefined} className="justify-center" />
+      </div>
+    );
+  }
+
   if (!filteredCounts.length) {
     return (
       <div className="text-center py-12 text-muted-foreground text-sm">
@@ -194,6 +210,8 @@ export default function InventoryCountTab({
 
   return (
     <div className="space-y-3">
+      <RefreshStatus refreshing={refreshing} updatedAt={lastUpdatedAt} />
+
       {/* Pending incoming transfers */}
       <PendingTransfersSection locationId={locationId} />
 
