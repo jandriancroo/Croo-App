@@ -15,7 +15,8 @@ import { readComparePayload, type ComparePayload } from '@/lib/theoCompare';
 
 type Phase = 'idle' | 'connecting' | 'speaking' | 'listening' | 'thinking' | 'error';
 
-const RATE = 24000;
+const RATE = 48000;
+const FALLBACK_RATE = 24000;
 /** Live voice is billed per minute: hang up after this much silence on the manager's turn. */
 const SILENCE_HANGUP_MS = 10_000;
 /** Safety net: hang up if Theo is stuck thinking/speaking with no activity and no audio playing. */
@@ -150,6 +151,7 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
   const ctxRef = useRef<AudioContext | null>(null);
   // Output PCM rate xAI confirmed for this session (defaults to what we asked for).
   const outRateRef = useRef(RATE);
+  const rateRef = useRef(RATE);
   const streamRef = useRef<MediaStream | null>(null);
   const procRef = useRef<ScriptProcessorNode | null>(null);
   const playAtRef = useRef(0);
@@ -481,7 +483,7 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
               ? `${data.instructions}\nThe manager just heard this update read aloud — don't repeat it, just answer what they ask next:\n${heardUpdate}`
               : data.instructions) + earlier,
             turn_detection: { type: 'server_vad', silence_duration_ms: SILENCE_WAIT_MS },
-            audio: { input: { format: { type: 'audio/pcm', rate: RATE } }, output: { format: { type: 'audio/pcm', rate: RATE }, speed: 1.2 } },
+            audio: { input: { format: { type: 'audio/pcm', rate: rateRef.current } }, output: { format: { type: 'audio/pcm', rate: rateRef.current }, speed: 1.0 } },
             tools: [{
               type: 'function',
               name: 'ask_theo',
@@ -589,10 +591,15 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
       // iPhone/iPad: pick "call" audio mode once, up front, so the volume doesn't drop mid-talk.
       try { const s = (navigator as any).audioSession; if (s) s.type = 'play-and-record'; } catch { /* unsupported */ }
       // Audio and mic must be set up inside the tap for iPhone/iPad.
-      const ctx = new AudioContext({ sampleRate: RATE });
+      let ctx = new AudioContext({ sampleRate: RATE });
+      if (ctx.sampleRate !== RATE) {
+        void ctx.close();
+        ctx = new AudioContext({ sampleRate: FALLBACK_RATE });
+      }
+      rateRef.current = ctx.sampleRate;
       void ctx.resume();
       ctxRef.current = ctx;
-      outRateRef.current = RATE;
+      outRateRef.current = rateRef.current;
       playAtRef.current = ctx.currentTime;
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -611,7 +618,7 @@ export function TheoVoiceOverlay({ open, onClose, onOpenChat, onOpenAnswer, onEx
 
       const [upd, stream] = await Promise.all([
         withOpener ? supabase.functions.invoke('theo-voice', { region: FunctionRegion.EuWest2, body: { action: 'update', location_id: currentLocation.id } }) : Promise.resolve(null),
-        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } }),
       ]);
       if (!ctxRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
       streamRef.current = stream;
