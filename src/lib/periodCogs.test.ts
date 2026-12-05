@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const rpc = vi.fn();
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: (...a: any[]) => rpc(...a) } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: (...a: any[]) => (rpc as any)(...a) } }));
 
 import { fetchPeriodCogs, pickReportRow, type PeriodCogsRow } from './periodCogs';
 

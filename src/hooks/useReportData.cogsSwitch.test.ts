@@ -6,7 +6,7 @@ const chain: any = new Proxy(function () {}, {
   get: (_t, p) => (p === 'then' ? (res: any) => res({ data: [], error: null }) : () => chain),
   apply: () => chain,
 });
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => chain, rpc: (...a: any[]) => rpc(...a) } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => chain, rpc: (...a: any[]) => (rpc as any)(...a) } }));
 vi.mock('@/hooks/useStoreLabor', () => ({ fetchStoreLabor: vi.fn().mockResolvedValue([]) }));
 
 import { FEATURE_FLAGS } from '@/config/featureFlags';
