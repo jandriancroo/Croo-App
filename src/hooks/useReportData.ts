@@ -6,6 +6,8 @@ import { fetchRecipeCosts } from '@/utils/recipeCostCalculation';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { reportPeriodTotals } from '@/lib/reports/loaderMath';
 import { combineSalesTotals } from '@/lib/reports/metricRegistry';
+import { FEATURE_FLAGS } from '@/config/featureFlags';
+import { fetchPeriodCogs, pickReportRow, shadowCompareCogs } from '@/lib/periodCogs';
 
 export interface CogsCategoryRow {
   category: string;
@@ -55,7 +57,7 @@ const EMPTY_DATA: LocationReportData = {
   sales: { net: 0, guests: 0, gross: null, grossDays: 0, salesDays: 0 },
 };
 
-async function fetchLocationData(
+export async function fetchLocationData(
   locationId: string,
   fromISO: string,
   toISO: string
@@ -492,6 +494,22 @@ async function fetchLocationData(
   const cogs = startingCount + totalPurchases - endingCount;
   const cogsPct = salesNet > 0 ? (cogs / salesNet) * 100 : 0;
 
+  // Server COGS totals (switch off by default → the client totals above are used unchanged).
+  let serverTotals: { startingCount: number; endingCount: number; totalPurchases: number; cogs: number; cogsPct: number } | null = null;
+  if (FEATURE_FLAGS.USE_SERVER_COGS) {
+    const row = pickReportRow(await fetchPeriodCogs({ locationId, start: fromISO, end: toISO }));
+    if (row) {
+      serverTotals = {
+        startingCount: row.beginning,
+        endingCount: row.ending,
+        totalPurchases: row.purchases + row.transfers_in - row.transfers_out,
+        cogs: row.cogs,
+        cogsPct: salesNet > 0 ? (row.cogs / salesNet) * 100 : 0,
+      };
+      shadowCompareCogs(`report ${locationId} ${fromISO}..${toISO}`, { startingCount, endingCount, totalPurchases, cogs }, serverTotals);
+    }
+  }
+
   // === Per-category COGS rows ===
   const allCats = new Set<string>([
     ...startingResult.byCategory.keys(),
@@ -555,12 +573,12 @@ async function fetchLocationData(
 
   return {
     inventory: {
-      startingCount,
-      endingCount,
+      startingCount: serverTotals ? serverTotals.startingCount : startingCount,
+      endingCount: serverTotals ? serverTotals.endingCount : endingCount,
       vendors,
-      totalPurchases,
-      cogs,
-      cogsPct: Math.round(cogsPct * 10) / 10,
+      totalPurchases: serverTotals ? serverTotals.totalPurchases : totalPurchases,
+      cogs: serverTotals ? serverTotals.cogs : cogs,
+      cogsPct: Math.round((serverTotals ? serverTotals.cogsPct : cogsPct) * 10) / 10,
       aligned,
       startLabel: startingCountRow?.period_end_date || startingCountRow?.count_date,
       endLabel: endingCountRow?.period_end_date || endingCountRow?.count_date,

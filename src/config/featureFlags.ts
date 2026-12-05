@@ -8,4 +8,6 @@ export const FEATURE_FLAGS = {
   // OPUS LMS integration (settings card, background sync, training tasks)
   // Archived — code kept intact, just not surfaced. Flip to true to restore.
   OPUS_ENABLED: false,
+  // Server-side period COGS (get_period_cogs). Off = existing client COGS math everywhere.
+  USE_SERVER_COGS: false,
 } as const;

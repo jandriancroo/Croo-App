@@ -18413,6 +18413,32 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_period_cogs: {
+        Args: {
+          p_count_id?: string
+          p_end: string
+          p_location_id: string
+          p_start: string
+        }
+        Returns: {
+          begin_count_id: string
+          beginning: number
+          cogs: number
+          cogs_pct: number
+          count_id: string
+          ending: number
+          has_beginning: boolean
+          net_sales: number
+          order_count: number
+          period_end: string
+          period_start: string
+          period_type: string
+          purchases: number
+          sales_end: string
+          transfers_in: number
+          transfers_out: number
+        }[]
+      }
       get_pin_migration_health: {
         Args: Record<PropertyKey, never>
         Returns: {
