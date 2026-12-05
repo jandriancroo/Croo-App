@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
-const rpc = vi.fn(async () => ({ data: [], error: null }));
+let rejectCogs = false;
+const rpc = vi.fn(async (name: string) => {
+  if (name === 'get_period_cogs' && rejectCogs) throw new Error('42501 permission denied for function get_period_cogs');
+  return { data: [], error: null };
+});
 // Chainable read-only stub: every query resolves to no rows.
 const chain: any = new Proxy(function () {}, {
   get: (_t, p) => (p === 'then' ? (res: any) => res({ data: [], error: null }) : () => chain),
@@ -20,5 +24,19 @@ describe('Reports COGS switch', () => {
     const d = await fetchLocationData('loc', '2026-11-01', '2026-11-30');
     expect(rpc).not.toHaveBeenCalledWith('get_period_cogs', expect.anything());
     expect(d.inventory.cogs).toBe(0);
+  });
+  it('on + server error = report still resolves with the client totals', async () => {
+    const prev = FEATURE_FLAGS.USE_SERVER_COGS;
+    (FEATURE_FLAGS as any).USE_SERVER_COGS = true;
+    rejectCogs = true;
+    try {
+      const d = await fetchLocationData('loc', '2026-11-01', '2026-11-30');
+      expect(rpc).toHaveBeenCalledWith('get_period_cogs', expect.anything());
+      expect(d.inventory.cogs).toBe(0);
+      expect(d.inventory.cogsPct).toBe(0);
+    } finally {
+      rejectCogs = false;
+      (FEATURE_FLAGS as any).USE_SERVER_COGS = prev;
+    }
   });
 });

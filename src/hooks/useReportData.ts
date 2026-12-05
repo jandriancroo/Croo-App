@@ -497,16 +497,22 @@ export async function fetchLocationData(
   // Server COGS totals (switch off by default → the client totals above are used unchanged).
   let serverTotals: { startingCount: number; endingCount: number; totalPurchases: number; cogs: number; cogsPct: number } | null = null;
   if (FEATURE_FLAGS.USE_SERVER_COGS) {
-    const row = pickReportRow(await fetchPeriodCogs({ locationId, start: fromISO, end: toISO }));
-    if (row) {
-      serverTotals = {
-        startingCount: row.beginning,
-        endingCount: row.ending,
-        totalPurchases: row.purchases + row.transfers_in - row.transfers_out,
-        cogs: row.cogs,
-        cogsPct: salesNet > 0 ? (row.cogs / salesNet) * 100 : 0,
-      };
-      shadowCompareCogs(`report ${locationId} ${fromISO}..${toISO}`, { startingCount, endingCount, totalPurchases, cogs }, serverTotals);
+    try {
+      const row = pickReportRow(await fetchPeriodCogs({ locationId, start: fromISO, end: toISO }));
+      if (row) {
+        serverTotals = {
+          startingCount: row.beginning,
+          endingCount: row.ending,
+          totalPurchases: row.purchases + row.transfers_in - row.transfers_out,
+          cogs: row.cogs,
+          // The count's own sales window is the period-card %; fall back to report sales only when it is absent.
+          cogsPct: row.cogs_pct != null ? row.cogs_pct : salesNet > 0 ? (row.cogs / salesNet) * 100 : 0,
+        };
+        shadowCompareCogs(`report ${locationId} ${fromISO}..${toISO}`, { startingCount, endingCount, totalPurchases, cogs }, serverTotals);
+      }
+    } catch (err) {
+      // Server unavailable or caller lacks access (e.g. 42501): keep the client totals computed above.
+      if (import.meta.env.DEV) console.debug('[cogs server] falling back to client totals', err);
     }
   }
 
