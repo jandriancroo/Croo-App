@@ -15,6 +15,7 @@ import { findChats, readChat, buildMessageProposal, recheckMessage, FIND_CHATS_T
 import { roleForUser, theoActionsAt, NO_ACTIONS } from "../_shared/theoActions.ts";
 import { getWageVisibility, getBlendedRate } from "../_shared/wageVisibility.ts";
 import { isReadOnlyTool, runToolsSplit } from "./toolSplit.ts";
+import { offeredActionReadTools } from "./actionReadTools.ts";
 import { isWarmPing, warmResponse } from "../_shared/warm.ts";
 import { bridge, readStreamedRound, streamEligible, wantsStream, type Streamer } from "./sseBridge.ts";
 import { splitNames, fuzzyPeople } from "../_shared/nudgePlan.ts";
@@ -3130,12 +3131,13 @@ async function handleRequest(req: Request, streamer: Streamer | null): Promise<R
     // business-day functions read). "Today" is the store's BUSINESS date.
     // Speed: permissions, crew and the memory lookup only need the store id, so they start now and
     // run alongside the time zone / business date / snapshot / labor work. Results are unchanged.
-    // no_actions: the iPhone call outside the app (Action Button / Siri / Live Activity) can't confirm changes, so it never gets proposals.
+    // no_actions: the iPhone call outside the app (Action Button / Siri / Live Activity) can't confirm changes,
+    // so it never gets proposals. App-equivalent grants still decide which read-only lookups it may use.
     const actionsMayRun = !bakeoff && no_actions !== true && (usageSource === "voice" || usageSource === "chat");
-    const actionsP: Promise<any> = actionsMayRun ? theoActionsAt(supabaseAdmin, user.id, userRole, location_id) : Promise.resolve(null);
-    // Crew is only USED when an action is on (needs a valid store id); fetched early, errors held until used.
+    const actionsP: Promise<any> = !bakeoff ? theoActionsAt(supabaseAdmin, user.id, userRole, location_id) : Promise.resolve(null);
+    // Crew is only USED after a grant check (and needs a valid store id); fetched early, errors held until used.
     const crewP: Promise<Settled<{ id: string; full_name: string; nickname: string | null }[]>> | null =
-      actionsMayRun && typeof location_id === "string" && /^[0-9a-f-]{36}$/i.test(location_id) ? settle(activeCrewAt(supabaseAdmin, location_id)) : null;
+      !bakeoff && typeof location_id === "string" && /^[0-9a-f-]{36}$/i.test(location_id) ? settle(activeCrewAt(supabaseAdmin, location_id)) : null;
     const memoryP: Promise<any[] | null> = (async () => {
       try {
         const lastUserMsg = [...messages].reverse().find((m: any) => m.role === "user");
@@ -3565,8 +3567,13 @@ ACTION RULE (strict): Call propose_action ONLY when you are actually proposing t
     // THEO HANDS: which actions this person has at this store — decided only in _shared/theoActions.ts.
     // The store access check runs here, once, before any crew lookup, list, preview, tap or re-check below.
     // Voice screen and typed chat, never in the bake-off.
-    const theoActions = actionsMayRun ? theoActionsEarly! : { ...NO_ACTIONS };
+    const granted = !bakeoff ? theoActionsEarly! : { ...NO_ACTIONS };
+    const theoActions = actionsMayRun ? granted : { ...NO_ACTIONS };
     const actionsOn = theoActions.create_task || theoActions.cover_shift || theoActions.add_shift || theoActions.delete_shift || theoActions.swap_shift || theoActions.change_shift || theoActions.create_event || theoActions.send_message || theoActions.clock_punch || theoActions.quick_nudge || theoActions.post_announcement;
+    const readsOn = granted.create_task || granted.cover_shift || granted.add_shift || granted.delete_shift || granted.swap_shift || granted.change_shift || granted.create_event || granted.send_message || granted.clock_punch || granted.quick_nudge || granted.post_announcement;
+    const findReadsOn = granted.cover_shift || granted.delete_shift || granted.swap_shift || granted.change_shift;
+    const coverReadsOn = granted.cover_shift;
+    const msgReadsOn = granted.send_message;
     // Build 6C: clock someone in / out (one switch).
     const punchOn = theoActions.clock_punch;
     // Quick Nudge (checklists, tasks, events): preview only; the Send nudge tap sends through quick-nudge.
@@ -3645,7 +3652,7 @@ ACTION RULE (strict): Call propose_action ONLY when you are actually proposing t
     } : null;
     const anyPending = !!(pending || pendingCover || pendingAdd || pendingDelete || pendingSwap || pendingChange || pendingEvent || pendingMessage || pendingPunch || pendingNudge);
     const listShift = coverOn && list_context && typeof list_context?.shift_id === "string" ? String(list_context.shift_id).slice(0, 36) : null;
-    const crewForActions = actionsOn ? (crewP ? unwrapSettled(await crewP) : await activeCrewAt(supabaseAdmin, location_id)) : [];
+    const crewForActions = readsOn ? (crewP ? unwrapSettled(await crewP) : await activeCrewAt(supabaseAdmin, location_id)) : [];
     const matchCrew = (raw: string) => {
       const q = raw.trim().toLowerCase();
       return q ? crewForActions.filter((c) => {
@@ -3956,7 +3963,15 @@ A TEMPLATE LIST IS ON SCREEN for adding a shift: ${JSON.stringify(listDraft)}. I
     const NEVER_CLAIM = `
 
 You cannot create, change or delete anything in CrooHQ (tasks, shifts, checklists, time off or anything else). Never say you did. If asked, say you can't do that and tell them where in the app to do it. Telling or asking someone to do a job ("tell Jordan to clean the bathroom") means a quick task: say you can't assign it from here and to add it on the Tasks page — don't talk about messages.`;
-    const sysContent = actionGuard ? systemPrompt + GUARD_RULE : actionsOn ? systemPrompt + ACTIONS_RULES : dryRun ? systemPrompt : systemPrompt + NEVER_CLAIM;
+    const NO_ACTIONS_READ_RULES = `
+
+BACKGROUND CALL READS (lookup and speak only; never preview or change):
+- Who can cover: find the shift with find_shifts, then call cover_candidates, then speak the top few names in order with the key reason from the tool result. Then say exactly: "To assign it, open Theo in the CrooHQ app and say cover it, or assign it from the Schedule page." Never say you assigned, covered, moved, or saved anything. Never call propose_action or any write/preview tool.
+- Other schedule lookups (delete, swap, or change hours): look up and describe only; tell them to make the change in the CrooHQ app (Theo screen or Schedule page). Never propose.
+- find_crew is for resolving names in answers.${msgReadsOn ? `
+- Chat tools are read-only here: read only, never send.` : ""}
+- Follow each tool result's "next" exactly.`;
+    const sysContent = actionGuard ? systemPrompt + GUARD_RULE : actionsOn ? systemPrompt + ACTIONS_RULES : dryRun ? systemPrompt : no_actions === true && readsOn ? systemPrompt + NEVER_CLAIM + NO_ACTIONS_READ_RULES : systemPrompt + NEVER_CLAIM;
     const liveContext = `LIVE CONTEXT (the snapshot and any pinned knowledge / OPUS results referred to in the rules above):
 For simple number questions (sales, projections, labor %, guests, tips, who's scheduled), answer straight from the LIVE CONTEXT SNAPSHOT when the figure is there, without calling a tool.
 For any question about whether a checklist, quick task, alarm, completed daily event or logbook entry was done, by whom, when, or a checklist percentage, call query_task_history first. It reflects Tasks > History exactly. History lists only COMPLETED work. Never treat missing from History as not done. Say something is not done ONLY when it appears in open_quick_tasks. Otherwise say you don't see it completed yet.
@@ -3991,7 +4006,14 @@ ${memoryContext}`;
     const MAX_LOOPS = 3;
     let currentMessages = [...aiMessages];
     const usage = { calls: 0, pt: 0, ct: 0, cached: 0 };
-    const roundToolsAll = dryRun ? [...THEO_TOOLS, PROPOSE_ACTION_TOOL] : actionsOn ? [...(msgOn ? THEO_TOOLS : NO_CHAT_TOOLS), ...(msgOn ? [FIND_CHATS_TOOL, READ_CHAT_TOOL, PROPOSE_MESSAGE_TOOL] : []), ...(punchOn ? [PROPOSE_PUNCH_TOOL] : []), ...(nudgeOn ? [PROPOSE_NUDGE_TOOL] : []), ...(announceOn ? [PROPOSE_ANNOUNCEMENT_TOOL] : []), FIND_CREW_TOOL, ...(findOn ? [FIND_SHIFTS_TOOL] : []), ...(coverOn ? [COVER_CANDIDATES_TOOL] : []), ...(schedOn || eventOn ? [proposeScheduleTool(theoActions)] : [PROPOSE_TASK_ONLY_TOOL]), ...(anyPending ? [CANCEL_PENDING_TOOL] : [])] : NO_CHAT_TOOLS;
+    const readToolNames = offeredActionReadTools(granted);
+    const backgroundReadTools = [
+      ...(readToolNames.includes("find_chats") ? [FIND_CHATS_TOOL, READ_CHAT_TOOL] : []),
+      ...(readToolNames.includes("find_crew") ? [FIND_CREW_TOOL] : []),
+      ...(readToolNames.includes("find_shifts") ? [FIND_SHIFTS_TOOL] : []),
+      ...(readToolNames.includes("cover_candidates") ? [COVER_CANDIDATES_TOOL] : []),
+    ];
+    const roundToolsAll = dryRun ? [...THEO_TOOLS, PROPOSE_ACTION_TOOL] : actionsOn ? [...(msgOn ? THEO_TOOLS : NO_CHAT_TOOLS), ...(msgOn ? [FIND_CHATS_TOOL, READ_CHAT_TOOL, PROPOSE_MESSAGE_TOOL] : []), ...(punchOn ? [PROPOSE_PUNCH_TOOL] : []), ...(nudgeOn ? [PROPOSE_NUDGE_TOOL] : []), ...(announceOn ? [PROPOSE_ANNOUNCEMENT_TOOL] : []), FIND_CREW_TOOL, ...(findOn ? [FIND_SHIFTS_TOOL] : []), ...(coverOn ? [COVER_CANDIDATES_TOOL] : []), ...(schedOn || eventOn ? [proposeScheduleTool(theoActions)] : [PROPOSE_TASK_ONLY_TOOL]), ...(anyPending ? [CANCEL_PENDING_TOOL] : [])] : no_actions === true && readsOn ? [...(msgReadsOn ? THEO_TOOLS : NO_CHAT_TOOLS), ...backgroundReadTools] : NO_CHAT_TOOLS;
     // Voice only: drop fetch_resource_content (OPUS/library documents belong to the typed @opus flow;
     // voice can't type @opus and doesn't read documents aloud). Every other read and action tool stays.
     const VOICE_DROP = new Set(["fetch_resource_content"]);
@@ -4120,7 +4142,7 @@ ${memoryContext}`;
         if (dryRun && tc.function.name === "propose_action") {
           proposals.push(args);
           result = JSON.stringify({ status: "preview_ready" });
-        } else if (actionsOn && tc.function.name === "find_crew") {
+        } else if (readsOn && tc.function.name === "find_crew") {
           const rawName = String(args?.name || "");
           const matches = matchCrew(rawName);
           matches.forEach((c) => seenCrewIds.add(c.id));
@@ -4140,23 +4162,41 @@ ${memoryContext}`;
             else if (by_name[0]?.did_you_mean) out.did_you_mean = by_name[0].did_you_mean;
           }
           result = JSON.stringify(out);
-        } else if (findOn && tc.function.name === "find_shifts") {
+        } else if (findReadsOn && tc.function.name === "find_shifts") {
           const wanted = String(args?.purpose || "cover");
-          const okP = (x: string) => (x === "delete" && deleteOn) || (x === "swap" && swapOn) || (x === "change" && changeOn) || (x === "cover" && coverOn);
-          const fargs = { ...(args || {}), purpose: okP(wanted) ? wanted : coverOn ? "cover" : deleteOn ? "delete" : swapOn ? "swap" : "change" };
+          const okP = (x: string) => (x === "delete" && granted.delete_shift) || (x === "swap" && granted.swap_shift) || (x === "change" && granted.change_shift) || (x === "cover" && granted.cover_shift);
+          const fargs = { ...(args || {}), purpose: okP(wanted) ? wanted : granted.cover_shift ? "cover" : granted.delete_shift ? "delete" : granted.swap_shift ? "swap" : "change" };
           const r: any = await findShifts(supabaseAdmin, location_id, crewForActions, crewName, fargs, today, nowHHMM, matchCrew);
+          if (no_actions === true && r.status === "one_shift") {
+            r.next = fargs.purpose === "cover"
+              ? "Call cover_candidates with this shift_id. Do not call propose_action."
+              : "Tell the manager what you found, then say to make the change in the CrooHQ app (Theo screen or Schedule page). Do not call propose_action; never say you already made the change.";
+          }
           if (r.status === "refused") { declineLine = r.refusal; coverScreen = null; }
           if (r.shift_id) seenShiftIds.add(r.shift_id);
           (r.shifts || []).forEach((x: any) => seenShiftIds.add(x.shift_id));
           (r.matches || []).forEach((x: any) => seenCrewIds.add(x.employee_id));
           if (r.status === "posted") { declineLine = r.refusal; coverScreen = null; }
-          if (r.screen) coverScreen = r.screen;
+          if (no_actions !== true && r.screen) coverScreen = r.screen;
           const { screen: _s, ...forTheo } = r;
           result = JSON.stringify(forTheo);
-        } else if (coverOn && tc.function.name === "cover_candidates") {
+        } else if (coverReadsOn && tc.function.name === "cover_candidates") {
           const r: any = await candidatesScreen(supabaseAdmin, location_id, snap(String(args?.shift_id || ""), seenShiftIds), crewForActions, crewName, when);
-          if (r.declined) { declineLine = r.declined; coverScreen = null; result = JSON.stringify({ status: "refused", next: `Say exactly "${r.declined}" Propose nothing.` }); }
+          if (r.declined) { declineLine = r.declined; coverScreen = null; result = JSON.stringify({ status: no_actions === true ? "read_only" : "refused", next: `Say exactly "${r.declined}" Propose nothing.` }); }
           else if (r.error) result = JSON.stringify({ error: r.error });
+          else if (no_actions === true) {
+            const spokenRow = (c: any, status: string) => ({ name: c.name, key_reason: c.line || c.tag || "Clear to cover", ...(c.tag ? { tag: c.tag } : {}), status });
+            const ranked_candidates = [
+              ...r.screen.clear.map((c: any) => spokenRow(c, "clear_to_cover")),
+              ...r.screen.working.map((c: any) => spokenRow(c, "already_working_that_day")),
+            ];
+            result = JSON.stringify({
+              status: "read_only",
+              ...r.for_theo,
+              ranked_candidates,
+              next: 'Speak the top few ranked_candidates in order with each key reason, then say exactly: "To assign it, open Theo in the CrooHQ app and say cover it, or assign it from the Schedule page." Never say you assigned anyone and never call propose_action.',
+            });
+          }
           else { coverScreen = r.screen; result = JSON.stringify({ status: "list_shown", ...r.for_theo, next: `Reply "Here's who can cover ${String(r.for_theo.covered).split(" ")[0]}." plus at most the top two names.` }); }
         } else if (coverOn && tc.function.name === "propose_action" && args?.action === "cover_shift") {
           const v: any = await buildCoverProposal(supabaseAdmin, location_id, snap(String(args?.shift_id || ""), seenShiftIds), snap(String(args?.replacement_employee_id || ""), seenCrewIds), crewForActions, crewName, when);
@@ -4193,9 +4233,9 @@ ${memoryContext}`;
           const v = validateTaskProposal(args, crewForActions);
           if (v.ok) { liveProposal = v.proposal; cancelPending = false; result = JSON.stringify({ status: "preview_shown" }); }
           else { liveProposal = null; result = JSON.stringify({ error: v.error }); }
-        } else if (msgOn && tc.function.name === "find_chats") {
+        } else if (msgReadsOn && tc.function.name === "find_chats") {
           result = JSON.stringify(await findChats(supabaseUser, supabaseAdmin, user.id, location_id, timezone, args));
-        } else if (msgOn && tc.function.name === "read_chat") {
+        } else if (msgReadsOn && tc.function.name === "read_chat") {
           result = JSON.stringify(await readChat(supabaseUser, supabaseAdmin, user.id, location_id, timezone, args));
         } else if (msgOn && tc.function.name === "propose_message") {
           const lastAsk = String([...(messages || [])].reverse().find((m: any) => m?.role === "user")?.content || "");
