@@ -36,11 +36,12 @@ export default function ResetPassword() {
       const th = qs.get('token_hash');
       if (th) {
         // Look the link up without redeeming it, so a stale invite shows the right card up front.
-        let valid = false;
+        // Fail open: only an explicit { valid: false } shows the expired card; errors let verifyOtp decide.
+        let valid = true;
         try {
-          const { data } = await supabase.functions.invoke('user-service', { body: { action: 'check-recovery-token', tokenHash: th } });
-          valid = (data as { valid?: boolean } | null)?.valid === true;
-        } catch { valid = false; }
+          const { data, error } = await supabase.functions.invoke('user-service', { body: { action: 'check-recovery-token', tokenHash: th } });
+          if (!error && (data as { valid?: boolean } | null)?.valid === false) valid = false;
+        } catch { valid = true; }
         setTokenHash(th);
         if (valid) setIsValidSession(true);
         else setExpired(true);

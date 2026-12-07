@@ -702,7 +702,8 @@ serve(async (req) => {
       const th = body?.tokenHash;
       if (typeof th !== 'string' || th.length === 0 || th.length > 200) return jsonResponse({ valid: false });
       const { data, error } = await supabaseAdmin.rpc('check_recovery_token', { _token_hash: th });
-      return jsonResponse({ valid: !error && data === true });
+      if (error) return jsonResponse({ error: 'unavailable' }, 503);
+      return jsonResponse({ valid: data === true });
     }
 
     const authHeader = req.headers.get("Authorization");
