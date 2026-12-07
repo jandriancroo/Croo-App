@@ -308,10 +308,19 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     });
   }
 
-  // Assign role
+  // Assign role: the handle_new_user_role trigger already inserted a team_member
+  // row for this brand-new user, so clear this user's rows first, then insert the
+  // requested role. (An upsert would leave both rows and the Users list picks the first.)
+  const { error: roleDeleteError } = await supabaseAdmin
+    .from('user_roles')
+    .delete()
+    .eq('user_id', userId);
+
+  if (roleDeleteError) throw roleDeleteError;
+
   const { error: roleAssignError } = await supabaseAdmin
     .from('user_roles')
-    .upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });
+    .insert({ user_id: userId, role });
 
   if (roleAssignError) throw roleAssignError;
 
