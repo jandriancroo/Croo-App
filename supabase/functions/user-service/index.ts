@@ -70,7 +70,7 @@ async function getOrgBranding(supabaseAdmin: any, locationId?: string) {
 interface InviteUserPayload {
   email: string;
   fullName: string;
-  role: 'admin' | 'general_manager' | 'shift_manager' | 'shift_manager_in_training' | 'manager' | 'team_member';
+  role: InviteRole;
   profilePhotoUrl?: string;
   locationId?: string;
   phoneNumber?: string;
@@ -241,6 +241,20 @@ function getRedirectUrl(req: Request, _supabaseUrl: string): string {
 // ACTION: invite
 // ============================================================================
 
+const INVITE_ROLES = ['team_member', 'shift_manager_in_training', 'scheduling_manager', 'shift_manager', 'manager', 'admin', 'org_admin'] as const;
+type InviteRole = typeof INVITE_ROLES[number];
+
+// Inviter may assign only roles at or below their own (has_role_or_higher).
+// super_admin is never invitable. has_role_or_higher has no scheduling_manager
+// entry, so that role requires the inviter to be manager or higher.
+async function canAssignRole(supabaseAdmin: any, callerId: string, role: unknown): Promise<boolean> {
+  if (typeof role !== 'string' || !(INVITE_ROLES as readonly string[]).includes(role)) return false;
+  const minimum = role === 'scheduling_manager' ? 'manager' : role;
+  const { data, error } = await supabaseAdmin.rpc('has_role_or_higher', { _user_id: callerId, _minimum_role: minimum });
+  if (error) { console.error('has_role_or_higher failed'); return false; }
+  return data === true;
+}
+
 async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAdmin: any, requestingUserId: string): Promise<Response> {
   await verifyAdminRole(supabaseAdmin, requestingUserId);
   
@@ -253,6 +267,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
   if (!payload.email || !fullName || !role) {
     throw new Error("Missing required fields: email, fullName, role");
   }
+  if (!(await canAssignRole(supabaseAdmin, requestingUserId, role))) return forbidden();
   const checked = checkEmail(payload.email, payload.allowTypoDomain);
   if ('error' in checked) return checked.error;
   const email = checked.email;
@@ -308,21 +323,25 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     });
   }
 
-  // Assign role: the handle_new_user_role trigger already inserted a team_member
-  // row for this brand-new user, so clear this user's rows first, then insert the
-  // requested role. (An upsert would leave both rows and the Users list picks the first.)
-  const { error: roleDeleteError } = await supabaseAdmin
-    .from('user_roles')
-    .delete()
-    .eq('user_id', userId);
-
-  if (roleDeleteError) throw roleDeleteError;
-
+  // Assign role: insert first so a failure never leaves the user role-less, then
+  // drop the team_member row the handle_new_user_role trigger auto-inserted.
   const { error: roleAssignError } = await supabaseAdmin
     .from('user_roles')
-    .insert({ user_id: userId, role });
+    .upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });
 
   if (roleAssignError) throw roleAssignError;
+
+  if (role !== 'team_member') {
+    const { error: roleDeleteError } = await supabaseAdmin
+      .from('user_roles')
+      .delete()
+      .eq('user_id', userId)
+      .neq('role', role);
+    if (roleDeleteError) {
+      console.error('Invite role cleanup failed:', roleDeleteError.message);
+      throw roleDeleteError;
+    }
+  }
 
   // Assign location if provided
   if (locationId) {

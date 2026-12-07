@@ -17,7 +17,8 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 
 - File/function: supabase/functions/user-service/index.ts, handleInvite only (the "// Assign role" block).
 - Cause: the handle_new_user_role trigger on auth.users inserts a team_member row when handleInvite calls createUser; the role upsert (onConflict 'user_id,role') then added a second row, and the Users list picks the first row it finds — so every invite landed as team_member.
-- Fix: delete all user_roles rows for the new userId (created seconds earlier in this same call, so it only ever touches the new user), then insert { user_id, role }. Delete and insert errors both throw. Nothing else in handleInvite changed; the org_admin organization_members block below is as is.
+- Fix: upsert { user_id, role } first (so a failed insert never leaves the user role-less), then delete this new user's rows where role <> picked role (only the trigger's auto team_member row); skipped when the picked role is team_member. Both errors throw.
+- Role ceiling: before createUser, the picked role must be one the invite form offers (team_member, shift_manager_in_training, scheduling_manager, shift_manager, manager, admin, org_admin) and has_role_or_higher(inviter, role) must pass; super_admin is never invitable. has_role_or_higher has no scheduling_manager entry, so that role requires has_role_or_higher(inviter, 'manager'). Denials use the same generic 403.
 - Undo: revert the commit; the old behavior was the upsert on conflict 'user_id,role'.
 - Punch clock / PIN lookup / device pairing / Time Tracking / croo-builder: not touched.
 
