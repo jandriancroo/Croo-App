@@ -19,6 +19,7 @@ import { EmployeeNewPinField } from '@/components/users/EmployeeNewPinField';
 import { I9DocumentsSection } from '@/components/users/I9DocumentsSection';
 import { I9RequestDialog } from '@/components/users/I9RequestDialog';
 import { useToast } from '@/hooks/use-toast';
+import { getUserStatusDisplay } from '@/hooks/useUserManagementData';
 import { useAuth } from '@/lib/auth';
 import { useUserRole, type AppRole } from '@/hooks/useUserRole';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,6 +52,7 @@ interface UserProfile {
   is_active: boolean;
   appears_on_schedule: boolean;
   first_login_at: string | null;
+  invite_bounced?: boolean;
   role?: AppRole;
   paid_hours?: number;
   unpaid_hours?: number;
@@ -67,6 +69,8 @@ interface EmployeeProfileDialogProps {
   currentLocationId?: string;
   onUserUpdated: () => void;
   onResetPassword: (userId: string, userName: string) => void;
+  /** True while a reset link is being made; the button stays disabled. */
+  resettingPassword?: boolean;
   onSetTempPassword: (user: UserProfile) => void;
   onOpenWageDialog: (user: UserProfile) => void;
   onOpenWageHistory: (userId: string) => void;
@@ -128,16 +132,6 @@ const getRoleDisplayName = (role: AppRole) => {
   return names[role] || String(role).replace('_', ' ');
 };
 
-const getUserStatusDisplay = (user: UserProfile): { label: string; variant: 'default' | 'secondary' | 'outline' } => {
-  if (!user.is_active) {
-    return { label: 'Inactive', variant: 'secondary' };
-  }
-  if (!user.first_login_at) {
-    return { label: 'Invite Sent', variant: 'outline' };
-  }
-  return { label: 'Active', variant: 'default' };
-};
-
 export function EmployeeProfileDialog({
   open,
   onOpenChange,
@@ -146,6 +140,7 @@ export function EmployeeProfileDialog({
   currentLocationId,
   onUserUpdated,
   onResetPassword,
+  resettingPassword = false,
   onSetTempPassword,
   onOpenWageDialog,
   onOpenWageHistory,
@@ -708,7 +703,7 @@ export function EmployeeProfileDialog({
                       Re-invite
                     </Button>
 
-                    <Button variant="outline" onClick={() => { onOpenChange(false); onResetPassword(user.id, user.full_name || user.email); }}>
+                    <Button variant="outline" disabled={resettingPassword} onClick={() => { onOpenChange(false); onResetPassword(user.id, user.full_name || user.email); }}>
                       <Key className="h-4 w-4 mr-2" />
                       Reset Password
                     </Button>

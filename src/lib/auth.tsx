@@ -56,6 +56,8 @@ const normalizeAuthError = (error: unknown) => {
 // Check if this is the user's first login and update last_login_at
 // Returns true if this is the user's first login
 const checkFirstLogin = async (userId: string): Promise<boolean> => {
+  // A set-password link signs the person in briefly; that is not their first real login.
+  try { if (sessionStorage.getItem('croo_recovery_in_progress') === '1') return false; } catch { /* ignore */ }
   try {
     const { data: profile } = await supabase
       .from('profiles')

@@ -67,16 +67,12 @@ async function drainEmailQueue() {
       throw queueError
     }
 
-    if (!queue || queue.length === 0) {
-      return
-    }
-
-    console.log(`[email-queue-sender] Processing ${queue.length} queued emails`)
+    if (queue && queue.length > 0) console.log(`[email-queue-sender] Processing ${queue.length} queued emails`)
 
     let sentCount = 0
     let errorCount = 0
 
-    for (const item of queue) {
+    for (const item of queue || []) {
       // Leave headroom before the runtime kills the worker; the rest rolls to the next tick.
       if (Date.now() - startedAt > 100_000) {
         console.log('[email-queue-sender] Time budget reached — deferring remaining items to next tick')
@@ -148,21 +144,7 @@ async function drainEmailQueue() {
                         sendErr.code === 'UNPROCESSABLE_ENTITY'
         
         if (isBounce && item.to_addresses && Array.isArray(item.to_addresses)) {
-          // Record each bounced email address
-          for (const email of item.to_addresses) {
-            const { error: bounceError } = await supabase
-              .from('bounced_emails')
-              .upsert({
-                email_address: email,
-                bounce_reason: errorMsg,
-                bounced_at: new Date().toISOString(),
-                bounce_count: 1,
-              }, { onConflict: 'email_address' })
-            
-            if (!bounceError) {
-              console.log(`[email-queue-sender] 🚫 Marked as bounced: ${email}`)
-            }
-          }
+          await recordBounces(supabase, item.to_addresses, errorMsg)
           
           // Mark as bounced so we don't retry
           await supabase
@@ -194,10 +176,78 @@ async function drainEmailQueue() {
     }
 
     console.log(`[email-queue-sender] Done: ${sentCount} sent, ${errorCount} errors`)
-
-    return
-
   } catch (error: any) {
     console.error('[email-queue-sender] Fatal error:', error)
   }
+
+  try {
+    await checkInviteDelivery(supabase, resend)
+  } catch (err: any) {
+    console.error('[email-queue-sender] Delivery check failed:', err?.message || err)
+  }
+}
+
+// Record each address in bounced_emails (shared by the send-error and delivery-check paths).
+async function recordBounces(supabase: any, addresses: string[], reason: string) {
+  for (const email of addresses) {
+    const { error: bounceError } = await supabase
+      .from('bounced_emails')
+      .upsert({
+        email_address: email,
+        bounce_reason: reason,
+        bounced_at: new Date().toISOString(),
+        bounce_count: 1,
+      }, { onConflict: 'email_address' })
+    if (!bounceError) {
+      console.log(`[email-queue-sender] 🚫 Marked as bounced: ${email}`)
+    }
+  }
+}
+
+// Read-only follow-up on recent invite emails: ask Resend what happened. Never resends.
+async function checkInviteDelivery(supabase: any, resend: any) {
+  const now = Date.now()
+  const since = new Date(now - 72 * 3600_000).toISOString()
+  const staleBefore = now - 10 * 60_000
+  const { data: rows, error } = await supabase
+    .from('email_queue')
+    .select('id, to_addresses, metadata')
+    .in('source', ['invite', 'resend_invite'])
+    .eq('status', 'sent')
+    .gt('sent_at', since)
+    .not('metadata->>resend_id', 'is', null)
+    .order('sent_at', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  const due = (rows || []).filter((r: any) => {
+    const c = r.metadata?.delivery_checked_at
+    return !c || new Date(c).getTime() < staleBefore
+  }).slice(0, 25)
+
+  for (const row of due) {
+    try {
+      const res = await resend.emails.get(row.metadata.resend_id)
+      if (res?.error) { console.warn(`[email-queue-sender] Delivery check skipped for ${row.id}`); continue }
+      const lastEvent = res?.data?.last_event
+      const metadata = { ...(row.metadata || {}), delivery_checked_at: new Date().toISOString() }
+      const update: Record<string, unknown> = { metadata }
+      if (lastEvent === 'bounced') {
+        update.status = 'bounced'
+        update.last_error = 'Bounced (Resend)'
+        await recordBounces(supabase, row.to_addresses || [], 'Bounced (Resend)')
+      } else if (lastEvent === 'complained') {
+        update.status = 'complained'
+        for (const email of row.to_addresses || []) {
+          await supabase.from('suppressed_emails')
+            .upsert({ email, reason: 'complaint' }, { onConflict: 'email', ignoreDuplicates: true })
+        }
+      } else if (lastEvent === 'delivered') {
+        metadata.delivery_status = 'delivered'
+      }
+      await supabase.from('email_queue').update(update).eq('id', row.id)
+    } catch (err: any) {
+      console.warn(`[email-queue-sender] Delivery check error for ${row.id}:`, err?.message || 'unknown')
+    }
+  }
+
 }

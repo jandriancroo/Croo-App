@@ -2,6 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,11 +76,16 @@ interface InviteUserPayload {
   phoneNumber?: string;
   hourlyWage?: number;
   birthday?: string;
+  requestId?: string;
+  allowTypoDomain?: boolean;
 }
 
 interface ResendInvitePayload {
   userId: string;
   newEmail?: string;
+  requestId?: string;
+  allowTypoDomain?: boolean;
+  confirmEmailChange?: { from?: string; to?: string };
 }
 
 interface DeleteUserPayload {
@@ -129,6 +135,75 @@ async function verifyAdminRole(supabaseAdmin: any, userId: string): Promise<void
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+// One generic answer for every "you can't manage this person/store" denial.
+const forbidden = () => jsonResponse({ error: 'Not allowed' }, 403);
+const alreadySent = () => jsonResponse({ success: true, alreadySent: true });
+
+async function isSuperAdmin(supabaseAdmin: any, userId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.rpc('is_super_admin', { _user_id: userId });
+  return data === true;
+}
+
+async function canManageLocation(supabaseAdmin: any, callerId: string, locationId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.rpc('has_location_access', { _user_id: callerId, _location_id: locationId });
+  return data === true;
+}
+
+// Caller may manage the target if super admin or with access to one of the target's stores.
+async function canManageTarget(supabaseAdmin: any, callerId: string, targetUserId: string): Promise<boolean> {
+  if (await isSuperAdmin(supabaseAdmin, callerId)) return true;
+  const { data: locs } = await supabaseAdmin.from('user_locations').select('location_id').eq('user_id', targetUserId);
+  for (const l of locs || []) {
+    if (await canManageLocation(supabaseAdmin, callerId, l.location_id)) return true;
+  }
+  return false;
+}
+
+// Format + typo-domain gate shared with the browser. Returns an error Response or the clean email.
+function checkEmail(raw: unknown, allowTypoDomain: unknown): { email: string } | { error: Response } {
+  const check = validateEmail(raw);
+  if (!check.valid) return { error: jsonResponse({ error: 'Please enter a valid email address.' }, 400) };
+  if (check.typoSuggestion && allowTypoDomain !== true) {
+    return { error: jsonResponse({ error: `Did you mean ${check.typoSuggestion}?`, typoSuggestion: check.typoSuggestion }, 400) };
+  }
+  return { email: check.email };
+}
+
+// Records one invite/resend before any link is made. 'duplicate' = same request, or the
+// same person got one in the last 15 seconds — the caller then sends nothing.
+async function recordInviteRequest(
+  supabaseAdmin: any,
+  row: { requestId: string; userId: string; actorId: string; kind: 'invite' | 'resend'; email: string },
+): Promise<'ok' | 'duplicate'> {
+  const since = new Date(Date.now() - 15_000).toISOString();
+  const { data: recent } = await supabaseAdmin
+    .from('invite_requests').select('id')
+    .eq('user_id', row.userId).in('kind', ['invite', 'resend']).gt('created_at', since).limit(1);
+  if (recent && recent.length > 0) return 'duplicate';
+  const { error } = await supabaseAdmin.from('invite_requests').insert({
+    request_id: row.requestId, user_id: row.userId, actor_id: row.actorId, kind: row.kind, to_email: row.email,
+  });
+  if (error) {
+    if (error.code === '23505') return 'duplicate';
+    throw error;
+  }
+  return 'ok';
+}
+
+async function requestIdSeen(supabaseAdmin: any, requestId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin.from('invite_requests').select('id').eq('request_id', requestId).limit(1);
+  return !!(data && data.length > 0);
+}
+
 // Always send invite/reset links to the production app so users don't land on
 // the Lovable preview gate. Allow croohq.com subdomains (e.g. kiosk.croohq.com)
 // to keep their own origin, but ignore *.lovable.app / *.lovableproject.com /
@@ -169,11 +244,20 @@ function getRedirectUrl(req: Request, _supabaseUrl: string): string {
 async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAdmin: any, requestingUserId: string): Promise<Response> {
   await verifyAdminRole(supabaseAdmin, requestingUserId);
   
-  const { email, fullName, role, profilePhotoUrl, locationId, phoneNumber, hourlyWage, birthday } = payload;
+  const { fullName, role, profilePhotoUrl, locationId, phoneNumber, hourlyWage, birthday } = payload;
 
-  if (!email || !fullName || !role) {
+  if (!(await isSuperAdmin(supabaseAdmin, requestingUserId))) {
+    if (!locationId || !(await canManageLocation(supabaseAdmin, requestingUserId, locationId))) return forbidden();
+  }
+
+  if (!payload.email || !fullName || !role) {
     throw new Error("Missing required fields: email, fullName, role");
   }
+  const checked = checkEmail(payload.email, payload.allowTypoDomain);
+  if ('error' in checked) return checked.error;
+  const email = checked.email;
+  const requestId = typeof payload.requestId === 'string' && UUID_RE.test(payload.requestId) ? payload.requestId : crypto.randomUUID();
+  if (await requestIdSeen(supabaseAdmin, requestId)) return alreadySent();
 
   // Create user with temporary password
   const temporaryPassword = crypto.randomUUID();
@@ -190,6 +274,8 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
 
   if (createError) {
     if (createError.message.includes('already been registered')) {
+      // A double-click racing the first request lands here; treat it as already sent.
+      if (await requestIdSeen(supabaseAdmin, requestId)) return alreadySent();
       throw new Error('This email is already registered. Use "Re-invite" for existing users.');
     }
     throw createError;
@@ -254,6 +340,10 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     }
   }
 
+  if ((await recordInviteRequest(supabaseAdmin, { requestId, userId, actorId: requestingUserId, kind: 'invite', email })) === 'duplicate') {
+    return alreadySent();
+  }
+
   // Generate password reset link
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const redirectTo = getRedirectUrl(req, supabaseUrl);
@@ -294,7 +384,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
           </td></tr>
           ${getEmailFooter()}`),
         source: 'invite',
-        dedupKey: `invite_${email}_${Date.now()}`,
+        dedupKey: `invite_${userId}_${requestId}`,
       });
     } catch (emailError) {
       console.error("Failed to queue invite email:", emailError);
@@ -318,11 +408,13 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
 async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUserId: string): Promise<Response> {
   await verifyAdminRole(supabaseAdmin, requestingUserId);
   
-  const { userId, newEmail }: ResendInvitePayload = await req.json();
+  const { userId, newEmail: rawNewEmail, requestId: rawRequestId, allowTypoDomain, confirmEmailChange }: ResendInvitePayload = await req.json();
 
   if (!userId) {
     throw new Error("User ID is required");
   }
+  if (!(await canManageTarget(supabaseAdmin, requestingUserId, userId))) return forbidden();
+  const requestId = typeof rawRequestId === 'string' && UUID_RE.test(rawRequestId) ? rawRequestId : crypto.randomUUID();
 
   // Get current profile
   const { data: profile, error: profileError } = await supabaseAdmin
@@ -335,14 +427,38 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
     throw new Error("User not found");
   }
 
+  const currentEmail = normalizeEmail(profile.email);
+  let newEmail: string | null = null;
+  if (rawNewEmail !== undefined && rawNewEmail !== null && rawNewEmail !== '') {
+    const checked = checkEmail(rawNewEmail, allowTypoDomain);
+    if ('error' in checked) return checked.error;
+    if (checked.email !== currentEmail) newEmail = checked.email;
+  }
+  if (newEmail) {
+    if (normalizeEmail(confirmEmailChange?.from) !== currentEmail || normalizeEmail(confirmEmailChange?.to) !== newEmail) {
+      return jsonResponse({ error: 'Email changed since you opened this, refresh' }, 409);
+    }
+  }
   const emailToUse = newEmail || profile.email;
 
-  // Update email if changed
-  if (newEmail && newEmail !== profile.email) {
+  if ((await recordInviteRequest(supabaseAdmin, { requestId, userId, actorId: requestingUserId, kind: 'resend', email: emailToUse })) === 'duplicate') {
+    return alreadySent();
+  }
+
+  // Login email change: auth first, then profile; roll auth back if the profile fails.
+  if (newEmail) {
     const { error: updateEmailError } = await supabaseAdmin.auth.admin.updateUserById(userId, { email: newEmail });
     if (updateEmailError) throw updateEmailError;
 
-    await supabaseAdmin.from('profiles').update({ email: newEmail }).eq('id', userId);
+    const { error: profileUpdateError } = await supabaseAdmin.from('profiles').update({ email: newEmail }).eq('id', userId);
+    if (profileUpdateError) {
+      await supabaseAdmin.auth.admin.updateUserById(userId, { email: profile.email });
+      throw new Error('Could not update the email. Nothing was changed.');
+    }
+    await supabaseAdmin.from('invite_requests').insert({
+      request_id: crypto.randomUUID(), user_id: userId, actor_id: requestingUserId,
+      kind: 'email_change', from_email: profile.email, to_email: newEmail,
+    });
   }
 
   // Generate reset link
@@ -390,7 +506,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
         </td></tr>
         ${getEmailFooter()}`),
       source: 'resend_invite',
-      dedupKey: `resend_invite_${emailToUse}_${Date.now()}`,
+      dedupKey: `resend_invite_${userId}_${requestId}`,
     });
   } catch (emailError) {
     console.error("Failed to queue resend email:", emailError);
@@ -568,7 +684,8 @@ serve(async (req) => {
     
     // Clone request so body can be read by handlers too
     const bodyText = await req.text();
-    const body = bodyText ? JSON.parse(bodyText) : {};
+    let body: any = {};
+    try { body = bodyText ? JSON.parse(bodyText) : {}; } catch { body = {}; }
     const action = queryAction || body.action || 'invite';
     
     // Create a new request with the same body for handlers that call req.json()
@@ -577,6 +694,16 @@ serve(async (req) => {
       headers: req.headers,
       body: bodyText,
     });
+
+    // Public, allowlisted: the reset page asks if its link is still good. Never redeems
+    // the token and never returns who it belongs to.
+    if (action === 'check-recovery-token') {
+      if (req.method !== 'POST') return jsonResponse({ valid: false });
+      const th = body?.tokenHash;
+      if (typeof th !== 'string' || th.length === 0 || th.length > 200) return jsonResponse({ valid: false });
+      const { data, error } = await supabaseAdmin.rpc('check_recovery_token', { _token_hash: th });
+      return jsonResponse({ valid: !error && data === true });
+    }
 
     const authHeader = req.headers.get("Authorization");
     const requestingUserId = await getRequestingUserId(supabaseAdmin, authHeader);

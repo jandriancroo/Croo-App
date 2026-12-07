@@ -32,6 +32,7 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
         currentLocationId={data.currentLocation?.id}
         onUserUpdated={data.fetchUsers}
         onResetPassword={data.handleResetPassword}
+        resettingPassword={data.resettingPassword}
         onSetTempPassword={(u) => { data.setTempPasswordUser(u); data.setTempPassword(''); data.setIsTempPasswordDialogOpen(true); }}
         onOpenWageDialog={(u) => { data.setEditingWageUser(u); data.setNewWage(u.hourly_wage?.toString() || '15.00'); data.setIsWageDialogOpen(true); }}
         onOpenWageHistory={(userId) => { data.setViewingWageHistory(userId); data.setIsWageHistoryDialogOpen(true); }}
@@ -65,7 +66,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
             </div>
             <div className="space-y-2">
               <Label htmlFor="invite-email">Email</Label>
-              <Input id="invite-email" type="email" value={data.inviteEmail} onChange={(e) => data.setInviteEmail(e.target.value)} placeholder="user@example.com" />
+              <Input id="invite-email" type="email" value={data.inviteEmail} onChange={(e) => { data.setInviteEmail(e.target.value); data.setInviteTypoSuggestion(null); }} placeholder="user@example.com" />
+              {data.inviteTypoSuggestion && (
+                <TypoWarning suggestion={data.inviteTypoSuggestion} disabled={data.inviting}
+                  onUseSuggestion={() => { data.setInviteEmail(data.inviteTypoSuggestion!); data.setInviteTypoSuggestion(null); }}
+                  onSendAnyway={() => data.handleInviteUser({ allowTypoDomain: true })} />
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="invite-name">Full Name</Label>
@@ -94,7 +100,7 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
           </div>
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={() => data.setInviteDialogOpen(false)}>Cancel</Button>
-            <Button className="flex-1" onClick={data.handleInviteUser} disabled={data.inviting}>
+            <Button className="flex-1" onClick={() => data.handleInviteUser()} disabled={data.inviting}>
               {data.inviting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Inviting...</> : 'Send Invitation'}
             </Button>
           </div>
@@ -114,7 +120,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="resend-email">Email Address</Label>
-              <Input id="resend-email" type="email" value={data.newEmail} onChange={(e) => data.setNewEmail(e.target.value)} placeholder="user@example.com" />
+              <Input id="resend-email" type="email" value={data.newEmail} onChange={(e) => { data.setNewEmail(e.target.value); data.setResendTypoSuggestion(null); data.setConfirmEmailChangeOpen(false); }} placeholder="user@example.com" />
+              {data.resendTypoSuggestion && (
+                <TypoWarning suggestion={data.resendTypoSuggestion} disabled={data.resending}
+                  onUseSuggestion={() => { data.setNewEmail(data.resendTypoSuggestion!); data.setResendTypoSuggestion(null); }}
+                  onSendAnyway={() => { data.setResendTypoSuggestion(null); data.handleResendInvite({ allowTypoDomain: true }); }} />
+              )}
               <p className="text-xs text-muted-foreground">
                 {data.newEmail !== data.resendUser?.email ? "A new invitation will be sent to this email address" : "The invitation will be resent to the current email"}
               </p>
@@ -122,10 +133,30 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => data.setIsResendDialogOpen(false)}>Cancel</Button>
-            <Button onClick={data.handleResendInvite}>Send Invitation</Button>
+            <Button onClick={() => data.handleResendInvite()} disabled={data.resending}>
+              {data.resending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send Invitation'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Confirm login email change */}
+      <AlertDialog open={data.confirmEmailChangeOpen} onOpenChange={data.setConfirmEmailChangeOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change their login email?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will change their login from {data.resendUser?.email} to {data.newEmail.trim().toLowerCase()}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={data.resending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={data.resending} onClick={(e) => { e.preventDefault(); data.handleResendInvite({ allowTypoDomain: true, emailChangeConfirmed: true }); }}>
+              Change and send
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Password Reset Dialog */}
       <Dialog open={data.isResetPasswordDialogOpen} onOpenChange={data.setIsResetPasswordDialogOpen}>
@@ -321,3 +352,15 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
     </>
   );
 };
+
+const TypoWarning = ({ suggestion, disabled, onUseSuggestion, onSendAnyway }: {
+  suggestion: string; disabled?: boolean; onUseSuggestion: () => void; onSendAnyway: () => void;
+}) => (
+  <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm space-y-2">
+    <p>Did you mean <strong>{suggestion}</strong>?</p>
+    <div className="flex gap-2">
+      <Button size="sm" variant="outline" onClick={onUseSuggestion} disabled={disabled}>Use {suggestion}</Button>
+      <Button size="sm" variant="ghost" onClick={onSendAnyway} disabled={disabled}>Send anyway</Button>
+    </div>
+  </div>
+);

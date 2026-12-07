@@ -8,6 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { toast } from 'sonner';
 import crooLogo from '@/assets/croo-logo.webp';
 import { KeyRound } from 'lucide-react';
+import { normalizeEmail } from '../../supabase/functions/_shared/emailValidation';
+
+// While set, auth.tsx skips first-login stamping (a recovery session is not a real login).
+const RECOVERY_FLAG = 'croo_recovery_in_progress';
+const setRecoveryFlag = () => { try { sessionStorage.setItem(RECOVERY_FLAG, '1'); } catch { /* ignore */ } };
+const clearRecoveryFlag = () => { try { sessionStorage.removeItem(RECOVERY_FLAG); } catch { /* ignore */ } };
 
 export default function ResetPassword() {
   const [password, setPassword] = useState('');
@@ -29,8 +35,15 @@ export default function ResetPassword() {
       const qs = new URLSearchParams(window.location.search);
       const th = qs.get('token_hash');
       if (th) {
+        // Look the link up without redeeming it, so a stale invite shows the right card up front.
+        let valid = false;
+        try {
+          const { data } = await supabase.functions.invoke('user-service', { body: { action: 'check-recovery-token', tokenHash: th } });
+          valid = (data as { valid?: boolean } | null)?.valid === true;
+        } catch { valid = false; }
         setTokenHash(th);
-        setIsValidSession(true);
+        if (valid) setIsValidSession(true);
+        else setExpired(true);
         setChecking(false);
         return;
       }
@@ -43,6 +56,7 @@ export default function ResetPassword() {
       if (type === 'recovery' && accessToken) {
         // Set the session using the tokens from the URL
         try {
+          setRecoveryFlag();
           const { data, error } = await supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken || '',
@@ -87,7 +101,7 @@ export default function ResetPassword() {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => { subscription.unsubscribe(); clearRecoveryFlag(); };
   }, [navigate]);
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -107,6 +121,7 @@ export default function ResetPassword() {
 
     try {
       if (tokenHash) {
+        setRecoveryFlag();
         const { error: vErr } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' });
         if (vErr) {
           setExpired(true);
@@ -124,6 +139,7 @@ export default function ResetPassword() {
       
       // Sign out and redirect to login
       await supabase.auth.signOut();
+      clearRecoveryFlag();
       navigate('/auth');
     } catch (error: any) {
       toast.error(error.message || 'Failed to reset password');
@@ -144,11 +160,12 @@ export default function ResetPassword() {
     e.preventDefault();
     setResending(true);
     try {
-      await supabase.auth.resetPasswordForEmail(resendEmail.trim(), {
+      // Same message whatever happens, so the page never reveals whether an account exists.
+      await supabase.auth.resetPasswordForEmail(normalizeEmail(resendEmail), {
         redirectTo: `${window.location.origin}/reset-password`,
       });
+    } catch { /* same message either way */ } finally {
       setResent(true);
-    } finally {
       setResending(false);
     }
   };
@@ -159,11 +176,11 @@ export default function ResetPassword() {
         <Card className="w-full max-w-md shadow-2xl border-2">
           <CardHeader className="space-y-1 text-center">
             <img src={crooLogo} alt="Croo Logo" className="h-24 w-auto mx-auto" />
-            <CardTitle className="text-2xl">This link has expired</CardTitle>
+            <CardTitle className="text-2xl">This link is no longer valid</CardTitle>
             <CardDescription>
               {resent
-                ? 'Check your email for a fresh link. It can take a minute to arrive.'
-                : 'No problem — enter your email and we\'ll send you a new link to set your password.'}
+                ? 'If that email has an account, a new link is on its way.'
+                : 'It may have expired, or a newer invite was sent. Check your latest email, or request a new link below.'}
             </CardDescription>
           </CardHeader>
           <CardContent>

@@ -12,6 +12,9 @@ import { triggerForceReload, getCurrentAppVersion } from '@/hooks/useForceReload
 import { broadcastUniversalUpdate } from '@/lib/universalUpdate';
 import { PROFILE_SAFE_COLUMNS } from '@/lib/profileColumns';
 import { checkPassword } from '@/utils/passwordPolicy';
+import { validateEmail } from '../../supabase/functions/_shared/emailValidation';
+
+const newRequestId = () => crypto.randomUUID();
 
 export interface UserProfile {
   id: string;
@@ -33,10 +36,15 @@ export interface UserProfile {
   unpaid_hours?: number;
   hourly_wage?: number;
   has_certification?: boolean;
+  /** Latest invite email bounced or was marked as spam. */
+  invite_bounced?: boolean;
 }
 
-export const getUserStatusDisplay = (user: UserProfile): { label: string; variant: 'default' | 'secondary' | 'outline' } => {
+export const getUserStatusDisplay = (
+  user: Pick<UserProfile, 'is_active' | 'first_login_at' | 'invite_bounced'>,
+): { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' } => {
   if (!user.is_active) return { label: 'Inactive', variant: 'secondary' };
+  if (!user.first_login_at && user.invite_bounced) return { label: 'Invite bounced', variant: 'destructive' };
   if (!user.first_login_at) return { label: 'Invite Sent', variant: 'outline' };
   return { label: 'Active', variant: 'default' };
 };
@@ -92,6 +100,14 @@ export const useUserManagementData = () => {
   const [isResendDialogOpen, setIsResendDialogOpen] = useState(false);
   const [resendUser, setResendUser] = useState<UserProfile | null>(null);
   const [newEmail, setNewEmail] = useState('');
+  // One id per opened dialog/action so double clicks never send twice.
+  const [inviteRequestId, setInviteRequestId] = useState(newRequestId);
+  const [resendRequestId, setResendRequestId] = useState(newRequestId);
+  const [inviteTypoSuggestion, setInviteTypoSuggestion] = useState<string | null>(null);
+  const [resendTypoSuggestion, setResendTypoSuggestion] = useState<string | null>(null);
+  const [confirmEmailChangeOpen, setConfirmEmailChangeOpen] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false);
   const [resetPasswordLink, setResetPasswordLink] = useState<string>('');
   const [resetPasswordUserName, setResetPasswordUserName] = useState<string>('');
@@ -186,6 +202,15 @@ export const useUserManagementData = () => {
       }));
 
 
+      // Flag bounced invites for people who haven't signed in yet (server-scoped to stores the caller manages).
+      const pendingIds = usersWithRoles.filter((u) => !u.first_login_at).map((u) => u.id);
+      if (pendingIds.length > 0) {
+        const { data: delivery } = await supabase.rpc('get_invite_delivery_status', { _user_ids: pendingIds });
+        const bounced = new Set(((delivery || []) as Array<{ user_id: string; status: string }>)
+          .filter((d) => d.status === 'bounced' || d.status === 'complained').map((d) => d.user_id));
+        for (const u of usersWithRoles as UserProfile[]) if (bounced.has(u.id)) u.invite_bounced = true;
+      }
+
       console.log(`[UserManagement] fetchUsers completed: ${(performance.now() - perfStart).toFixed(0)}ms total`);
       return usersWithRoles as UserProfile[];
     },
@@ -225,6 +250,10 @@ export const useUserManagementData = () => {
     },
     enabled: canAccessPage && !!user?.id,
   });
+
+  useEffect(() => {
+    if (inviteDialogOpen) { setInviteRequestId(newRequestId()); setInviteTypoSuggestion(null); }
+  }, [inviteDialogOpen]);
 
   // ── Derived ──
   const currentVersion = getCurrentAppVersion();
@@ -377,24 +406,48 @@ export const useUserManagementData = () => {
   const handleOpenResendDialog = (u: UserProfile) => {
     setResendUser(u);
     setNewEmail(u.email);
+    setResendRequestId(newRequestId());
+    setResendTypoSuggestion(null);
+    setConfirmEmailChangeOpen(false);
     setIsResendDialogOpen(true);
   };
 
-  const handleResendInvite = async () => {
-    if (!resendUser) return;
+  /** Reads the server's error text (typo hint, 409, generic 403) from a failed invoke. */
+  const readInvokeError = async (error: any): Promise<string> => {
     try {
-      const emailChanged = newEmail.trim() !== resendUser.email;
-      if (emailChanged && !newEmail.trim()) {
-        toast({ title: 'Validation Error', description: 'Please provide a valid email address.', variant: 'destructive' });
-        return;
-      }
+      const body = await error?.context?.json?.();
+      if (body?.error) return String(body.error);
+    } catch { /* fall through */ }
+    return error?.message || 'Something went wrong';
+  };
+
+  const handleResendInvite = async (opts: { allowTypoDomain?: boolean; emailChangeConfirmed?: boolean } = {}) => {
+    if (!resendUser || resending) return;
+    const check = validateEmail(newEmail);
+    if (!check.valid) {
+      toast({ title: 'Validation Error', description: 'Please provide a valid email address.', variant: 'destructive' });
+      return;
+    }
+    if (check.typoSuggestion && !opts.allowTypoDomain) { setResendTypoSuggestion(check.typoSuggestion); return; }
+    const currentEmail = validateEmail(resendUser.email).email;
+    const emailChanged = check.email !== currentEmail;
+    if (emailChanged && !opts.emailChangeConfirmed) { setConfirmEmailChangeOpen(true); return; }
+    setResending(true);
+    try {
       const { data, error } = await supabase.functions.invoke('user-service', {
-        body: { action: 'resend-invite', userId: resendUser.id, newEmail: emailChanged ? newEmail.trim() : undefined },
+        body: {
+          action: 'resend-invite', userId: resendUser.id, requestId: resendRequestId,
+          newEmail: emailChanged ? check.email : undefined,
+          allowTypoDomain: opts.allowTypoDomain === true,
+          confirmEmailChange: emailChanged ? { from: currentEmail, to: check.email } : undefined,
+        },
       });
-      if (error) throw error;
-      const response = data as { resetLink?: string | null } | null;
+      if (error) throw new Error(await readInvokeError(error));
+      const response = data as { resetLink?: string | null; alreadySent?: boolean } | null;
       const resetLink = response?.resetLink ?? null;
-      if (resetLink) {
+      if (response?.alreadySent) {
+        toast({ title: 'Already sent', description: 'An invite was just sent. Check their latest email.' });
+      } else if (resetLink) {
         setResetPasswordLink(resetLink);
         setResetPasswordUserName(resendUser.full_name || resendUser.email || 'User');
         setIsResetPasswordDialogOpen(true);
@@ -403,20 +456,30 @@ export const useUserManagementData = () => {
         toast({ title: 'Success', description: emailChanged ? 'Invitation sent to new email address' : 'Invitation resent successfully' });
       }
       setIsResendDialogOpen(false);
+      setConfirmEmailChangeOpen(false);
+      setResendTypoSuggestion(null);
       setResendUser(null);
       setNewEmail('');
       fetchUsers();
     } catch (error: any) {
       console.error('Error resending invite:', error);
       toast({ title: 'Error', description: error.message || 'Failed to resend invitation', variant: 'destructive' });
+    } finally {
+      setResending(false);
     }
   };
 
   const handleResetPassword = async (userId: string, userName: string) => {
+    if (resettingPassword) return;
+    setResettingPassword(true);
     try {
-      const { data, error } = await supabase.functions.invoke('user-service', { body: { action: 'resend-invite', userId } });
-      if (error) throw error;
-      const response = data as { resetLink?: string | null } | null;
+      const { data, error } = await supabase.functions.invoke('user-service', { body: { action: 'resend-invite', userId, requestId: newRequestId() } });
+      if (error) throw new Error(await readInvokeError(error));
+      const response = data as { resetLink?: string | null; alreadySent?: boolean } | null;
+      if (response?.alreadySent) {
+        toast({ title: 'Already sent', description: 'A link was just sent. Check their latest email.' });
+        return;
+      }
       const resetLink = response?.resetLink ?? null;
       if (resetLink) {
         setResetPasswordLink(resetLink);
@@ -429,6 +492,8 @@ export const useUserManagementData = () => {
     } catch (error: any) {
       console.error('Error generating password reset:', error);
       toast({ title: 'Error', description: error.message || 'Failed to generate password reset link', variant: 'destructive' });
+    } finally {
+      setResettingPassword(false);
     }
   };
 
@@ -629,11 +694,18 @@ export const useUserManagementData = () => {
     }
   };
 
-  const handleInviteUser = async () => {
+  const handleInviteUser = async (opts: { allowTypoDomain?: boolean } = {}) => {
+    if (inviting) return;
     if (!inviteEmail.trim() || !inviteFullName.trim()) {
       toast({ title: 'Validation Error', description: 'Please provide both email and full name.', variant: 'destructive' });
       return;
     }
+    const check = validateEmail(inviteEmail);
+    if (!check.valid) {
+      toast({ title: 'Validation Error', description: 'Please enter a valid email address.', variant: 'destructive' });
+      return;
+    }
+    if (check.typoSuggestion && !opts.allowTypoDomain) { setInviteTypoSuggestion(check.typoSuggestion); return; }
     const wageTrim = inviteWage.trim();
     const wageNum = wageTrim === '' ? undefined : Number(wageTrim);
     if (wageNum !== undefined && (isNaN(wageNum) || wageNum < 0)) {
@@ -643,18 +715,21 @@ export const useUserManagementData = () => {
     try {
       setInviting(true);
       const { data, error } = await supabase.functions.invoke('user-service', {
-        body: { action: 'invite', email: inviteEmail.trim(), fullName: inviteFullName.trim(), role: inviteRole, profilePhotoUrl: inviteProfilePhoto, locationId: currentLocation?.id, hourlyWage: wageNum },
+        body: { action: 'invite', requestId: inviteRequestId, allowTypoDomain: opts.allowTypoDomain === true, email: check.email, fullName: inviteFullName.trim(), role: inviteRole, profilePhotoUrl: inviteProfilePhoto, locationId: currentLocation?.id, hourlyWage: wageNum },
       });
-      if (error) throw error;
-      const response = data as { resetLink?: string | null } | null;
+      if (error) throw new Error(await readInvokeError(error));
+      const response = data as { resetLink?: string | null; alreadySent?: boolean } | null;
       const resetLink = response?.resetLink ?? null;
       setInviteDialogOpen(false);
+      setInviteTypoSuggestion(null);
       setInviteEmail('');
       setInviteRole('team_member');
       setInviteProfilePhoto(null);
       setInviteWage('');
       fetchUsers();
-      if (resetLink) {
+      if (response?.alreadySent) {
+        toast({ title: 'Already sent', description: 'That invite was already sent.' });
+      } else if (resetLink) {
         setInviteResetLink(resetLink);
         setIsInviteLinkDialogOpen(true);
       } else {
@@ -698,17 +773,18 @@ export const useUserManagementData = () => {
     inviting, inviteDialogOpen, setInviteDialogOpen, inviteEmail, setInviteEmail,
     inviteFullName, setInviteFullName, inviteRole, setInviteRole, inviteWage, setInviteWage,
     inviteProfilePhoto, uploadingPhoto, photoInputRef, handlePhotoUpload,
-    handleInviteUser,
+    handleInviteUser, inviteTypoSuggestion, setInviteTypoSuggestion,
     // Crop
     cropDialogOpen, setCropDialogOpen, tempImageSrc, handleCropComplete,
     // Profile dialog
     viewingUser, setViewingUser, isProfileDialogOpen, setIsProfileDialogOpen,
     // Resend
     isResendDialogOpen, setIsResendDialogOpen, resendUser, newEmail, setNewEmail,
-    handleOpenResendDialog, handleResendInvite,
+    handleOpenResendDialog, handleResendInvite, resending, resendTypoSuggestion, setResendTypoSuggestion,
+    confirmEmailChangeOpen, setConfirmEmailChangeOpen,
     // Reset password
     isResetPasswordDialogOpen, setIsResetPasswordDialogOpen, resetPasswordLink, resetPasswordUserName,
-    handleResetPassword, copyResetLink,
+    handleResetPassword, resettingPassword, copyResetLink,
     // Invite link
     isInviteLinkDialogOpen, setIsInviteLinkDialogOpen, inviteResetLink, copyInviteLink,
     // Temp password

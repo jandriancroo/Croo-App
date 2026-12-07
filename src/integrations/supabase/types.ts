@@ -6268,6 +6268,40 @@ export type Database = {
           },
         ]
       }
+      invite_requests: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          from_email: string | null
+          id: string
+          kind: string
+          request_id: string
+          to_email: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          from_email?: string | null
+          id?: string
+          kind: string
+          request_id: string
+          to_email?: string | null
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          from_email?: string | null
+          id?: string
+          kind?: string
+          request_id?: string
+          to_email?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       item_conversions: {
         Row: {
           brand_id: string
@@ -17915,6 +17949,7 @@ export type Database = {
       }
       can_see_admin_locations: { Args: { _user_id: string }; Returns: boolean }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
+      check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
       check_weekly_checklist_alerts_sql: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -18347,6 +18382,14 @@ export type Database = {
           gross_days: number
           gross_sales: number
           sales_days: number
+        }[]
+      }
+      get_invite_delivery_status: {
+        Args: { _user_ids: string[] }
+        Returns: {
+          checked_at: string
+          status: string
+          user_id: string
         }[]
       }
       get_labor_pace: {

@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-07 · Author: Ryan (Grok Bot) via Lovable] Invite flow fix + invite bounce tracking — STATUS: DONE
+
+- Files: supabase/functions/_shared/emailValidation.ts (+ src/lib/emailValidation.test.ts), supabase/functions/user-service/index.ts (handleInvite, handleResendInvite, new public action check-recovery-token), supabase/functions/email-queue-sender/index.ts (recordBounces helper + checkInviteDelivery), src/hooks/useUserManagementData.tsx, src/components/users/UserManagementDialogs.tsx, src/components/users/EmployeeProfileDialog.tsx (uses the shared status badge, Reset Password disabled in flight), src/pages/ResetPassword.tsx, src/lib/auth.tsx (checkFirstLogin skips while croo_recovery_in_progress is set).
+- Migration: drizzle/migrations/0126_invite_requests_and_delivery_status.sql — table invite_requests (RLS on, no policies, service role only), check_recovery_token(text) (service role only), get_invite_delivery_status(uuid[]) (authenticated, scoped to targets the caller can manage), and email_queue_status_check widened to allow 'bounced' and 'complained' (the old bounce branch already wrote 'bounced', which the check rejected).
+- Auth: invite needs super admin or has_location_access to payload.locationId; resend / reset password / email change need super admin or access to one of the target's stores. Every denial is the same 403.
+- Dedupe: one requestId per dialog/action; same requestId or same person within 15 s returns { alreadySent: true } with no link and no email. Email dedup_key is now source_userId_requestId.
+- Not deployed or published. Edge functions user-service and email-queue-sender need a deploy to go live.
+- Undo: revert the commits; DROP FUNCTION public.check_recovery_token(text); DROP FUNCTION public.get_invite_delivery_status(uuid[]); DROP TABLE public.invite_requests; (optionally restore the old email_queue status check).
+- Punch clock / PIN lookup / device pairing / Time Tracking / croo-builder: not touched.
+
 ## [2026-12-06 · Author: Ryan (Grok Bot) via Lovable] Cash log business-day fix — STATUS: DONE
 
 - Files: src/lib/cashLogBusinessDay.ts (+ .test.ts), src/hooks/useLogBookData.tsx, src/components/logbook/LogBookNewEntrySheet.tsx, src/components/logbook/SafeCountForm.tsx, src/components/dashboard/CashHandlingTasks.tsx.
