@@ -63,7 +63,7 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
     showNewEntrySheet, setShowNewEntrySheet, wizardStep, setWizardStep,
     selectedDate, setSelectedDate, entry, fields, formData, setFormData,
     isSavingSpecialForm, setIsSavingSpecialForm, preselectedShift, setPreselectedShift,
-    existingSafeCountShifts, locationSettings, drawerCountEntries,
+    existingSafeCountShifts, safeCountDateStr, safeCountDefaultShift, locationSettings, drawerCountEntries,
     bankDepositCategoryId, generatingWeeklySummary, setGeneratingWeeklySummary,
     getDateInTimezone, getBusinessDateInTimezone,
     handleFileUpload, uploadingFiles, saveEntryMutation, employees,
@@ -695,12 +695,12 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
             </p>
           )}
           <SafeCountForm
-            key={`${getDateInTimezone(selectedDate)}-${preselectedShift || ''}`}
+            key={`${safeCountDateStr}-${preselectedShift || ''}`}
             onSave={async (safeData: SafeCountData) => {
               if (isSavingSpecialForm) return;
               setIsSavingSpecialForm(true);
               try {
-                const dateStr = getDateInTimezone(selectedDate);
+                const dateStr = safeCountDateStr;
                 let fieldId = fields[0]?.id;
                 if (!fieldId) {
                   const { data: newField, error: fieldError } = await supabase
@@ -755,7 +755,7 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
             isSaving={isSavingSpecialForm}
             existingShifts={existingSafeCountShifts}
             safeTarget={locationSettings?.safe_target ?? 300}
-            defaultShift={preselectedShift || undefined}
+            defaultShift={preselectedShift || safeCountDefaultShift}
           />
         </div>
       );

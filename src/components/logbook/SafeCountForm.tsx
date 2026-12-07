@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +62,11 @@ export function SafeCountForm({ onSave, isSaving, existingShifts = [], safeTarge
   // Use provided defaultShift, or auto-select based on existing shifts
   const computedDefaultShift = initialShift || (existingShifts.includes('AM') ? 'PM' : 'AM');
   const [shift, setShift] = useState<'AM' | 'PM'>(computedDefaultShift);
+  // Until the user picks a slot, follow the default as the day's existing counts load.
+  const userPickedShift = useRef(false);
+  useEffect(() => {
+    if (!userPickedShift.current) setShift(computedDefaultShift);
+  }, [computedDefaultShift]);
   const SAFE_TARGET = safeTarget;
   const [counts, setCounts] = useState<Record<string, number>>(
     DENOMINATIONS.reduce((acc, d) => ({ ...acc, [d.name]: 0 }), {})
@@ -184,7 +189,7 @@ export function SafeCountForm({ onSave, isSaving, existingShifts = [], safeTarge
             <Button
               type="button"
               variant={shift === 'AM' ? 'default' : 'outline'}
-              onClick={() => setShift('AM')}
+              onClick={() => { userPickedShift.current = true; setShift('AM'); }}
               disabled={existingShifts.includes('AM')}
               className={cn(
                 "flex-1 transition-all",
@@ -200,7 +205,7 @@ export function SafeCountForm({ onSave, isSaving, existingShifts = [], safeTarge
             <Button
               type="button"
               variant={shift === 'PM' ? 'default' : 'outline'}
-              onClick={() => setShift('PM')}
+              onClick={() => { userPickedShift.current = true; setShift('PM'); }}
               disabled={existingShifts.includes('PM')}
               className={cn(
                 "flex-1 transition-all",

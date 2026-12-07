@@ -8,6 +8,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { getSafeCountShiftForTimestamp, pickSafeCountShift } from "@/lib/cashLogBusinessDay";
 import { format, subDays } from "date-fns";
 import { compressImage } from "@/utils/imageCompression";
 import { parseSafeCountData, checkNeedsBankRun } from "@/components/logbook/SafeCountEntry";
@@ -27,7 +28,7 @@ export function useLogBookData() {
   const queryClient = useQueryClient();
   const { isAdmin, isManager, isShiftManager, loading: roleLoading } = useUserRole();
   const { currentLocation } = useAppLocation();
-  const { getDateInTimezone, getBusinessDateInTimezone, closeTime } = useLocationTimezone();
+  const { getDateInTimezone, getBusinessDateInTimezone, closeTime, timezone } = useLocationTimezone();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -398,11 +399,15 @@ export function useLogBookData() {
   const drawerCountCategoryId = useMemo(() => categories.find((c: any) => c.name?.toLowerCase() === 'drawer count')?.id, [categories]);
 
   // Safe/drawer count entries for selected date
+  // Safe counts file by business day: "today" (store calendar) maps to the business date
+  // so an after-midnight closing count stays on the prior day. A picked past date is kept.
+  const isSafeCountToday = getDateInTimezone(selectedDate) === getDateInTimezone(new Date());
+  const safeCountDateStr = isSafeCountToday ? getBusinessDateInTimezone() : getDateInTimezone(selectedDate);
   const { data: safeCountEntries = [] } = useQuery({
-    queryKey: ['safe-count-entries', safeCountCategoryId, getDateInTimezone(selectedDate), currentLocation?.id],
+    queryKey: ['safe-count-entries', safeCountCategoryId, safeCountDateStr, currentLocation?.id],
     queryFn: async () => {
       if (!safeCountCategoryId || !currentLocation) return [];
-      const dateStr = getDateInTimezone(selectedDate);
+      const dateStr = safeCountDateStr;
       const { data, error } = await supabase
         .from('logbook_entries')
         .select(`*, logbook_entry_values(*)`)
@@ -445,6 +450,10 @@ export function useLogBookData() {
       } catch { return null; }
     })
     .filter((shift): shift is 'AM' | 'PM' => shift === 'AM' || shift === 'PM'), [safeCountEntries]);
+
+  const safeCountDefaultShift: 'AM' | 'PM' | undefined = isSafeCountToday
+    ? pickSafeCountShift(getSafeCountShiftForTimestamp(new Date(), timezone, closeTime).shift, existingSafeCountShifts)
+    : undefined;
 
   // ─── Expanded entries for display ────────────────────────────
 
@@ -655,7 +664,7 @@ export function useLogBookData() {
     recentEntries, employeeWriteUps, readAndSignDocs, performanceReviews,
     employees, searchResults, isSearching,
     safeCountEntries, drawerCountEntries,
-    existingSafeCountShifts,
+    existingSafeCountShifts, safeCountDateStr, safeCountDefaultShift,
     bankDepositCategoryId, safeCountCategoryId, drawerCountCategoryId,
     // Derived
     sortedDays, entriesByDay, checkPreviousNightNeededBankRun,

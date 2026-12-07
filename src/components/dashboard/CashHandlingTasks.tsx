@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { formatInTimeZone } from "date-fns-tz";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { ShieldCheck, DollarSign, LucideIcon } from "lucide-react";
 import { TemporaryTaskCard } from "./TemporaryTaskCard";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useUserRole } from "@/hooks/useUserRole";
-import { formatInTimeZone } from "date-fns-tz";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { getBusinessDateForTimestamp } from "@/utils/timezoneUtils";
 import { cashTaskWindows, parseHHMM, type QuickExtraRow } from "@/lib/quickTasks/extraRows";
 
 interface CashHandlingTasksProps {
@@ -23,8 +25,9 @@ export function useCashHandlingRows({ locationHours, timezone = "America/Los_Ang
   // Only show to shift_manager and above
   const canAccessCashHandling = isShiftManager || isGeneralManager || isManager || isAdmin;
   
-  // Get today's date string in location timezone
-  const today = formatInTimeZone(new Date(), timezone, "yyyy-MM-dd");
+  // Today's business date (after-midnight closing counts belong to the prior day)
+  const { closeTime } = useLocationTimezone();
+  const today = getBusinessDateForTimestamp(new Date(), timezone, closeTime);
   
   // Fetch logbook categories to get Safe Count and Drawer Count IDs
   const { data: categories } = useQuery({
