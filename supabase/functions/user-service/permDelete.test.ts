@@ -3,7 +3,7 @@ import { profilePhotoPath, runDeleteAuthUser, runPermDelete, statusForRpcError }
 
 const URL = "https://proj.supabase.co";
 const T = "11111111-1111-1111-1111-111111111111";
-function mockAdmin(opts: { rpcError?: any; banError?: any; rmError?: any; isSuper?: boolean; profile?: any; device?: any } = {}) {
+function mockAdmin(opts: { rpcError?: any; banError?: any; rmError?: any; isSuper?: boolean; profile?: any; device?: any; profileErr?: any; deviceErr?: any } = {}) {
   const calls: any[] = [];
   const admin = {
     calls,
@@ -18,7 +18,7 @@ function mockAdmin(opts: { rpcError?: any; banError?: any; rmError?: any; isSupe
       deleteUser: async (id: string) => { calls.push(["deleteUser", id]); return { error: null }; },
     } },
     storage: { from: (b: string) => ({ remove: async (p: string[]) => { calls.push(["remove", b, p]); return { error: opts.rmError ?? null }; } }) },
-    from: (t: string) => { const q: any = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => ({ data: t === "profiles" ? opts.profile ?? null : opts.device ?? null }) }; return q; },
+    from: (t: string) => { const q: any = { select: () => q, eq: () => q, limit: () => q, maybeSingle: async () => (t === "profiles" ? { data: opts.profile ?? null, error: opts.profileErr ?? null } : { data: opts.device ?? null, error: opts.deviceErr ?? null }) }; return q; },
   };
   return admin;
 }
@@ -71,4 +71,15 @@ Deno.test("delete-auth-user: super admin only, refuses people with a profile or 
   assertEquals((await runDeleteAuthUser(mockAdmin({ isSuper: true, device: { id: "d" } }), "c", { userId: T })).status, 403);
   const ok = mockAdmin({ isSuper: true });
   assertEquals((await runDeleteAuthUser(ok, "c", { userId: T })).status, 200);
+});
+
+Deno.test("delete-auth-user fails closed when the profile lookup errors", async () => {
+  const a = mockAdmin({ isSuper: true, profileErr: { message: "boom" } });
+  assertEquals(await runDeleteAuthUser(a, "c", { userId: T }), { status: 500, body: { error: "Delete failed" } });
+  assertEquals(a.calls.some((c) => c[0] === "deleteUser"), false);
+});
+Deno.test("delete-auth-user fails closed when the device lookup errors", async () => {
+  const a = mockAdmin({ isSuper: true, deviceErr: { message: "boom" } });
+  assertEquals(await runDeleteAuthUser(a, "c", { userId: T }), { status: 500, body: { error: "Delete failed" } });
+  assertEquals(a.calls.some((c) => c[0] === "deleteUser"), false);
 });

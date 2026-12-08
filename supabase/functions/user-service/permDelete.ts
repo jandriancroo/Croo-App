@@ -61,9 +61,11 @@ export async function runDeleteAuthUser(admin: any, callerId: string, rawBody: u
   if (typeof userId !== 'string' || !PD_UUID_RE.test(userId)) return { status: 400, body: { error: 'userId must be a UUID' } };
   const { data: isSuper } = await admin.rpc('is_super_admin', { _user_id: callerId });
   if (isSuper !== true) return { status: 403, body: { error: 'Not allowed' } };
-  const { data: profile } = await admin.from('profiles').select('id').eq('id', userId).maybeSingle();
+  const { data: profile, error: profileErr } = await admin.from('profiles').select('id').eq('id', userId).maybeSingle();
+  if (profileErr) return { status: 500, body: { error: 'Delete failed' } };
   if (profile) return { status: 403, body: { error: 'Use Permanently delete' } };
-  const { data: device } = await admin.from('punch_clock_devices').select('id').eq('auth_user_id', userId).limit(1).maybeSingle();
+  const { data: device, error: deviceErr } = await admin.from('punch_clock_devices').select('id').eq('auth_user_id', userId).limit(1).maybeSingle();
+  if (deviceErr) return { status: 500, body: { error: 'Delete failed' } };
   if (device) return { status: 403, body: { error: 'Not allowed' } };
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error && !String(error.message).includes('not found')) return { status: 500, body: { error: 'Delete failed' } };
