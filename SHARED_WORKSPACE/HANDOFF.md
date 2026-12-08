@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Permanent delete: former_name + button moved to card bottom — STATUS: IN-PROGRESS (built, not published)
+
+- Migration `drizzle/migrations/0133_perm_delete_former_name.sql` (applied): saves the previous `perm_delete_employee` and `perm_delete_employee_restore` definitions into `backup_permdelete_20261208.function_defs` (access revoked from PUBLIC/anon/authenticated); adds nullable `profiles.former_name`; `GRANT SELECT (former_name) ON public.profiles TO authenticated`; `perm_delete_employee` now also sets `former_name = p.full_name` in the scrub UPDATE; restore sets `former_name = NULL`. No grant on deleted_by, no RLS/policy change, no data change. Verified live: authenticated can read former_name and deleted_at (not deleted_by); both functions differ from the backup only by the former_name assignment. `trg_normalize_profile_person_names` fires only on full_name/nickname, so former_name is not altered.
+- Files: `src/utils/displayName.ts` (new `displayEmployeeName`), `src/lib/profileColumns.ts` (adds deleted_at, former_name), `src/hooks/usePayrollData.tsx` (creator map, export employeeName, nameById), `src/pages/PayrollReview.tsx`, `src/components/timetracking/DayByDayView.tsx`, `src/components/timetracking/DesktopTimeTrackingTable.tsx`, `src/components/users/PermanentDeleteEmployeeDialog.tsx` (wording), `src/components/users/EmployeeProfileDialog.tsx` (Permanently delete row moved after Save Changes; same condition, dialog and countdown).
+- Tests: `src/utils/displayEmployeeName.test.ts` (4), profile dialog test now checks delete is after Save (19 pass), permanentDelete/countdown (6), PGlite `permDeleteEmployee.test.ts` (5: former_name saved, full_name 'Former employee', time_punches unchanged, restore clears former_name), user-service Deno (10). Typecheck clean.
+- Frontend not published; croohq.com still on build 26.12.08.0811 (commit 522f3716). No edge function deployed. Punch clock / PIN / tablets / pairing: not touched.
+
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Users page showed 0 users — STATUS: DONE (migration applied; frontend not published)
 
 - Users page showed 0 users: migration 0131 added profiles.deleted_at without a column-level SELECT grant for authenticated, so the Users-page .is('deleted_at', null) filter errored. Fix: new migration granting SELECT (deleted_at) ON public.profiles TO authenticated. No data changed. Punch clock / PINs / tablets / pairing: not touched.

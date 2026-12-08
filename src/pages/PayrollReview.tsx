@@ -22,6 +22,7 @@ import { DailyTipsStrip } from '@/components/payroll/DailyTipsStrip';
 import { PayPeriodSelector } from '@/components/timetracking/PayPeriodSelector';
 import { ClosePeriodDialog, type UnapprovedShift } from '@/components/timetracking/ClosePeriodDialog';
 import { useState } from 'react';
+import { displayEmployeeName } from '@/utils/displayName';
 
 import { DuoPage } from '@/components/duo/DuoPage';
 import {
@@ -91,7 +92,7 @@ export default function PayrollReview() {
   const [closeOpen, setCloseOpen] = useState(false);
   const reviewNames: Record<string, string> = {};
   (timeCards || []).forEach((c: any) => {
-    if (c?.profile?.id) reviewNames[c.profile.id] = c.profile.full_name || c.profile.nickname || c.profile.email || 'Team member';
+    if (c?.profile?.id) reviewNames[c.profile.id] = displayEmployeeName(c.profile) || c.profile.nickname || c.profile.email || 'Team member';
   });
   const unapprovedShifts: UnapprovedShift[] = [];
   (timeCards || []).forEach((c: any) => {
@@ -260,7 +261,7 @@ export default function PayrollReview() {
                     <SelectItem value="all">All employees</SelectItem>
                     {timeCards.map(card => (
                       <SelectItem key={card.profile.id} value={card.profile.id}>
-                        {card.profile.full_name}
+                        {displayEmployeeName(card.profile)}
                       </SelectItem>
                     ))}
                   </SelectContent>

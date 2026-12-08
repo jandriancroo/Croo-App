@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
-import { getDisplayName } from '@/utils/displayName';
+import { getDisplayName, displayEmployeeName } from '@/utils/displayName';
 
 import {
   formatTimeDisplay,
@@ -123,7 +123,7 @@ export function DesktopTimeTrackingTable({
         return (
           <PunchGroupCard key={card.profile.id}>
             <PunchGroupHeader
-              title={getDisplayName(card.profile.full_name, card.profile.nickname)}
+              title={card.profile.deleted_at ? displayEmployeeName(card.profile) : getDisplayName(card.profile.full_name, card.profile.nickname)}
               approvedCount={approvedCount}
               totalCount={allDays.length}
               totalHours={card.totalHours || 0}

@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
-import { getDisplayName } from '@/utils/displayName';
+import { getDisplayName, displayEmployeeName } from '@/utils/displayName';
 import {
   formatTimeDisplay,
   parseDateStringInTimezone,
@@ -204,7 +204,7 @@ export function DayByDayView({
               return (
                 <PunchRow
                   key={`${day}-${entry.profile.id}`}
-                  primary={getDisplayName(entry.profile.full_name, entry.profile.nickname)}
+                  primary={entry.profile.deleted_at ? displayEmployeeName(entry.profile) : getDisplayName(entry.profile.full_name, entry.profile.nickname)}
                   scheduledStart={entry.scheduledShift && !entry.scheduledShift.is_time_off && !entry.scheduledShift.is_phantom ? formatScheduledTime(entry.scheduledShift.start_time) : null}
                   scheduledEnd={entry.scheduledShift && !entry.scheduledShift.is_time_off && !entry.scheduledShift.is_phantom ? formatScheduledTime(entry.scheduledShift.end_time) : null}
                   scheduledExtra={(entry.scheduledShift?.all ?? []).slice(1).map((x: any) => ({ start: formatScheduledTime(x.start_time), end: formatScheduledTime(x.end_time) }))}

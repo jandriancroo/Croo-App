@@ -32,3 +32,17 @@ export function getInitials(name: string | null | undefined): string {
     .toUpperCase()
     .slice(0, 2);
 }
+
+/**
+ * Employee name for history screens (time tracking, payroll, exports).
+ * A permanently deleted person shows as "Former employee, <old name>";
+ * everyone else shows their full_name, falling back to `fallback`.
+ */
+export function displayEmployeeName(
+  p: { full_name?: string | null; deleted_at?: string | null; former_name?: string | null } | null | undefined,
+  fallback = ''
+): string {
+  if (!p) return fallback;
+  if (p.deleted_at && p.former_name?.trim()) return `Former employee, ${p.former_name.trim()}`;
+  return p.full_name || fallback;
+}

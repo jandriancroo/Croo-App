@@ -37,6 +37,8 @@ beforeAll(async () => {
     INSERT INTO profiles(id,email,full_name,is_active) VALUES ('${U(50)}','old@x','Old Inactive',false);
     INSERT INTO chats(created_by) VALUES ('${U(50)}');`);
   await db.exec(readFileSync(sqlPath, 'utf8'));
+  const fn = readdirSync('drizzle/migrations').find(f => /^\d+_perm_delete_former_name\.sql$/.test(f));
+  if (fn) await db.exec(readFileSync(`drizzle/migrations/${fn}`, 'utf8'));
 }, 60000);
 afterAll(() => db.close());
 beforeEach(async () => {
@@ -88,12 +90,14 @@ it('org admin deletes: scrubs profile, keeps history and PIN, deletes only futur
   const backup = (await db.query(`SELECT row_data FROM backup_permdelete_20261208.perm_delete_rows WHERE source_table='profiles'`)).rows[0] as any;
   expect(Object.keys(backup.row_data).some(k => k.includes('pin'))).toBe(false);
   expect((await run(SUPER, TARGET)).code).toBe('PD409');
+  expect((await db.query(`SELECT full_name, former_name FROM profiles WHERE id=$1`, [TARGET])).rows[0]).toEqual({ full_name: 'Former employee', former_name: 'Tara Target' });
 });
 it('restore puts the profile and deleted rows back', async () => {
   const r = await run(SUPER, TARGET);
   await db.query(`SELECT perm_delete_employee_restore($1)`, [r.ok.r.audit_id]);
   const p = (await db.query(`SELECT full_name,phone_number,deleted_at FROM profiles WHERE id=$1`, [TARGET])).rows[0];
   expect(p).toEqual({ full_name: 'Tara Target', phone_number: '555', deleted_at: null });
+  expect((await db.query(`SELECT former_name FROM profiles WHERE id=$1`, [TARGET])).rows[0]).toEqual({ former_name: null });
   expect((await db.query(`SELECT count(*)::int n FROM scheduled_shifts`)).rows[0]).toEqual({ n: 3 });
   expect((await db.query(`SELECT count(*)::int n FROM shift_reminder_log`)).rows[0]).toEqual({ n: 1 });
   expect((await db.query(`SELECT count(*)::int n FROM user_locations WHERE user_id=$1`, [TARGET])).rows[0]).toEqual({ n: 1 });

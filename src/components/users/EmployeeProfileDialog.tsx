@@ -766,21 +766,6 @@ export function EmployeeProfileDialog({
                       Set Temp Password
                     </Button>
                   </div>
-                  {!isActive && canPermanentlyDelete({ id: currentUser?.id, role: viewerRole }, { id: user.id, is_active: user.is_active, role: user.role, deleted_at: (user as any).deleted_at }) && (
-                    <div className="border-t border-border pt-3">
-                      <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setPermDeleteOpen(true)}>
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Permanently delete
-                      </Button>
-                      <PermanentDeleteEmployeeDialog
-                        open={permDeleteOpen}
-                        onOpenChange={setPermDeleteOpen}
-                        userId={user.id}
-                        fullName={user.full_name || user.email}
-                        onDeleted={() => { onOpenChange(false); onUserUpdated(); }}
-                      />
-                    </div>
-                  )}
                 </div>
               )}
 
@@ -948,6 +933,22 @@ export function EmployeeProfileDialog({
               </Button>
             </div>
           )}
+      {/* Permanently delete: always the last row of the card */}
+      {isAdmin && !isActive && canPermanentlyDelete({ id: currentUser?.id, role: viewerRole }, { id: user.id, is_active: user.is_active, role: user.role, deleted_at: (user as any).deleted_at }) && (
+        <div className="flex-shrink-0 border-t border-border pt-3 pb-3">
+          <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setPermDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4 mr-2" />
+            Permanently delete
+          </Button>
+          <PermanentDeleteEmployeeDialog
+            open={permDeleteOpen}
+            onOpenChange={setPermDeleteOpen}
+            userId={user.id}
+            fullName={user.full_name || user.email}
+            onDeleted={() => { onOpenChange(false); onUserUpdated(); }}
+          />
+        </div>
+      )}
     </>
   );
 

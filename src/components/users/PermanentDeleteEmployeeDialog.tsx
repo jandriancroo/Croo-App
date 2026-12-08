@@ -40,7 +40,7 @@ const PermanentDeleteEmployeeDialog = ({ open, onOpenChange, userId, fullName, o
       toast({ title: "Not deleted", description: await serverMessage(error, data), variant: "destructive" });
       return;
     }
-    toast({ title: "Permanently deleted", description: `${fullName} is now shown as "Former employee".` });
+    toast({ title: "Permanently deleted", description: `${fullName} is now shown as "Former employee, ${fullName}".` });
     onOpenChange(false);
     onDeleted();
   };
@@ -57,7 +57,7 @@ const PermanentDeleteEmployeeDialog = ({ open, onOpenChange, userId, fullName, o
                 <p>Name, email, phone, birthday, photo, login, store assignments, future shifts, notification and push settings.</p>
               </div>
               <div>
-                <p className="font-medium text-foreground">Stays, shown as "Former employee"</p>
+                <p className="font-medium text-foreground">Stays, shown as "Former employee, {fullName}"</p>
                 <p>Clock-ins, pay and wage history, tips, Croo Cash, past shifts, messages, logbook, checklists and I-9 documents.</p>
               </div>
               <p className="font-medium text-destructive">This can't be undone from the app.</p>

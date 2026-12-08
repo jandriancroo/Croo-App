@@ -24,6 +24,7 @@ import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
 import { toast } from 'sonner';
+import { displayEmployeeName } from '@/utils/displayName';
 import {
   toISOStringInTimezone,
   formatDateTimeInTimezone,
@@ -784,10 +785,10 @@ export function usePayrollData() {
     )] as string[];
     
     const { data: allCreatorProfiles } = allCreatorIds.length > 0
-      ? await supabase.from('profiles').select('id, full_name').in('id', allCreatorIds)
+      ? await supabase.from('profiles').select('id, full_name, deleted_at, former_name').in('id', allCreatorIds)
       : { data: [] };
     
-    const globalCreatorMap = new Map((allCreatorProfiles || []).map((p: any) => [p.id, p.full_name]));
+    const globalCreatorMap = new Map((allCreatorProfiles || []).map((p: any) => [p.id, displayEmployeeName(p)]));
 
     const cards = profiles.map((profile) => {
         const punches = punchesByUser.get(profile.id) || [];
@@ -1207,7 +1208,7 @@ export function usePayrollData() {
           hasAnyFlags = true;
           codes.forEach((c) => flaggedCodes.add(c));
           flaggedShifts.push({
-            employeeName: card.profile.full_name,
+            employeeName: displayEmployeeName(card.profile),
             date: day,
             flags
           });
@@ -1415,7 +1416,7 @@ export function usePayrollData() {
     const rows = payrollHoursQuery.data || [];
     const nameById: Record<string, string> = {};
     (timeCards || []).forEach((c: any) => {
-      if (c?.profile?.id) nameById[c.profile.id] = c.profile.full_name;
+      if (c?.profile?.id) nameById[c.profile.id] = displayEmployeeName(c.profile);
     });
 
     const summary = rows.map(r => {

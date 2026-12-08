@@ -22,6 +22,8 @@ vi.mock('@/hooks/useDuo', () => ({ useDuo: () => ({ isDuo: false }) }));
 vi.mock('@/hooks/useOriginalShiftStats', () => ({ useOriginalShiftStats: () => ({ data: undefined, isLoading: false }) }));
 vi.mock('@/hooks/useUserManagementData', () => ({ getUserStatusDisplay: () => ({ variant: 'default', label: 'Active' }) }));
 vi.mock('@/components/Layout', () => ({ Layout: ({ children }: any) => <div>{children}</div> }));
+vi.mock('@/lib/permanentDelete', () => ({ canPermanentlyDelete: () => true }));
+vi.mock('./PermanentDeleteEmployeeDialog', () => ({ default: () => null }));
 vi.mock('@/components/ImageCropDialog', () => ({ ImageCropDialog: () => null }));
 vi.mock('@/components/users/EmployeeNewPinField', () => ({ EmployeeNewPinField: () => null }));
 vi.mock('@/components/users/MyPunchPinCard', () => ({ MyPunchPinCard: () => null }));
@@ -55,8 +57,8 @@ const employee = { id: 'fixture', full_name: 'Fixture Employee', email: 'fixture
 function wrapper(children: React.ReactNode) {
   return <MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider></MemoryRouter>;
 }
-async function openDialog() {
-  render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={employee}
+async function openDialog(user: any = employee) {
+  render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={user}
     availableLocations={[{ id: 'a', name: 'Sandbox A' }, { id: 'b', name: 'Sandbox B' }, { id: 'outside', name: 'Other Org' }]}
     currentLocationId="a" onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled());
@@ -145,5 +147,11 @@ describe('self-profile screens', () => {
     expect(screen.queryByRole('switch', { name: /All Locations|On Schedule/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /Can clock in/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Location Access')).not.toBeInTheDocument(); expect(state.writes).toEqual([]);
+  });
+  it('inactive person: Permanently delete renders after the Save Changes block', async () => {
+    await openDialog({ ...employee, is_active: false });
+    const del = await screen.findByRole('button', { name: 'Permanently delete' });
+    const save = screen.getByRole('button', { name: 'Save Changes' });
+    expect(save.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

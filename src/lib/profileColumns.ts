@@ -37,4 +37,6 @@ export const PROFILE_SAFE_COLUMNS = [
   'pin_pending',
   'pin_pending_set_at',
   'pin_pending_set_by',
+  'deleted_at',
+  'former_name',
 ].join(', ');

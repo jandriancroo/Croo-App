@@ -12028,6 +12028,7 @@ export type Database = {
           email: string
           employee_pin: string | null
           first_login_at: string | null
+          former_name: string | null
           full_name: string | null
           hourly_wage: number | null
           id: string
@@ -12063,6 +12064,7 @@ export type Database = {
           email: string
           employee_pin?: string | null
           first_login_at?: string | null
+          former_name?: string | null
           full_name?: string | null
           hourly_wage?: number | null
           id: string
@@ -12097,6 +12099,7 @@ export type Database = {
           email?: string
           employee_pin?: string | null
           first_login_at?: string | null
+          former_name?: string | null
           full_name?: string | null
           hourly_wage?: number | null
           id?: string
