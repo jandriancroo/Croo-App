@@ -925,6 +925,13 @@
       "when": 1796745910412,
       "tag": "0131_perm_delete_employee",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796750235377,
+      "tag": "0132_grant_select_profiles_deleted_at",
+      "breakpoints": true
     }
   ]
 }

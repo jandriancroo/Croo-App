@@ -13,6 +13,10 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Users page showed 0 users — STATUS: DONE (migration applied; frontend not published)
+
+- Users page showed 0 users: migration 0131 added profiles.deleted_at without a column-level SELECT grant for authenticated, so the Users-page .is('deleted_at', null) filter errored. Fix: new migration granting SELECT (deleted_at) ON public.profiles TO authenticated. No data changed. Punch clock / PINs / tablets / pairing: not touched.
+
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Permanent delete (Former employee) — STATUS: IN-PROGRESS (built, not published)
 
 - Files: drizzle/migrations/0131_perm_delete_employee.sql (+ tool-managed meta, generated types); supabase/functions/user-service/index.ts (action `delete` rebuilt, `delete-auth-user` tightened), user-service/permDelete.ts (+ permDelete.test.ts); src/hooks/useConfirmCountdown.ts (extracted from OpenHistoricalCountDialog, same behaviour); src/components/users/PermanentDeleteEmployeeDialog.tsx; src/components/users/EmployeeProfileDialog.tsx (Admin Controls row); src/lib/permanentDelete.ts (+ permanentDelete.test.tsx); src/lib/permDeleteEmployee.test.ts (PGlite); src/hooks/useUserManagementData.tsx (Users list filters deleted_at); vitest configs.
