@@ -10180,6 +10180,47 @@ export type Database = {
           },
         ]
       }
+      name_fix_backup_applications_20261207: {
+        Row: {
+          backed_up_at: string | null
+          full_name: string | null
+          id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+        }
+        Relationships: []
+      }
+      name_fix_backup_profiles_20261207: {
+        Row: {
+          backed_up_at: string | null
+          full_name: string | null
+          id: string | null
+          nickname: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+          nickname?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+          nickname?: string | null
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           announcements: boolean
@@ -19041,6 +19082,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      normalize_person_name: { Args: { input: string }; Returns: string }
       normalize_vendor_name: { Args: { _name: string }; Returns: string }
       oneshot_backfill_qu_pmix: {
         Args: Record<PropertyKey, never>

@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Held
+- Person-name backups: retain both name_fix_backup_*_20261207 tables until Jordan confirms the names look right; drop only in a separate migration after confirmation. Ryan handles publishing.
 
 ## In progress
 - Aloha historical completion: 285 gaps queued (2025-06-26–2026-04-07), first five attempted but portal returned incomplete detail; 280 pending/5 retry. Manual bounded runner available, no cron; completion waits on historical portal data.
