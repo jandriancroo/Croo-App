@@ -1,2 +1,2 @@
-- Knowledge Base uses AiMarkdownRenderer unchanged; resolve private image paths before rendering and render search highlights as escaped text plus mark elements. Why: one markdown renderer and no injected HTML.
+- Knowledge Base uses AiMarkdownRenderer through its optional markdownOptions prop (default undefined leaves other callers unchanged); parse image syntax only in src/lib/kbImageLayout.ts, resolve private image paths through signed URLs, and render search highlights as escaped text plus mark elements. Why: one Markdown renderer and one strict image parser, with no injected HTML.
 - All Knowledge Base requests use the signed-in client and kb_* tables, never theo_knowledge; isSuperAdmin only controls presentation. Why: database policies own permissions.

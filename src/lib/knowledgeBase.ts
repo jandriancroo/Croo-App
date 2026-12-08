@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
+import { KB_IMAGE_RE } from '@/lib/kbImageLayout';
 
 export type KbArticle = Database['public']['Tables']['kb_articles']['Row'];
 export type KbCategory = Database['public']['Tables']['kb_categories']['Row'];
@@ -30,7 +31,7 @@ export function highlightSegments(text: string): { text: string; marked: boolean
   });
 }
 export function kbImagePaths(markdown: string): string[] {
-  return [...new Set(Array.from(markdown.matchAll(/!\[[^\]]*\]\(kb-images:([^\s)]+)\)/g), match => match[1]))];
+  return [...new Set(Array.from(markdown.matchAll(new RegExp(KB_IMAGE_RE.source, 'g')), match => match[2]))];
 }
 export async function fetchKbIndex() {
   const [categories, articles, tags, categoryLinks, tagLinks] = await Promise.all([

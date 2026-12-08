@@ -1,6 +1,7 @@
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
+import type { PluggableList } from 'unified';
 import { cn } from '@/lib/utils';
 import { User } from 'lucide-react';
 import React from 'react';
@@ -194,12 +195,13 @@ const markdownComponents: Components = {
 
 interface AiMarkdownRendererProps {
   content: string;
+  markdownOptions?: { rehypePlugins?: PluggableList };
 }
 
-export function AiMarkdownRenderer({ content }: AiMarkdownRendererProps) {
+export function AiMarkdownRenderer({ content, markdownOptions }: AiMarkdownRendererProps) {
   return (
     <div className="ai-markdown max-w-none text-foreground [&>*:first-child]:mt-0 [&>p:first-child]:text-[15px] [&>p:first-child]:leading-[1.5]">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{content}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} {...markdownOptions}>{content}</ReactMarkdown>
     </div>
   );
 }

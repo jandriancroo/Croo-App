@@ -25,10 +25,18 @@ Convention for every MD file in this tree:
 ### Architecture
 - Data helpers: src/lib/knowledgeBase.ts. Reads and mutations use the existing signed-in client.
 - Page: src/pages/KnowledgeBase.tsx. Query and opened article are URL parameters; TanStack Query owns requests and invalidation.
-- Presentation: src/components/knowledge-base. Existing AiMarkdownRenderer is unchanged; screenshot markdown stores kb-images:path and URLs are signed for one hour, refreshed while open.
+- Presentation: src/components/knowledge-base. Existing AiMarkdownRenderer receives optional markdownOptions for Knowledge Base only; other callers remain unchanged. Screenshot markdown stores kb-images:path and URLs are signed for one hour, refreshed while open.
 - Save adds relationships before removing old ones; new articles stay draft until relationship requests complete. A retry retains the same article id. Save is a multi-request operation, not a database transaction; on failure it reports an error and leaves the editor open.
 - Database: drizzle/migrations/0127_knowledge_base.sql. Search and tag triggers have fixed search_path. No org, brand or location scope; v1 is CrooHQ-wide.
 - Storage: private kb-images, authenticated reading and super-admin-only writes, no SVG.
+
+### Image options
+- Legacy `![caption](kb-images:path)` images keep their original natural size, left alignment and non-floating layout.
+- Add a title such as `![caption](kb-images:path "size=medium align=right")` to choose small, medium or full width and left, center, right or auto alignment. Option titles are layout instructions only and are never displayed.
+- Small is about 35% and medium about 50% on wide articles; full is 100%. On narrow articles, images do not float: small is 60%, medium 80%, and full 100%.
+- `align=auto` alternates right, left, right down the article for small/medium floating images. Full-size images and rows do not advance the alternation.
+- Consecutive option-bearing image paragraphs form rows two or three across (four becomes 2+2, five 3+2). Narrow screens show a horizontal snap strip instead.
+- New uploads default to `size=medium align=right`. The editor's size, side, move, drop and undo controls use the same parser as the viewer.
 
 ### Changelog
 - [2026-12-07 · Author: Ryan (Grok Bot) via Lovable] Published live to croohq.com. STATUS: DONE
