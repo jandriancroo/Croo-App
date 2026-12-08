@@ -6961,6 +6961,152 @@ export type Database = {
           },
         ]
       }
+      kb_article_categories: {
+        Row: {
+          article_id: string
+          category_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          category_id: string
+        }
+        Update: {
+          article_id?: string
+          category_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_article_categories_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "kb_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kb_article_categories_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "kb_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kb_article_tags: {
+        Row: {
+          article_id: string
+          tag_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          article_id: string
+          tag_id: string
+        }
+        Update: {
+          article_id?: string
+          tag_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_article_tags_article_id_fkey"
+            columns: ["article_id"]
+            isOneToOne: false
+            referencedRelation: "kb_articles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kb_article_tags_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "kb_tags"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kb_articles: {
+        Row: {
+          body: string
+          created_at: string | null
+          created_by: string | null
+          id: string
+          search_vector: unknown
+          slug: string
+          status: string
+          tags_text: string
+          title: string
+          updated_at: string | null
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          created_at?: string | null
+          created_by?: string | null
+          id?: string
+          search_vector?: never
+          slug: string
+          status?: string
+          tags_text?: string
+          title: string
+          updated_at?: string | null
+          updated_by?: string | null
+        }
+        Update: {
+          body?: string
+          created_at?: string | null
+          created_by?: string | null
+          id?: string
+          search_vector?: never
+          slug?: string
+          status?: string
+          tags_text?: string
+          title?: string
+          updated_at?: string | null
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      kb_categories: {
+        Row: {
+          app_section: string | null
+          created_at: string | null
+          id: string
+          name: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          app_section?: string | null
+          created_at?: string | null
+          id?: string
+          name: string
+          sort_order: number
+        }
+        Update: {
+          app_section?: string | null
+          created_at?: string | null
+          id?: string
+          name?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      kb_tags: {
+        Row: {
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          name: string
+        }
+        Update: {
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       kds_cache: {
         Row: {
           avg_ticket_time: number | null
@@ -19269,6 +19415,18 @@ export type Database = {
       scheduled_paid_hours: {
         Args: { _end: string; _rules: Json; _start: string }
         Returns: number
+      }
+      search_kb: {
+        Args: { q: string }
+        Returns: {
+          id: string
+          match_type: string
+          rank: number
+          slug: string
+          snippet_hl: string
+          title: string
+          title_hl: string
+        }[]
       }
       search_theo_knowledge: {
         Args: { p_embedding: string; p_limit?: number; p_location_id: string }

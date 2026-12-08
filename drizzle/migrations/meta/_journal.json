@@ -890,6 +890,13 @@
       "when": 1796667794882,
       "tag": "0126_invite_requests_and_delivery_status",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796688851750,
+      "tag": "0127_knowledge_base",
+      "breakpoints": true
     }
   ]
 }

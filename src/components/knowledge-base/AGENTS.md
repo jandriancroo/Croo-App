@@ -1,0 +1,2 @@
+- Knowledge Base uses AiMarkdownRenderer unchanged; resolve private image paths before rendering and render search highlights as escaped text plus mark elements. Why: one markdown renderer and no injected HTML.
+- All Knowledge Base requests use the signed-in client and kb_* tables, never theo_knowledge; isSuperAdmin only controls presentation. Why: database policies own permissions.

@@ -13,6 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-07 · Author: Ryan (Grok Bot) via Lovable] CrooHQ Knowledge Base — STATUS: DONE
+
+- Files: src/pages/KnowledgeBase.tsx (+ .test.tsx); src/lib/knowledgeBase.ts (+ .test.ts and .security.test.ts); src/components/knowledge-base/{KbArticleEditor,KbArticleBody,KbHighlights}.tsx and AGENTS.md; src/App.tsx (protected lazy route); src/components/Layout.tsx (desktop profile and mobile side menu only); SHARED_WORKSPACE/knowledge_base/README.md. Generated types and migration metadata refreshed by the migration tool.
+- Migration: drizzle/migrations/0127_knowledge_base.sql. Five global kb_* tables, eleven categories only (no articles), weighted prefix/English-stemmed search, tag synchronization and updated_at triggers. Private kb-images bucket created through Storage API (PNG/JPEG/WebP, 5 MB).
+- Security: all kb_* RLS on; reads TO authenticated, drafts super-admin-only; every write uses is_super_admin(auth.uid()), never the broader role hierarchy. search_kb is SECURITY INVOKER, authenticated only. Image policies bucket-scoped; signed URLs only. Search highlights render escaped text and mark elements, no HTML injection.
+- Reuses AiMarkdownRenderer unchanged, resolving private markdown image paths before rendering; no Theo integration. No emails or notifications sent, no articles seeded, no publish or edge-function deploy.
+- Undo: revert this ship's commit; DROP FUNCTION public.search_kb(text); DROP TABLE public.kb_article_tags, public.kb_article_categories; DROP TABLE public.kb_articles, public.kb_tags, public.kb_categories; DROP FUNCTION public.kb_sync_tags(); DROP FUNCTION public.kb_stamp_article(); DROP POLICY kb_images_read ON storage.objects; DROP POLICY kb_images_insert ON storage.objects; DROP POLICY kb_images_update ON storage.objects; DROP POLICY kb_images_delete ON storage.objects; remove kb-images through Storage API after reviewing any uploaded images. Undo deletes Knowledge Base content if any has subsequently been authored; back it up first.
+- Verification: 18 tests passed (6 pure helpers, 8 isolated SQL security/search, 4 page interactions); production build and typecheck passed. Read-only signed-in desktop/390px phone preview checks passed for category/search/editor and both menu links, with all writes and edge-function sends intercepted.
+- Open: articles being drafted by Pam; Theo phase 2; Jordan reviews and publishes separately. Physical iPhone/Android test and live article-save/upload checks not performed (no test content written).
+- Punch clock / PIN / Time Tracking / croo-builder / theo_knowledge: not touched.
+
 ## [2026-12-07 · Author: Ryan (Grok Bot) via Lovable] Invite role fix — STATUS: DONE
 
 - File/function: supabase/functions/user-service/index.ts, handleInvite only (the "// Assign role" block).

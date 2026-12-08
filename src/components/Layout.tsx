@@ -13,7 +13,7 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { resolveDisplayName, resolveFirstName } from '@/lib/displayName';
 import { Button } from '@/components/ui/button';
-import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type } from 'lucide-react';
+import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type, BookOpen } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -1228,6 +1228,10 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       My Team
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem onClick={() => navigate('/knowledge-base')} className="gap-2 cursor-pointer min-h-11">
+                    <BookOpen className="h-4 w-4" />
+                    Knowledge Base
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate('/settings')} className="gap-2 cursor-pointer">
                     <SettingsIcon className="h-4 w-4" />
                     Settings
@@ -1574,6 +1578,14 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                 </div>
 
                 {/* Settings + Sign out row */}
+                <Button
+                  variant={location.pathname === '/knowledge-base' ? 'secondary' : 'outline'}
+                  onClick={() => { navigate('/knowledge-base'); setMenuOpen(false); }}
+                  className="justify-start gap-3 h-12 px-4"
+                >
+                  <BookOpen className="h-5 w-5" />
+                  <span className="text-base">Knowledge Base</span>
+                </Button>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                   {mobileMenuItems.filter(i => i.path === '/settings').map(item => {
                     const Icon = item.icon;
