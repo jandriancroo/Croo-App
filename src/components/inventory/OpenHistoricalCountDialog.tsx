@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useConfirmCountdown } from "@/hooks/useConfirmCountdown";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,19 +33,7 @@ const OpenHistoricalCountDialog = ({
   countPeriod,
   countdownSeconds = 5,
 }: OpenHistoricalCountDialogProps) => {
-  const [remaining, setRemaining] = useState(countdownSeconds);
-
-  useEffect(() => {
-    if (!open) {
-      setRemaining(countdownSeconds);
-      return;
-    }
-    setRemaining(countdownSeconds);
-    const interval = setInterval(() => {
-      setRemaining((r) => (r > 0 ? r - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [open, countdownSeconds]);
+  const remaining = useConfirmCountdown(open, countdownSeconds);
 
   const canOpen = remaining === 0;
 

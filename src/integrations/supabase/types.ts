@@ -12022,6 +12022,8 @@ export type Database = {
           created_at: string | null
           croo_cash_balance: number
           default_location_id: string | null
+          deleted_at: string | null
+          deleted_by: string | null
           display_order: number | null
           email: string
           employee_pin: string | null
@@ -12055,6 +12057,8 @@ export type Database = {
           created_at?: string | null
           croo_cash_balance?: number
           default_location_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           display_order?: number | null
           email: string
           employee_pin?: string | null
@@ -12087,6 +12091,8 @@ export type Database = {
           created_at?: string | null
           croo_cash_balance?: number
           default_location_id?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
           display_order?: number | null
           email?: string
           employee_pin?: string | null
@@ -19136,6 +19142,23 @@ export type Database = {
         }[]
       }
       perform_checklist_swap: { Args: { _draft_id: string }; Returns: boolean }
+      perm_delete_audit_finish: {
+        Args: {
+          _audit_id: string
+          _auth: Json
+          _storage: Json
+          _warnings: Json
+        }
+        Returns: undefined
+      }
+      perm_delete_employee: {
+        Args: { _caller: string; _target: string }
+        Returns: Json
+      }
+      perm_delete_employee_restore: {
+        Args: { _audit_id: string }
+        Returns: undefined
+      }
       pfg_swap_credentials: {
         Args: {
           p_expected_old_refresh_token: string

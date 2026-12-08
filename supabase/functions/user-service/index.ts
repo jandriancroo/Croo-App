@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
+import { runDeleteAuthUser, runPermDelete } from "./permDelete.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -554,63 +555,10 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
 // ============================================================================
 
 async function handleDelete(req: Request, supabaseAdmin: any, requestingUserId: string): Promise<Response> {
-  await verifyAdminRole(supabaseAdmin, requestingUserId);
-  
-  const { userId }: DeleteUserPayload = await req.json();
-
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  // Check if user is deactivated
-  const { data: profile, error: profileError } = await supabaseAdmin
-    .from('profiles')
-    .select('is_active')
-    .eq('id', userId)
-    .single();
-
-  if (profileError) throw new Error("User not found");
-  if (profile.is_active) throw new Error("User must be deactivated before deletion");
-
-  // Delete related records in order
-  const tables = [
-    { table: 'employee_notes', column: 'user_id' },
-    { table: 'employee_notes', column: 'created_by' },
-    { table: 'certifications', column: 'user_id' },
-    { table: 'availability_requests', column: 'user_id' },
-    { table: 'time_punches', column: 'user_id' },
-    { table: 'wage_history', column: 'user_id' },
-    { table: 'checklist_submissions', column: 'submitted_by' },
-    { table: 'message_reactions', column: 'user_id' },
-    { table: 'message_read_receipts', column: 'user_id' },
-    { table: 'announcement_reads', column: 'user_id' },
-    { table: 'messages', column: 'sender_id' },
-    { table: 'chat_members', column: 'user_id' },
-    { table: 'shift_offers', column: 'offered_by_user_id' },
-    { table: 'shift_offers', column: 'claimed_by_user_id' },
-    { table: 'scheduled_shifts', column: 'user_id' },
-    { table: 'logbook_entries', column: 'created_by' },
-    { table: 'user_locations', column: 'user_id' },
-    { table: 'user_roles', column: 'user_id' },
-    { table: 'profiles', column: 'id' },
-  ];
-
-  for (const { table, column } of tables) {
-    await supabaseAdmin.from(table).delete().eq(column, userId);
-  }
-
-  // Delete from auth.users
-  const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-  if (deleteError) throw deleteError;
-
-  console.log(`[user-service] User ${userId} permanently deleted`);
-
-  return new Response(JSON.stringify({
-    success: true,
-    message: "User permanently deleted",
-  }), {
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
+  let body: unknown = null;
+  try { body = await req.json(); } catch { body = null; }
+  const result = await runPermDelete(supabaseAdmin, requestingUserId, body, Deno.env.get('SUPABASE_URL') ?? '');
+  return jsonResponse(result.body, result.status);
 }
 
 // ============================================================================
@@ -756,14 +704,8 @@ serve(async (req) => {
         return await handleSetPassword(clonedReq, supabaseAdmin, requestingUserId);
       
       case 'delete-auth-user': {
-        await verifyAdminRole(supabaseAdmin, requestingUserId);
-        const { userId } = body;
-        if (!userId) throw new Error("userId is required");
-        const { error: authDelErr } = await supabaseAdmin.auth.admin.deleteUser(userId);
-        if (authDelErr && !authDelErr.message.includes('not found')) throw authDelErr;
-        return new Response(JSON.stringify({ success: true }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+        const result = await runDeleteAuthUser(supabaseAdmin, requestingUserId, body);
+        return jsonResponse(result.body, result.status);
       }
 
       default:

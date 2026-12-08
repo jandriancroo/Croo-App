@@ -162,7 +162,7 @@ export const useUserManagementData = () => {
       if (userIds.length === 0) return [];
 
       const [profilesResult, rolesResult, availabilityResult, wageHistoryResult, certificationsResult] = await Promise.all([
-        supabase.from('profiles').select(PROFILE_SAFE_COLUMNS).in('id', userIds).order('created_at', { ascending: false }),
+        supabase.from('profiles').select(PROFILE_SAFE_COLUMNS).in('id', userIds).is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('user_roles').select('user_id, role'),
         supabase.from('availability_requests').select('user_id, request_type, hours_requested, status')
           .eq('status', 'approved').gte('start_date', `${new Date().getFullYear()}-01-01`).lte('start_date', `${new Date().getFullYear()}-12-31`),

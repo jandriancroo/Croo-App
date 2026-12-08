@@ -42,6 +42,8 @@ import {
   UserCog,
   Shield,
 } from 'lucide-react';
+import PermanentDeleteEmployeeDialog from './PermanentDeleteEmployeeDialog';
+import { canPermanentlyDelete } from '@/lib/permanentDelete';
 
 interface UserProfile {
   id: string;
@@ -154,7 +156,8 @@ export function EmployeeProfileDialog({
 }: EmployeeProfileDialogProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
-  const { isAdmin, isManager, canManageAllLocations } = useUserRole();
+  const { isAdmin, isManager, canManageAllLocations, role: viewerRole } = useUserRole();
+  const [permDeleteOpen, setPermDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -763,6 +766,21 @@ export function EmployeeProfileDialog({
                       Set Temp Password
                     </Button>
                   </div>
+                  {!isActive && canPermanentlyDelete({ id: currentUser?.id, role: viewerRole }, { id: user.id, is_active: user.is_active, role: user.role, deleted_at: (user as any).deleted_at }) && (
+                    <div className="border-t border-border pt-3">
+                      <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setPermDeleteOpen(true)}>
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        Permanently delete
+                      </Button>
+                      <PermanentDeleteEmployeeDialog
+                        open={permDeleteOpen}
+                        onOpenChange={setPermDeleteOpen}
+                        userId={user.id}
+                        fullName={user.full_name || user.email}
+                        onDeleted={() => { onOpenChange(false); onUserUpdated(); }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
