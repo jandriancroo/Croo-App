@@ -100,7 +100,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
       const [profileResult, userLocsResult] = await Promise.all([
         supabase
           .from('profiles')
-          .select('all_locations_enabled, default_location_id')
+          .select('default_location_id')
           .eq('id', user.id)
           .single(),
         supabase
@@ -115,49 +115,21 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
 
       let locs: Location[] = [];
 
-      if (profile?.all_locations_enabled) {
-        // User has access to all locations - get all locations in the org
-        const orgId = userLocData?.[0]?.locations?.organization_id;
-        
-        if (orgId) {
-          setOrganizationId(orgId);
-          const { data: orgLocations, error: orgError } = await supabase
-            .from('locations')
-            .select('id, name, location_type, store_number, is_test_location, organization_id, organizations(brand_name, brands(name))')
-            .eq('organization_id', orgId)
-            .neq('is_active', false);
-
-          if (orgError) throw orgError;
-          locs = (orgLocations || []).map((l: any) => ({
+      // Standard behavior: use already-fetched user_locations
+      locs = (userLocData || [])
+        .map((ul: any) => {
+          const l = ul.locations;
+          // Switched-off (inactive) locations never appear in the switcher.
+          if (!l || l.is_active === false) return null;
+          return {
             ...l,
             brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
-          })) as Location[];
-        } else {
-          const { data: allLocs, error: allError } = await supabase
-            .from('locations')
-            .select('id, name, location_type, store_number, is_test_location')
-            .neq('is_active', false);
-          
-          if (allError) throw allError;
-          locs = (allLocs || []) as Location[];
-        }
-      } else {
-        // Standard behavior: use already-fetched user_locations
-        locs = (userLocData || [])
-          .map((ul: any) => {
-            const l = ul.locations;
-            // Switched-off (inactive) locations never appear in the switcher.
-            if (!l || l.is_active === false) return null;
-            return {
-              ...l,
-              brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
-            };
-          })
-          .filter(Boolean) as Location[];
-        
-        if (locs.length > 0 && locs[0].organization_id) {
-          setOrganizationId(locs[0].organization_id);
-        }
+          };
+        })
+        .filter(Boolean) as Location[];
+
+      if (locs.length > 0 && locs[0].organization_id) {
+        setOrganizationId(locs[0].organization_id);
       }
 
       setLocations(locs || []);
@@ -182,6 +154,11 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
           persistLocation(defaultLoc);
         } else if (locs && locs.length > 0) {
           persistLocation(locs[0]);
+        } else {
+          setCurrentLocationState(null);
+          setOrganizationId(null);
+          localStorage.removeItem('currentLocationId');
+          localStorage.removeItem('currentLocationCache');
         }
       }
     } catch (error) {

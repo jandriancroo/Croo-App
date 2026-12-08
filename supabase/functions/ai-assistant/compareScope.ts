@@ -3,21 +3,9 @@ import { MAX_COMPARISON_STORES } from '../_shared/reports/metricRegistry.ts';
 
 export interface ComparisonStore { id: string; name: string; organization_id?: string; org_name?: string; brand_name?: string }
 export async function loadComparisonScope(db: any, admin: any, userId: string): Promise<{ stores: ComparisonStore[]; error?: string }> {
-  const [profile, memberships] = await Promise.all([
-    db.from('profiles').select('all_locations_enabled').eq('id', userId).maybeSingle(),
-    db.from('user_locations').select('location_id, locations(id, name, is_active, organization_id, organizations(name, brand_name, brands(name)))').eq('user_id', userId),
-  ]);
-  if (profile.error || memberships.error) return { stores: [], error: 'Your store list could not be loaded. Try again.' };
-  let rows = (memberships.data || []).map((m: any) => m.locations).filter((l: any) => l && l.is_active !== false);
-  if (profile.data?.all_locations_enabled) {
-    const org = memberships.data?.[0]?.locations?.organization_id;
-    // No organization anchor means no expansion, never a global fallback.
-    if (org) {
-      const result = await db.from('locations').select('id, name, is_active, organization_id, organizations(name, brand_name, brands(name))').eq('organization_id', org).neq('is_active', false);
-      if (result.error) return { stores: [], error: 'Your store list could not be loaded. Try again.' };
-      rows = result.data || [];
-    }
-  }
+  const memberships = await db.from('user_locations').select('location_id, locations(id, name, is_active, organization_id, organizations(name, brand_name, brands(name)))').eq('user_id', userId);
+  if (memberships.error) return { stores: [], error: 'Your store list could not be loaded. Try again.' };
+  const rows = (memberships.data || []).map((m: any) => m.locations).filter((l: any) => l && l.is_active !== false);
   const unique = [...new Map<string, any>(rows.map((r: any) => [r.id, r])).values()];
   const checked = await Promise.all(unique.map(async (r: any) => {
     const access = await admin.rpc('has_location_access', { _user_id: userId, _location_id: r.id });

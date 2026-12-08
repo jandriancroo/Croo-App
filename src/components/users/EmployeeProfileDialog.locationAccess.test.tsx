@@ -1,0 +1,149 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmployeeProfileDialog } from './EmployeeProfileDialog';
+import MyProfile from '@/pages/MyProfile';
+import WelcomeProfile from '@/pages/WelcomeProfile';
+
+const state = vi.hoisted(() => ({
+  role: 'admin', flag: true, failRead: false,
+  rows: [] as { location_id: string; show_on_schedule: boolean }[],
+  writes: [] as { table: string; action: string; payload: any; filters: Record<string, any> }[],
+}));
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'fixture', user_metadata: {} } }) }));
+vi.mock('@/hooks/useUserRole', () => ({ useUserRole: () => ({
+  isAdmin: ['admin', 'org_admin', 'super_admin', 'brand_admin'].includes(state.role),
+  isManager: false,
+  canManageAllLocations: ['admin', 'org_admin', 'super_admin'].includes(state.role),
+}) }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/hooks/useDuo', () => ({ useDuo: () => ({ isDuo: false }) }));
+vi.mock('@/hooks/useOriginalShiftStats', () => ({ useOriginalShiftStats: () => ({ data: undefined, isLoading: false }) }));
+vi.mock('@/hooks/useUserManagementData', () => ({ getUserStatusDisplay: () => ({ variant: 'default', label: 'Active' }) }));
+vi.mock('@/components/Layout', () => ({ Layout: ({ children }: any) => <div>{children}</div> }));
+vi.mock('@/components/ImageCropDialog', () => ({ ImageCropDialog: () => null }));
+vi.mock('@/components/users/EmployeeNewPinField', () => ({ EmployeeNewPinField: () => null }));
+vi.mock('@/components/users/MyPunchPinCard', () => ({ MyPunchPinCard: () => null }));
+vi.mock('@/components/users/ToastLinkField', () => ({ ToastLinkField: () => null }));
+vi.mock('@/components/users/EmployeeRecordsSection', () => ({ EmployeeRecordsSection: () => null }));
+vi.mock('@/components/users/I9DocumentsSection', () => ({ I9DocumentsSection: () => null }));
+vi.mock('@/components/users/I9RequestDialog', () => ({ I9RequestDialog: () => null }));
+vi.mock('@/components/PhotoPickerButton', () => ({ PhotoPickerButton: () => null }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: {
+  rpc: () => Promise.resolve({ data: null, error: null }),
+  functions: { invoke: () => { throw new Error('No sends allowed in this test'); } },
+  from: (table: string) => {
+    const filters: Record<string, any> = {};
+    let action = 'read', payload: any;
+    const result = () => {
+      if (action !== 'read') { state.writes.push({ table, action, payload, filters }); return { data: null, error: null }; }
+      const data = table === 'user_locations' ? state.rows : table === 'profiles' ? { all_locations_enabled: state.flag, full_name: 'Fixture Employee', email: 'fixture@example.invalid', birthday: null }
+        : table === 'locations' ? (filters.id ? { organization_id: 'sandbox-org' } : [{ id: 'a', name: 'Sandbox A' }, { id: 'b', name: 'Sandbox B' }]) : [];
+      return { data, error: state.failRead && table === 'user_locations' ? new Error('fixture unavailable') : null };
+    };
+    const q: any = { select: () => q, eq: (key: string, value: any) => { filters[key] = value; return q; },
+      in: (key: string, value: any) => { filters[key] = value; return q; }, order: () => q,
+      single: async () => result(), then: (resolve: any) => resolve(result()),
+      insert: (value: any) => { action = 'insert'; payload = value; return q; },
+      update: (value: any) => { action = 'update'; payload = value; return q; },
+      delete: () => { action = 'delete'; return q; } };
+    return q;
+  },
+} }));
+const employee = { id: 'fixture', full_name: 'Fixture Employee', email: 'fixture@example.invalid', profile_photo_url: null, phone_number: null, birthday: null, employee_pin: null, created_at: '2026-12-07T12:00:00Z', is_active: true, appears_on_schedule: true, first_login_at: null };
+function wrapper(children: React.ReactNode) {
+  return <MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider></MemoryRouter>;
+}
+async function openDialog() {
+  render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={employee}
+    availableLocations={[{ id: 'a', name: 'Sandbox A' }, { id: 'b', name: 'Sandbox B' }, { id: 'outside', name: 'Other Org' }]}
+    currentLocationId="a" onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled());
+  if (['admin', 'org_admin', 'super_admin'].includes(state.role)) await waitFor(() => expect(screen.getByRole('switch', { name: 'All Locations' })).toBeEnabled());
+}
+const assigned = (name: string) => screen.getByRole('checkbox', { name: `Can clock in at ${name}` });
+const all = () => screen.getByRole('switch', { name: 'All Locations' });
+beforeEach(() => { state.role = 'admin'; state.flag = true; state.failRead = false; state.rows = [{ location_id: 'a', show_on_schedule: true }, { location_id: 'b', show_on_schedule: true }]; state.writes = []; });
+afterEach(cleanup);
+
+describe('Employee Profile explicit location access', () => {
+  it('keeps the full store list visible with All Locations on', async () => {
+    await openDialog(); expect(all()).toBeChecked();
+    expect(assigned('Sandbox A')).toBeChecked(); expect(assigned('Sandbox B')).toBeChecked(); expect(assigned('Other Org')).not.toBeChecked();
+  });
+  it('unchecking one store turns the mirror off; rechecking all turns it on', async () => {
+    await openDialog(); fireEvent.click(assigned('Sandbox A')); expect(all()).not.toBeChecked();
+    fireEvent.click(assigned('Sandbox A')); expect(all()).toBeChecked();
+  });
+  it('unchecking an outside-org assignment also turns the mirror off without clearing scope stores', async () => {
+    state.rows.push({ location_id: 'outside', show_on_schedule: true });
+    await openDialog(); expect(all()).toBeChecked(); fireEvent.click(assigned('Other Org'));
+    expect(all()).not.toBeChecked(); expect(assigned('Sandbox A')).toBeChecked(); expect(assigned('Sandbox B')).toBeChecked();
+  });
+  it('turning All Locations off preserves every assignment', async () => {
+    await openDialog(); fireEvent.click(all()); expect(all()).not.toBeChecked();
+    expect(assigned('Sandbox A')).toBeChecked(); expect(assigned('Sandbox B')).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(state.writes.length).toBe(1));
+    expect(state.writes[0].payload.all_locations_enabled).toBe(false);
+  });
+  it('All Locations checks only the active current-org scope, preserving existing schedule settings', async () => {
+    state.flag = false; state.rows = [{ location_id: 'a', show_on_schedule: false }];
+    await openDialog(); fireEvent.click(all());
+    expect(assigned('Sandbox B')).toBeChecked(); expect(assigned('Other Org')).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'On Schedule at Sandbox A' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'On Schedule at Sandbox B' })).toBeChecked();
+  });
+  it('disables scheduling for unchecked stores and defaults newly checked stores on', async () => {
+    await openDialog(); const schedule = screen.getByRole('switch', { name: 'On Schedule at Other Org' });
+    expect(schedule).toBeDisabled(); expect(schedule).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(schedule); expect(schedule).not.toBeChecked();
+    fireEvent.click(assigned('Other Org')); expect(schedule).toBeEnabled(); expect(schedule).toBeChecked();
+  });
+  it('initial switch requires both the loaded flag and all scope stores checked', async () => {
+    state.rows = [{ location_id: 'a', show_on_schedule: true }]; await openDialog(); expect(all()).not.toBeChecked();
+  });
+  it('save changes only added, removed and schedule-modified rows and omits unchanged flag', async () => {
+    state.flag = false; state.rows = [{ location_id: 'a', show_on_schedule: true }, { location_id: 'b', show_on_schedule: true }, { location_id: 'hidden', show_on_schedule: false }];
+    await openDialog(); fireEvent.click(assigned('Sandbox B')); fireEvent.click(assigned('Other Org'));
+    fireEvent.click(screen.getByRole('switch', { name: 'On Schedule at Sandbox A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(state.writes).toHaveLength(4));
+    expect(state.writes[0].payload).not.toHaveProperty('all_locations_enabled');
+    expect(state.writes.slice(1)).toEqual([
+      { table: 'user_locations', action: 'insert', payload: [{ user_id: 'fixture', location_id: 'outside', show_on_schedule: true }], filters: {} },
+      { table: 'user_locations', action: 'update', payload: { show_on_schedule: false }, filters: { user_id: 'fixture', location_id: 'a' } },
+      { table: 'user_locations', action: 'delete', payload: undefined, filters: { user_id: 'fixture', location_id: ['b'] } },
+    ]);
+  });
+  it('unchanged save sends no assignment writes and no mirror flag', async () => {
+    await openDialog(); fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(state.writes).toHaveLength(1)); expect(state.writes[0].payload).not.toHaveProperty('all_locations_enabled');
+  });
+  it('requires confirmation before leaving zero stores and cancel writes nothing', async () => {
+    await openDialog(); fireEvent.click(assigned('Sandbox A')); fireEvent.click(assigned('Sandbox B'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(screen.getByRole('alertdialog')).toBeVisible(); expect(state.writes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ })); expect(state.writes).toEqual([]);
+  });
+  it.each(['team_member', 'shift_manager', 'manager', 'scheduling_manager', 'brand_admin'])('%s has no All Locations toggle', async role => {
+    state.role = role; await openDialog(); expect(screen.queryByRole('switch', { name: 'All Locations' })).not.toBeInTheDocument();
+  });
+  it('a non-admin self-save omits a changed mirror flag and writes no assignments', async () => {
+    state.role = 'team_member'; state.rows = [];
+    render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={{ ...employee, id: 'fixture' }} availableLocations={[]} onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(state.writes).toHaveLength(1)); expect(state.writes[0].payload).not.toHaveProperty('all_locations_enabled');
+  });
+});
+describe('self-profile screens', () => {
+  it.each([['My Profile', MyProfile], ['Welcome Profile', WelcomeProfile]])('%s renders no location controls', async (_name, Page) => {
+    render(wrapper(<Page />));
+    await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('switch', { name: /All Locations|On Schedule/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Can clock in/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Location Access')).not.toBeInTheDocument(); expect(state.writes).toEqual([]);
+  });
+});

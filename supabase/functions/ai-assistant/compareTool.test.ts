@@ -15,7 +15,7 @@ function userDb(sales: any[], gross: any = { gross_sales: 1000, sales_days: 2, g
       select: () => q, eq: (k: string, v: any) => { filters[k] = v; return q; },
       gte: (k: string, v: any) => { filters.gte = v; return q; }, lte: (k: string, v: any) => { filters.lte = v; return q; },
       order: () => q, in: () => q,
-      maybeSingle: () => Promise.resolve({ data: table === "locations" ? { name: "Hayward" } : table === "profiles" ? { all_locations_enabled: false } : null, error: null }),
+      maybeSingle: () => Promise.resolve({ data: table === "locations" ? { name: "Hayward" } : null, error: null }),
       then: (res: any) => res({ data: table === "sales_cache" ? sales.filter((r) => r.sale_date >= filters.gte && r.sale_date <= filters.lte) : table === "user_locations" ? [{ locations: { id: LOC, name: "Hayward", is_active: true } }] : [], error: null }),
     };
     return q;

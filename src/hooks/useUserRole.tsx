@@ -78,6 +78,7 @@ export const useUserRole = () => {
   const isBrandAdmin = role === 'brand_admin' || isSuperAdmin;
   const isOrgAdmin = role === 'org_admin' || isBrandAdmin;
   const isAdmin = role === 'admin' || isOrgAdmin;
+  const canManageAllLocations = role === 'admin' || role === 'org_admin' || role === 'super_admin';
   const isManager = role === 'manager' || isAdmin;
   // Shift Manager in Training defaults to the same access as Shift Manager
   const isShiftManagerInTraining = role === 'shift_manager_in_training';
@@ -110,6 +111,7 @@ export const useUserRole = () => {
     isBrandAdmin,
     isOrgAdmin,
     isAdmin, 
+    canManageAllLocations,
     isGeneralManager, // kept for backwards compatibility
     isShiftManager,
     isShiftManagerInTraining,

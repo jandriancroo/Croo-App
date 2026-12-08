@@ -79,14 +79,14 @@ export function LocationPickerDialog({
   const touchStartX = useRef<number | null>(null);
   const LAST_BRAND_KEY = 'location-picker:last-brand-tab';
 
-  // Cache user profile data (default location, all_locations flag)
+  // Cache the user's preferred location; access comes from assignments/memberships.
   const { data: profileData } = useQuery({
     queryKey: ['location-picker-profile', user?.id],
     queryFn: async () => {
       if (!user?.id) return null;
       const { data } = await supabase
         .from('profiles')
-        .select('default_location_id, all_locations_enabled')
+        .select('default_location_id')
         .eq('id', user.id)
         .single();
       return data;
@@ -96,7 +96,6 @@ export function LocationPickerDialog({
   });
 
   const [defaultLocationId, setDefaultLocationId] = useState<string | null>(null);
-  const allLocationsEnabled = profileData?.all_locations_enabled || false;
   const effectiveDefaultId = defaultLocationId ?? profileData?.default_location_id ?? null;
 
   // Cache all location picker data
@@ -106,7 +105,7 @@ export function LocationPickerDialog({
   // grouped naturally by brand → org → location. No more branchy "first org
   // wins" or "admin sees every org in the system" bugs.
   const { data: pickerData, isLoading: loading } = useQuery({
-    queryKey: ['location-picker-data', user?.id, role, allLocationsEnabled],
+    queryKey: ['location-picker-data', user?.id, role],
     queryFn: async () => {
       if (!user?.id) return { organizations: [], locations: [], brands: [] };
 
@@ -124,7 +123,7 @@ export function LocationPickerDialog({
 
 
       // (b) Organization memberships
-      //   - all_locations_enabled OR org-level role → every location in those orgs
+      //   - org-level role → every location in those orgs
       //   - otherwise the membership is informational only (location list stays
       //     restricted to user_locations)
       const orgMemsPromise = supabase
@@ -150,7 +149,7 @@ export function LocationPickerDialog({
 
       const orgMems = orgMemsRes.data || [];
       const orgGrantsAll = (m: any) =>
-        allLocationsEnabled || m.org_role === 'admin' || isOrgLevel;
+        m.org_role === 'admin' || isOrgLevel;
       orgMems.forEach((m: any) => {
         if (orgGrantsAll(m)) orgIdSet.add(m.organization_id);
       });

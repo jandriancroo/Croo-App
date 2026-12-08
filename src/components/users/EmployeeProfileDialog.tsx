@@ -22,9 +22,12 @@ import { useToast } from '@/hooks/use-toast';
 import { getUserStatusDisplay } from '@/hooks/useUserManagementData';
 import { useAuth } from '@/lib/auth';
 import { useUserRole, type AppRole } from '@/hooks/useUserRole';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { allInScopeChecked, checkAllInScope, diffAssignments, mirrorFlagUpdate, type LocationAssignment } from '@/lib/locationAccess';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { getTodayInPST } from '@/utils/dateUtils';
 import { DateTime } from 'luxon';
 import { useOriginalShiftStats, type OriginalShiftOutcome } from '@/hooks/useOriginalShiftStats';
@@ -65,7 +68,7 @@ interface EmployeeProfileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   user: UserProfile | null;
-  availableLocations: { id: string; name: string; org_name?: string | null; brand_name?: string | null }[];
+  availableLocations: AccessLocation[];
   currentLocationId?: string;
   onUserUpdated: () => void;
   onResetPassword: (userId: string, userName: string) => void;
@@ -76,6 +79,8 @@ interface EmployeeProfileDialogProps {
   onOpenWageHistory: (userId: string) => void;
   onResendInvite: (user: UserProfile) => void;
 }
+
+interface AccessLocation { id: string; name: string; org_name?: string | null; brand_name?: string | null }
 
 const parseDateOnlyToLocalDate = (dateStr: string): Date => {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -149,7 +154,7 @@ export function EmployeeProfileDialog({
 }: EmployeeProfileDialogProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
-  const { isAdmin, isManager } = useUserRole();
+  const { isAdmin, isManager, canManageAllLocations } = useUserRole();
   const queryClient = useQueryClient();
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -176,6 +181,28 @@ export function EmployeeProfileDialog({
   const [userLocations, setUserLocations] = useState<string[]>([]);
   const [locationScheduleVisibility, setLocationScheduleVisibility] = useState<Record<string, boolean>>({});
   const [allLocationsEnabled, setAllLocationsEnabled] = useState(false);
+  const loadedAccess = useRef<{ userId: string; assignments: LocationAssignment[]; flag: boolean } | null>(null);
+  const [accessReady, setAccessReady] = useState(false);
+  const [confirmNoStores, setConfirmNoStores] = useState(false);
+  const { data: scopeLocations = [], isLoading: scopeLoading } = useQuery({
+    queryKey: ['employee-location-access-scope', currentUser?.id, currentLocationId],
+    enabled: open && isAdmin && !!currentLocationId,
+    queryFn: async () => {
+      const { data: anchor, error: anchorError } = await supabase.from('locations')
+        .select('organization_id').eq('id', currentLocationId).single();
+      if (anchorError) throw anchorError;
+      if (!anchor?.organization_id) return [];
+      const { data, error } = await supabase.from('locations')
+        .select('id, name').eq('organization_id', anchor.organization_id).eq('is_active', true).order('name');
+      if (error) throw error;
+      return data || [];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+  // Keep every available row visible, adding any current-org stores not in the parent's list.
+  const accessLocations: AccessLocation[] = [...new Map([...scopeLocations, ...availableLocations].map(location => [location.id, location])).values()];
+  const allLocationsChecked = allLocationsEnabled && allInScopeChecked(userLocations, scopeLocations);
+
 
   // Notes state
   const [employeeNotes, setEmployeeNotes] = useState<any[]>([]);
@@ -207,6 +234,9 @@ export function EmployeeProfileDialog({
       setAppearsOnSchedule(user.appears_on_schedule);
       setIsActive(user.is_active);
       setHasChanges(false);
+      setConfirmNoStores(false);
+      setAccessReady(false);
+      loadedAccess.current = null;
 
       // Fetch locations and notes
       fetchUserLocations(user.id);
@@ -229,6 +259,9 @@ export function EmployeeProfileDialog({
       ]);
 
       if (locResult.error) throw locResult.error;
+      if (profileResult.error) throw profileResult.error;
+      loadedAccess.current = { userId, assignments: (locResult.data || []).map(row => ({ location_id: row.location_id, show_on_schedule: row.show_on_schedule !== false })), flag: profileResult.data?.all_locations_enabled === true };
+      setAccessReady(true);
       setUserLocations(locResult.data?.map(ul => ul.location_id) || []);
       const visibilityMap: Record<string, boolean> = {};
       locResult.data?.forEach(ul => {
@@ -408,7 +441,7 @@ export function EmployeeProfileDialog({
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (confirmedNoStores = false) => {
     if (!user || !fullName.trim()) {
       toast({ title: 'Error', description: 'Name is required', variant: 'destructive' });
       return;
@@ -416,6 +449,17 @@ export function EmployeeProfileDialog({
 
     if (employeePin.trim() === RESERVED_MASTER_PIN) {
       toast({ title: 'Error', description: 'This PIN is reserved', variant: 'destructive' });
+      return;
+    }
+
+    if (!accessReady || loadedAccess.current?.userId !== user.id) {
+      toast({ title: 'Error', description: 'Location Access has not loaded. Reopen the profile and try again.', variant: 'destructive' });
+      return;
+    }
+    const assignments = userLocations.map(location_id => ({ location_id, show_on_schedule: locationScheduleVisibility[location_id] !== false }));
+    const changes = diffAssignments(loadedAccess.current.assignments, assignments);
+    if (isAdmin && assignments.length === 0 && !confirmedNoStores) {
+      setConfirmNoStores(true);
       return;
     }
 
@@ -431,25 +475,31 @@ export function EmployeeProfileDialog({
           phone_number: phoneNumber.trim() || null,
           birthday: birthday ? format(birthday, 'yyyy-MM-dd') : null,
           employee_pin: employeePin.trim() || null,
-          all_locations_enabled: allLocationsEnabled,
+          ...mirrorFlagUpdate(canManageAllLocations && !scopeLoading && scopeLocations.length > 0, loadedAccess.current.flag, allLocationsChecked),
         })
         .eq('id', user.id);
 
       if (error) throw error;
 
-      // Update location assignments
-      await supabase.from('user_locations').delete().eq('user_id', user.id);
-
-      if (userLocations.length > 0) {
-        const { error: insertError } = await supabase
-          .from('user_locations')
-          .insert(userLocations.map(locationId => ({ 
-            user_id: user.id, 
-            location_id: locationId,
-            show_on_schedule: locationScheduleVisibility[locationId] !== false
-          })));
-
+      // Preserve unchanged rows (including chat membership, station and creation date).
+      if (changes.inserts.length > 0) {
+        const { error: insertError } = await supabase.from('user_locations')
+          .insert(changes.inserts.map(row => ({ user_id: user.id, ...row })));
         if (insertError) throw insertError;
+        loadedAccess.current.assignments.push(...changes.inserts);
+      }
+      for (const row of changes.updates) {
+        const { error: updateError } = await supabase.from('user_locations')
+          .update({ show_on_schedule: row.show_on_schedule })
+          .eq('user_id', user.id).eq('location_id', row.location_id);
+        if (updateError) throw updateError;
+        loadedAccess.current.assignments = loadedAccess.current.assignments.map(previous => previous.location_id === row.location_id ? row : previous);
+      }
+      if (changes.deletes.length > 0) {
+        const { error: deleteError } = await supabase.from('user_locations').delete()
+          .eq('user_id', user.id).in('location_id', changes.deletes.map(row => row.location_id));
+        if (deleteError) throw deleteError;
+        loadedAccess.current.assignments = loadedAccess.current.assignments.filter(row => !changes.deletes.some(deleted => deleted.location_id === row.location_id));
       }
 
       toast({ title: 'Profile saved' });
@@ -717,71 +767,71 @@ export function EmployeeProfileDialog({
               )}
 
               {/* Location Access */}
-              {availableLocations.length > 0 && isAdmin && (
+              {accessLocations.length > 0 && isAdmin && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-medium text-foreground">Location Access</Label>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">All Locations</span>
-                      <Switch
-                        checked={allLocationsEnabled}
-                        onCheckedChange={(checked) => { setAllLocationsEnabled(checked); setHasChanges(true); }}
-                      />
-                    </div>
+                    {canManageAllLocations && (
+                      <div className="flex items-center gap-2 min-h-11">
+                        <Label htmlFor="all-locations" className="text-xs text-muted-foreground">All Locations</Label>
+                        <Switch id="all-locations" aria-label="All Locations"
+                          checked={allLocationsChecked}
+                          disabled={!accessReady || scopeLoading || scopeLocations.length === 0}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              const next = checkAllInScope(userLocations, scopeLocations);
+                              setUserLocations(next);
+                              setLocationScheduleVisibility(prev => ({ ...prev, ...Object.fromEntries(next.filter(id => !userLocations.includes(id)).map(id => [id, true])) }));
+                            }
+                            setAllLocationsEnabled(checked);
+                            setHasChanges(true);
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
-
-                  {!allLocationsEnabled && (
+                  <TooltipProvider>
                     <div className="border border-border rounded-lg p-3 space-y-2 bg-background">
-                      {(() => {
-                        const nameCounts = availableLocations.reduce<Record<string, number>>((acc, l) => {
-                          acc[l.name] = (acc[l.name] || 0) + 1;
-                          return acc;
-                        }, {});
-                        return availableLocations.map((location) => {
-                          const isDupe = (nameCounts[location.name] || 0) > 1;
-                          const subtitle = location.brand_name || location.org_name;
-                          return (
-                        <div key={location.id} className="flex items-center justify-between gap-2">
-                          <div className="flex items-center space-x-2">
-                            <Checkbox
-                              id={`loc-${location.id}`}
-                              checked={userLocations.includes(location.id)}
-                              onCheckedChange={(checked) => {
-                                if (checked) {
-                                  setUserLocations([...userLocations, location.id]);
-                                  setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: true }));
-                                } else {
-                                  setUserLocations(userLocations.filter(id => id !== location.id));
-                                }
-                                setHasChanges(true);
-                              }}
-                            />
-                            <label htmlFor={`loc-${location.id}`} className="text-sm text-foreground cursor-pointer">
-                              {location.name}
-                              {isDupe && subtitle && (
-                                <span className="ml-2 text-xs text-muted-foreground">· {subtitle}</span>
-                              )}
-                            </label>
-                          </div>
-                          {userLocations.includes(location.id) && (
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[10px] text-muted-foreground">On Schedule</span>
-                              <Switch
-                                className="scale-75"
-                                checked={locationScheduleVisibility[location.id] !== false}
+                      {accessLocations.map(location => {
+                        const assigned = userLocations.includes(location.id);
+                        const isDupe = accessLocations.filter(row => row.name === location.name).length > 1;
+                        const subtitle = location.brand_name || location.org_name;
+                        return (
+                          <div key={location.id} className="flex items-center justify-between gap-2 min-h-11">
+                            <label htmlFor={`loc-${location.id}`} className="flex items-center gap-2 min-h-11 text-sm text-foreground cursor-pointer">
+                              <Checkbox id={`loc-${location.id}`} aria-label={`Can clock in at ${location.name}`}
+                                checked={assigned} disabled={!accessReady}
                                 onCheckedChange={(checked) => {
-                                  setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: checked }));
+                                  const next = checked ? [...new Set([...userLocations, location.id])] : userLocations.filter(id => id !== location.id);
+                                  setUserLocations(next);
+                                  if (checked) setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: true }));
+                                  setAllLocationsEnabled(!!checked && allInScopeChecked(next, scopeLocations));
                                   setHasChanges(true);
                                 }}
                               />
-                            </div>
-                          )}
-                        </div>
-                          );
-                        });
-                      })()}
+                              <span>{location.name}{isDupe && subtitle && <span className="ml-2 text-xs text-muted-foreground">· {String(subtitle)}</span>}<span className="block text-xs text-muted-foreground">Can clock in</span></span>
+                            </label>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className={cn('flex items-center gap-1.5 min-h-11', !assigned && 'opacity-50')} tabIndex={!assigned ? 0 : undefined}>
+                                  <span className="text-xs text-muted-foreground">On Schedule</span>
+                                  <Switch aria-label={`On Schedule at ${location.name}`} aria-disabled={!assigned || !accessReady}
+                                    disabled={!assigned || !accessReady}
+                                    checked={assigned && locationScheduleVisibility[location.id] !== false}
+                                    onCheckedChange={(checked) => {
+                                      setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: checked }));
+                                      setHasChanges(true);
+                                    }}
+                                  />
+                                </span>
+                              </TooltipTrigger>
+                              {!assigned && <TooltipContent>Assign this store first</TooltipContent>}
+                            </Tooltip>
+                          </div>
+                        );
+                      })}
                     </div>
-                  )}
+                  </TooltipProvider>
                 </div>
               )}
 
@@ -866,8 +916,8 @@ export function EmployeeProfileDialog({
             <div className={`flex-shrink-0 pt-4 border-t border-border${dock ? " sticky bottom-0 z-10 bg-background pb-3 pr-[88px]" : ""}`}>
               <Button
                 className="w-full"
-                onClick={handleSave}
-                disabled={saving}
+                onClick={() => handleSave()}
+                disabled={saving || !accessReady}
               >
                 {saving ? (
                   <>
@@ -893,6 +943,18 @@ export function EmployeeProfileDialog({
       </Dialog>
       )}
 
+      <AlertDialog open={confirmNoStores} onOpenChange={setConfirmNoStores}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove access to every store?</AlertDialogTitle>
+            <AlertDialogDescription>This person will have no assigned stores and cannot clock in at any store. Save anyway?</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleSave(true)}>Save with no stores</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <ImageCropDialog
         open={cropDialogOpen}
         onOpenChange={setCropDialogOpen}

@@ -146,7 +146,7 @@ const timeToMinutes = (time: string): number => {
 };
 
 // ============= AUTO-SCHEDULE MAIN =============
-async function handleAutoSchedule(req: Request, supabase: any) {
+export async function handleAutoSchedule(req: Request, supabase: any) {
   const { location_id, schedule_id, week_start, source_type, template_id } = await req.json();
 
   console.log("Auto-schedule request:", { location_id, schedule_id, week_start, source_type, template_id });
@@ -160,7 +160,8 @@ async function handleAutoSchedule(req: Request, supabase: any) {
   const { data: userLocations, error: ulError } = await supabase
     .from("user_locations")
     .select("user_id")
-    .eq("location_id", location_id);
+    .eq("location_id", location_id)
+    .eq("show_on_schedule", true);
 
   if (ulError) throw ulError;
 
@@ -919,7 +920,7 @@ async function handleOptimizeLabor(req: Request, supabase: any, blendedRate: num
 }
 
 // ============= MAIN ROUTER =============
-serve(async (req) => {
+if (import.meta.main) serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }

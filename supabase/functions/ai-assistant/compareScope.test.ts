@@ -52,11 +52,13 @@ Deno.test('scope all stores is only the JWT owner selector list, never body/args
   assert(selectComparisonStores(scope.stores, { scope: 'all stores', location_ids: [OUTSIDE], store_name: 'Other' }, A).error?.includes("You don't have access to Other."));
   assert(c.grants.every(g => g.name === 'has_location_access' && g.args._user_id === 'jwt-user'));
 });
-Deno.test('all_locations_enabled expands only the anchored org, excludes inactive and access refusals', async () => {
-  const c = clients(true, [A], [B]);
-  const scope = await loadComparisonScope(c.db, c.admin, 'jwt-user');
-  assertEquals(scope.stores.map(s => s.id), [A]);
-  assertEquals(c.reads.find(r => r.table === 'locations')?.filters.organization_id, 'org-a');
+Deno.test('ignores the flag; zero rows returns no stores', async () => {
+  for (const assigned of [[], [A], [A, B, 'inactive']]) {
+    const c = clients(true, assigned, [B]);
+    const scope = await loadComparisonScope(c.db, c.admin, 'jwt-user');
+    assertEquals(scope.stores.map(s => s.id), assigned.length ? [A] : []);
+    assert(!c.reads.some(r => r.table === 'profiles' || r.table === 'locations'));
+  }
 });
 Deno.test('named store, brand, org and fuzzy ambiguity narrow scope; 25 store cap', () => {
   const list = [ { id: A, name: 'Hemet', org_name: 'HH Blaze', brand_name: 'Blaze' }, { id: B, name: 'Georgetown', org_name: 'HH Blaze', brand_name: 'Blaze' } ];

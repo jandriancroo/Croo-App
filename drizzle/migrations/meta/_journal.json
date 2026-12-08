@@ -911,6 +911,13 @@
       "when": 1796701259790,
       "tag": "0129_normalize_person_name_apostrophes",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796702335745,
+      "tag": "0130_guard_all_locations_enabled",
+      "breakpoints": true
     }
   ]
 }
