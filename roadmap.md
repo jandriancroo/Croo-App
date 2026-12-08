@@ -3,10 +3,12 @@
 ## Held
 
 ## In progress
-- Lovable Cloud outage (Dec 8): whole app and login blocked; auth-to-database connection times out. Recover backend and verify login; no app code or data changes.
 - Aloha historical completion: 285 gaps queued (2025-06-26–2026-04-07), first five attempted but portal returned incomplete detail; 280 pending/5 retry. Manual bounded runner available, no cron; completion waits on historical portal data.
 - Shift marketplace + support chats batch (Oct 23): built, waiting for Jordan's "ship". Not published.
 - Toast Status public downloads: blocked by workspace public-bucket restriction. Owner/admin must allow public buckets under Settings → Privacy & Security, then make toast-status-releases public. Release publishing deliberately returns 503 until then.
+
+## Done (Dec 8 Lovable Cloud outage)
+- Restart restored the unresponsive authentication-to-database path; health checks, a database read, and Jordan's signed-in Dashboard load verified recovery. Postmortem saved at SHARED_WORKSPACE/postmortems/2026-12-08-lovable-cloud-outage.md. No app code, data, migrations, functions, or publishing changes.
 
 ## Done (Theo Dashboards Phase 2)
 - Shared Reports/Theo metric registry, server-resolved periods and selector-scoped store comparisons, backward-compatible cards, saved question/pin management. Migrations 0120/0121 applied; math/scope/security tests and signed-in desktop/phone/voice checks complete. No publish or deploy.
