@@ -323,6 +323,30 @@ export function rehypeKbImages(options: KbImageRehypeOptions) {
       return block;
     };
 
+    // An image-only paragraph holding 2+ signed images that all carry options
+    // (adjacent lines, no blank line) splits into one paragraph per image so it
+    // joins the same row run. Positions come from each image, so offsets still
+    // point at the original saved line.
+    const splitChildren: RootContent[] = [];
+    for (const node of tree.children) {
+      if (node.type === 'element' && node.tagName === 'p') {
+        const meaningful = node.children.filter(child => child.type !== 'text' || !!child.value.trim());
+        const allRowImages =
+          meaningful.length >= 2 &&
+          meaningful.every(
+            child => child.type === 'element' && child.tagName === 'img' && !!imageInfo.get(child)?.options.explicit,
+          );
+        if (allRowImages) {
+          for (const child of meaningful as Element[]) {
+            splitChildren.push({ type: 'element', tagName: 'p', properties: {}, children: [child], position: child.position });
+          }
+          continue;
+        }
+      }
+      splitChildren.push(node);
+    }
+    tree.children = splitChildren;
+
     const converted = tree.children.map(node => {
       const paragraph = imageOnlyParagraph(node);
       return paragraph ? { original: node, paragraph, converted: convertParagraph(paragraph) } : { original: node };

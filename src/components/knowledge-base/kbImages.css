@@ -95,7 +95,7 @@
   }
 
   .kb-row > .kb-block {
-    flex: var(--kb-ar, 1) 1 0;
+    flex: calc(var(--kb-ar, 1) * 10) 1 0;
     float: none;
     margin: 0;
     max-width: none;

@@ -137,6 +137,43 @@ describe('Knowledge Base image rendering', () => {
     expect(screen.getByAltText('d').closest('.kb-row')).toBeNull();
   });
 
+  it('forms a row of 2 from option images on adjacent lines', async () => {
+    const body = `${markdownImage('a', 'size=small align=center')}\n${markdownImage('b', 'size=small align=center')}`;
+    const { container } = mount(body, { editable: true });
+    await screen.findByAltText('b');
+    await waitFor(() => expect(container.querySelectorAll('.kb-row')).toHaveLength(1));
+    expect(container.querySelector('.kb-row')?.children).toHaveLength(2);
+    expect(screen.getByAltText('a')).toHaveAttribute('data-kb-offset', '0');
+    expect(screen.getByAltText('b')).toHaveAttribute('data-kb-offset', String(body.indexOf(markdownImage('b', 'size=small align=center'))));
+    const row = container.querySelector('.kb-row')!;
+    expect(row).toHaveAttribute('data-kb-start', '0');
+    expect(row).toHaveAttribute('data-kb-end', String(body.length));
+    expect(row.outerHTML).not.toMatch(/style=|\son\w+=/);
+  });
+
+  it('joins an adjacent-line pair and a blank-line image into one row of 3', async () => {
+    const body = `${markdownImage('a', 'size=small align=right')}\n${markdownImage('b', 'size=small align=right')}\n\n${markdownImage('c', 'size=small align=right')}`;
+    const { container } = mount(body);
+    await screen.findByAltText('c');
+    await waitFor(() => expect(container.querySelectorAll('.kb-row')).toHaveLength(1));
+    expect(container.querySelector('.kb-row')?.children).toHaveLength(3);
+  });
+
+  it('keeps adjacent lines out of a row when text sits between them', async () => {
+    const body = `${markdownImage('a', 'size=small align=right')}\nSome words\n${markdownImage('b', 'size=small align=right')}`;
+    const { container } = mount(body);
+    await screen.findByAltText('b');
+    expect(container.querySelectorAll('.kb-row')).toHaveLength(0);
+  });
+
+  it('never pulls an adjacent legacy image into a row', async () => {
+    const body = `${markdownImage('legacy')}\n${markdownImage('b', 'size=small align=right')}`;
+    const { container } = mount(body);
+    await screen.findByAltText('b');
+    expect(container.querySelectorAll('.kb-row')).toHaveLength(0);
+    expect(screen.getByAltText('legacy').closest('.kb-block')).toBeNull();
+  });
+
   it('never turns hostile titles or body text into HTML, style, or event attributes', async () => {
     const hostileTitle = 'size=small align=right onerror=alert(1) ><script>alert(1)</script>';
     const body = `${markdownImage('safe', hostileTitle)}\n\n<script>alert(1)</script>\n\n![External](https://example.com/x.png "onerror=alert(1)")`;

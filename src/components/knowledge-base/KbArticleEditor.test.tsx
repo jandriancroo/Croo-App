@@ -82,6 +82,14 @@ describe('Knowledge Base editor image layout', () => {
     expect(bodyInput().value).toBe(image('one', 'size=full align=center'));
   });
 
+  it('edits the right line when an image inside an adjacent-line row is clicked', async () => {
+    const body = `Intro\n\n${image('one', 'size=small align=right')}\n${image('two', 'size=small align=right')}\n\nAfter`;
+    mount(body);
+    fireEvent.click(await screen.findByAltText('two'));
+    fireEvent.click(screen.getByText('Full'));
+    expect(bodyInput().value).toBe(`Intro\n\n${image('one', 'size=small align=right')}\n${image('two', 'size=full align=right')}\n\nAfter`);
+  });
+
   it('moves up and down and restores the prior layout with Undo', async () => {
     const body = `First\n\n${image()}\n\nLast`;
     mount(body);
