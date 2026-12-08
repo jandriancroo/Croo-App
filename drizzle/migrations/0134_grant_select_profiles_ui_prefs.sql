@@ -1,0 +1,1 @@
+GRANT SELECT (ui_prefs) ON public.profiles TO authenticated;

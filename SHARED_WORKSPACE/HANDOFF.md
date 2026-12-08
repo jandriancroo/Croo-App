@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Payroll export former name + dashboard ui_prefs 403 — STATUS: IN-PROGRESS (built, not published)
+
+- Payroll export: summary row name now prefers the client name map (`nameById[r.user_id] || r.full_name || 'Team member'`), so a permanently deleted person exports as "Former employee, <former_name>". Mapping moved into exported `buildPayrollNameById` / `payrollExportName` in `src/hooks/usePayrollData.tsx` so it can be tested; same logic. Non-deleted people unchanged (server payroll_hours full_name and timeCards full_name are both plain profiles.full_name, no nickname). Server payroll_hours not changed.
+- Dashboard 403 cause: profiles.ui_prefs had no column SELECT for authenticated (Sep 26 table-level revoke + safe-column re-grant omitted ui_prefs). The 2 failing dashboard requests are useShowGross and useSectionOrder (read-before-write fell back to `{}`, risking overwrite of other prefs). Not caused by 0133.
+- Fix: migration `0134_grant_select_profiles_ui_prefs.sql` = `GRANT SELECT (ui_prefs) ON public.profiles TO authenticated;` (applied). Nothing else granted.
+- Verified (rolled back, test user test.golf@example.com, Sandbox store): as authenticated, own read OK, own update 1 row + re-read shows value, other user's row 0 rows (RLS). Row unchanged after rollback. anon has no SELECT on ui_prefs.
+- Tests: `src/hooks/usePayrollData.exportName.test.ts` 3 passed.
+- Frontend not published; croohq.com still build 26.12.08.0811. Punch clock / PIN / tablets / pairing: not touched.
+
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Permanent delete: former_name + button moved to card bottom — STATUS: IN-PROGRESS (built, not published)
 
 - Migration `drizzle/migrations/0133_perm_delete_former_name.sql` (applied): saves the previous `perm_delete_employee` and `perm_delete_employee_restore` definitions into `backup_permdelete_20261208.function_defs` (access revoked from PUBLIC/anon/authenticated); adds nullable `profiles.former_name`; `GRANT SELECT (former_name) ON public.profiles TO authenticated`; `perm_delete_employee` now also sets `former_name = p.full_name` in the scrub UPDATE; restore sets `former_name = NULL`. No grant on deleted_by, no RLS/policy change, no data change. Verified live: authenticated can read former_name and deleted_at (not deleted_by); both functions differ from the backup only by the former_name assignment. `trg_normalize_profile_person_names` fires only on full_name/nickname, so former_name is not altered.

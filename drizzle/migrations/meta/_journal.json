@@ -939,6 +939,13 @@
       "when": 1796751017120,
       "tag": "0133_perm_delete_former_name",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796752081984,
+      "tag": "0134_grant_select_profiles_ui_prefs",
+      "breakpoints": true
     }
   ]
 }

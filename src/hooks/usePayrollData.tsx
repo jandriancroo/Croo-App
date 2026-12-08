@@ -25,6 +25,20 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
 import { toast } from 'sonner';
 import { displayEmployeeName } from '@/utils/displayName';
+
+/** Export-row name map from timeCards profiles (deleted people → "Former employee, <name>"). */
+export function buildPayrollNameById(timeCards: any[] | null | undefined): Record<string, string> {
+  const nameById: Record<string, string> = {};
+  (timeCards || []).forEach((c: any) => {
+    if (c?.profile?.id) nameById[c.profile.id] = displayEmployeeName(c.profile);
+  });
+  return nameById;
+}
+
+/** Client name map first: server payroll_hours carries the scrubbed full_name for deleted people. */
+export function payrollExportName(r: { user_id: string; full_name?: string | null }, nameById: Record<string, string>): string {
+  return nameById[r.user_id] || r.full_name || 'Team member';
+}
 import {
   toISOStringInTimezone,
   formatDateTimeInTimezone,
@@ -1414,10 +1428,7 @@ export function usePayrollData() {
     const otMultiplier = laborRules?.overtime_multiplier ?? 1.5;
     const dtMultiplier = laborRules?.double_time_multiplier ?? 2.0;
     const rows = payrollHoursQuery.data || [];
-    const nameById: Record<string, string> = {};
-    (timeCards || []).forEach((c: any) => {
-      if (c?.profile?.id) nameById[c.profile.id] = displayEmployeeName(c.profile);
-    });
+    const nameById = buildPayrollNameById(timeCards);
 
     const summary = rows.map(r => {
       // Blank wage = missing (flagged). $0 = intentional (e.g. owner/salaried), not flagged.
@@ -1426,7 +1437,7 @@ export function usePayrollData() {
       const grossWages = (r.regular_hours * wage) + (r.ot_hours * wage * otMultiplier) + (r.dt_hours * wage * dtMultiplier) + (r.pto_hours * wage);
       const tips = employeeTipShares.find(t => t.userId === r.user_id)?.totalTips || 0;
       return {
-        name: r.full_name || nameById[r.user_id] || 'Team member',
+        name: payrollExportName(r, nameById),
         odId: r.user_id,
         wage,
         wageMissing,
