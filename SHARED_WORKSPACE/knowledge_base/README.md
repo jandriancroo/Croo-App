@@ -31,6 +31,7 @@ Convention for every MD file in this tree:
 - Storage: private kb-images, authenticated reading and super-admin-only writes, no SVG.
 
 ### Changelog
+- [2026-12-07 · Author: Ryan (Grok Bot) via Lovable] Published live to croohq.com. STATUS: DONE
 - Built category browsing, server search, article reader/editor, tag creation and private screenshot upload/full-size view.
 - Added five RLS-enabled tables, explicit grants, search, update/tag triggers and eleven empty categories; no articles seeded.
 - Added isolated tests (no live rows or send calls) and handoff/undo instructions in SHARED_WORKSPACE/HANDOFF.md.
