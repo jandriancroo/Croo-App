@@ -13,6 +13,18 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Location Access grouped by brand/company + move warnings — STATUS: IN-PROGRESS (built, not published)
+- Files: src/lib/locationAccess.ts (+ .test.ts), src/hooks/useUserManagementData.tsx, src/components/users/EmployeeProfileDialog.tsx (+ .locationAccess.test.tsx).
+- Helpers: groupLocationsByBrandOrg (brand → company → store, A-Z, "Other" last, search keeps parents), spansMultipleGroups, crossScopeWarning + crossScopeWarningText.
+- Super admin: search box, collapsible label-only brand/company headers with "X of N stores" (no header checkboxes), list scrolls at 28rem; All Locations switch hidden and super-admin saves never write all_locations_enabled.
+- Org admin / others: flat list + All Locations as before; small label headers only when their stores span >1 brand or company.
+- Org lookup fix: availableLocations reads ALL the viewer's organization_members rows and uses .in('organization_id', ids) (was .single(), which failed for 2+ orgs and fell back to user_locations). brand_id added to the embedded organizations select.
+- All Locations scope: active stores of the anchor store's org UNION the viewer's organization_members orgs (never user_locations).
+- Warnings: before any write, "Different brand" (mentions the other company) or "Different company" confirm dialog; Cancel writes nothing and keeps edits; chains with the zero-store confirm.
+- RLS findings (read-only): locations "Org admins can manage locations in their org" uses is_org_admin(uid, organization_id) (org_role='admin') per org, so .in() returns only stores RLS already allows; plain members still only see assigned stores. user_locations ALL policy = is_super_admin OR has_role(admin), and has_role maps org_admin → admin, so org admins can insert/delete rows for stores in each of their orgs (not per-org scoped — pre-existing, unchanged). Branden Moe: org_role admin in Nevada Foods Group (2 active stores) and Sierra Foods Group (1).
+- Tests: 13 helper tests, 25 dialog tests (6 new). Full vitest 1099 passed / 2 failed (blogDemoCtas, unrelated blog content); tsc clean. Not done: useUserManagementData multi-org hook test, browser click-through.
+- No migration/RLS/data change. Frontend not published; croohq.com still build 26.12.08.0811. Punch clock / PIN / tablets / pairing: not touched.
+
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Payroll export former name + dashboard ui_prefs 403 — STATUS: IN-PROGRESS (built, not published)
 
 - Payroll export: summary row name now prefers the client name map (`nameById[r.user_id] || r.full_name || 'Team member'`), so a permanently deleted person exports as "Former employee, <former_name>". Mapping moved into exported `buildPayrollNameById` / `payrollExportName` in `src/hooks/usePayrollData.tsx` so it can be tested; same logic. Non-deleted people unchanged (server payroll_hours full_name and timeCards full_name are both plain profiles.full_name, no nickname). Server payroll_hours not changed.

@@ -222,10 +222,11 @@ export const useUserManagementData = () => {
     staleTime: 10 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
     queryFn: async () => {
-      const select = '*, organizations(name, brand_name, brands(name))';
+      const select = '*, organizations(name, brand_id, brand_name, brands(name))';
       const shape = (rows: any[]) => (rows || []).map((l: any) => ({
         ...l,
         org_name: l.organizations?.name || null,
+        brand_id: l.organizations?.brand_id || null,
         brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
       }));
       if (isSuperAdmin) {
@@ -233,9 +234,11 @@ export const useUserManagementData = () => {
         if (error) throw error;
         return shape(data || []);
       }
-      const { data: orgMembership } = await supabase.from('organization_members').select('organization_id').eq('user_id', user?.id).single();
-      if (orgMembership?.organization_id) {
-        const { data, error } = await supabase.from('locations').select(select).eq('organization_id', orgMembership.organization_id).order('name', { ascending: true });
+      // A viewer can belong to several companies; RLS still decides which stores come back.
+      const { data: orgMemberships } = await supabase.from('organization_members').select('organization_id').eq('user_id', user?.id);
+      const orgIds = [...new Set((orgMemberships || []).map((m: any) => m.organization_id).filter(Boolean))];
+      if (orgIds.length > 0) {
+        const { data, error } = await supabase.from('locations').select(select).in('organization_id', orgIds).order('name', { ascending: true });
         if (error) throw error;
         return shape(data || []);
       }

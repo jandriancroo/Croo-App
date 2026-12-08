@@ -25,7 +25,8 @@ import { useUserRole, type AppRole } from '@/hooks/useUserRole';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { allInScopeChecked, checkAllInScope, diffAssignments, mirrorFlagUpdate, type LocationAssignment } from '@/lib/locationAccess';
+import { allInScopeChecked, checkAllInScope, crossScopeWarning, crossScopeWarningText, diffAssignments, groupLocationsByBrandOrg, mirrorFlagUpdate, spansMultipleGroups, type CrossScopeWarning, type LocationAssignment } from '@/lib/locationAccess';
+import { ChevronDown as AccessChevron } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { getTodayInPST } from '@/utils/dateUtils';
@@ -82,7 +83,7 @@ interface EmployeeProfileDialogProps {
   onResendInvite: (user: UserProfile) => void;
 }
 
-interface AccessLocation { id: string; name: string; org_name?: string | null; brand_name?: string | null }
+interface AccessLocation { id: string; name: string; organization_id?: string | null; org_name?: string | null; brand_id?: string | null; brand_name?: string | null }
 
 const parseDateOnlyToLocalDate = (dateStr: string): Date => {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -156,7 +157,9 @@ export function EmployeeProfileDialog({
 }: EmployeeProfileDialogProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
-  const { isAdmin, isManager, canManageAllLocations, role: viewerRole } = useUserRole();
+  const { isAdmin, isManager, canManageAllLocations, isSuperAdmin, role: viewerRole } = useUserRole();
+  // Super admins manage per-store access only; the stored All Locations flag is left as-is.
+  const showAllLocations = canManageAllLocations && !isSuperAdmin;
   const [permDeleteOpen, setPermDeleteOpen] = useState(false);
   const queryClient = useQueryClient();
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -187,6 +190,9 @@ export function EmployeeProfileDialog({
   const loadedAccess = useRef<{ userId: string; assignments: LocationAssignment[]; flag: boolean } | null>(null);
   const [accessReady, setAccessReady] = useState(false);
   const [confirmNoStores, setConfirmNoStores] = useState(false);
+  const [crossWarning, setCrossWarning] = useState<{ warning: CrossScopeWarning; confirmedNoStores: boolean } | null>(null);
+  const [accessSearch, setAccessSearch] = useState('');
+  const [accessExpanded, setAccessExpanded] = useState<Record<string, boolean>>({});
   const { data: scopeLocations = [], isLoading: scopeLoading } = useQuery({
     queryKey: ['employee-location-access-scope', currentUser?.id, currentLocationId],
     enabled: open && isAdmin && !!currentLocationId,
@@ -194,11 +200,20 @@ export function EmployeeProfileDialog({
       const { data: anchor, error: anchorError } = await supabase.from('locations')
         .select('organization_id').eq('id', currentLocationId).single();
       if (anchorError) throw anchorError;
-      if (!anchor?.organization_id) return [];
+      // Scope = the anchor store's company plus every company the viewer belongs to (never user_locations).
+      const { data: memberships } = await supabase.from('organization_members')
+        .select('organization_id').eq('user_id', currentUser?.id);
+      const orgIds = [...new Set([anchor?.organization_id, ...(memberships || []).map((m: any) => m.organization_id)].filter(Boolean))];
+      if (orgIds.length === 0) return [];
       const { data, error } = await supabase.from('locations')
-        .select('id, name').eq('organization_id', anchor.organization_id).eq('is_active', true).order('name');
+        .select('id, name, organization_id, organizations(name, brand_id, brand_name, brands(name))')
+        .in('organization_id', orgIds).eq('is_active', true).order('name');
       if (error) throw error;
-      return data || [];
+      return (data || []).map((l: any) => ({
+        id: l.id, name: l.name, organization_id: l.organization_id,
+        org_name: l.organizations?.name || null, brand_id: l.organizations?.brand_id || null,
+        brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
+      })) as AccessLocation[];
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -444,7 +459,7 @@ export function EmployeeProfileDialog({
     }
   };
 
-  const handleSave = async (confirmedNoStores = false) => {
+  const handleSave = async (confirmedNoStores = false, confirmedCrossScope = false) => {
     if (!user || !fullName.trim()) {
       toast({ title: 'Error', description: 'Name is required', variant: 'destructive' });
       return;
@@ -465,6 +480,15 @@ export function EmployeeProfileDialog({
       setConfirmNoStores(true);
       return;
     }
+    if (isAdmin && !confirmedCrossScope) {
+      const warning = crossScopeWarning({
+        employeeName: fullName.trim() || user.full_name || 'This person',
+        currentIds: loadedAccess.current.assignments.map(row => row.location_id),
+        addedIds: changes.inserts.map(row => row.location_id),
+        locationsById: new Map(accessLocations.map(location => [location.id, location])),
+      });
+      if (warning) { setCrossWarning({ warning, confirmedNoStores }); return; }
+    }
 
     try {
       setSaving(true);
@@ -478,7 +502,7 @@ export function EmployeeProfileDialog({
           phone_number: phoneNumber.trim() || null,
           birthday: birthday ? format(birthday, 'yyyy-MM-dd') : null,
           employee_pin: employeePin.trim() || null,
-          ...mirrorFlagUpdate(canManageAllLocations && !scopeLoading && scopeLocations.length > 0, loadedAccess.current.flag, allLocationsChecked),
+          ...mirrorFlagUpdate(showAllLocations && !scopeLoading && scopeLocations.length > 0, loadedAccess.current.flag, allLocationsChecked),
         })
         .eq('id', user.id);
 
@@ -515,6 +539,64 @@ export function EmployeeProfileDialog({
     } finally {
       setSaving(false);
     }
+  };
+
+  const renderAccessRow = (location: AccessLocation) => {
+                        const assigned = userLocations.includes(location.id);
+                        const isDupe = accessLocations.filter(row => row.name === location.name).length > 1;
+                        const subtitle = location.brand_name || location.org_name;
+                        return (
+                          <div key={location.id} className="flex items-center justify-between gap-2 min-h-11">
+                            <label htmlFor={`loc-${location.id}`} className="flex items-center gap-2 min-h-11 text-sm text-foreground cursor-pointer">
+                              <Checkbox id={`loc-${location.id}`} aria-label={`Can clock in at ${location.name}`}
+                                checked={assigned} disabled={!accessReady}
+                                onCheckedChange={(checked) => {
+                                  const next = checked ? [...new Set([...userLocations, location.id])] : userLocations.filter(id => id !== location.id);
+                                  setUserLocations(next);
+                                  if (checked) setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: true }));
+                                  setAllLocationsEnabled(!!checked && allInScopeChecked(next, scopeLocations));
+                                  setHasChanges(true);
+                                }}
+                              />
+                              <span>{location.name}{isDupe && subtitle && <span className="ml-2 text-xs text-muted-foreground">· {String(subtitle)}</span>}<span className="block text-xs text-muted-foreground">Can clock in</span></span>
+                            </label>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className={cn('flex items-center gap-1.5 min-h-11', !assigned && 'opacity-50')} tabIndex={!assigned ? 0 : undefined}>
+                                  <span className="text-xs text-muted-foreground">On Schedule</span>
+                                  <Switch aria-label={`On Schedule at ${location.name}`} aria-disabled={!assigned || !accessReady}
+                                    disabled={!assigned || !accessReady}
+                                    checked={assigned && locationScheduleVisibility[location.id] !== false}
+                                    onCheckedChange={(checked) => {
+                                      setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: checked }));
+                                      setHasChanges(true);
+                                    }}
+                                  />
+                                </span>
+                              </TooltipTrigger>
+                              {!assigned && <TooltipContent>Assign this store first</TooltipContent>}
+                            </Tooltip>
+                          </div>
+                        );
+  };
+  const isAccessGroupOpen = (key: string, stores: AccessLocation[]) => {
+    if (accessSearch.trim()) return true;
+    if (key in accessExpanded) return accessExpanded[key];
+    const loaded = loadedAccess.current?.assignments || [];
+    return stores.some(store => loaded.some(row => row.location_id === store.id));
+  };
+  const accessGroupHeader = ({ level, name, groupKey, open: isOpen, stores }: { level: 'brand' | 'org'; name: string; groupKey: string; open: boolean; stores: AccessLocation[] }) => {
+    const count = `${stores.filter(store => userLocations.includes(store.id)).length} of ${stores.length} ${stores.length === 1 ? 'store' : 'stores'}`;
+    const label = <span className={cn('text-foreground', level === 'brand' ? 'text-sm font-semibold' : 'text-xs font-medium')}>{name}</span>;
+    if (!isSuperAdmin) return <div data-testid={`access-${level}-header`} className="flex items-center justify-between pt-1">{label}<span className="text-xs text-muted-foreground">{count}</span></div>;
+    return (
+      <button type="button" data-testid={`access-${level}-header`} aria-expanded={isOpen} aria-label={`${name}, ${count}`}
+        onClick={() => setAccessExpanded(prev => ({ ...prev, [groupKey]: !isOpen }))}
+        className="flex w-full items-center justify-between gap-2 min-h-11 text-left">
+        {label}
+        <span className="flex items-center gap-1 text-xs text-muted-foreground">{count}<AccessChevron className={cn('h-4 w-4 transition-transform', !isOpen && '-rotate-90')} /></span>
+      </button>
+    );
   };
 
   if (!user) return null;
@@ -774,7 +856,7 @@ export function EmployeeProfileDialog({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-medium text-foreground">Location Access</Label>
-                    {canManageAllLocations && (
+                    {showAllLocations && (
                       <div className="flex items-center gap-2 min-h-11">
                         <Label htmlFor="all-locations" className="text-xs text-muted-foreground">All Locations</Label>
                         <Switch id="all-locations" aria-label="All Locations"
@@ -795,44 +877,35 @@ export function EmployeeProfileDialog({
                   </div>
                   <TooltipProvider>
                     <div className="border border-border rounded-lg p-3 space-y-2 bg-background">
-                      {accessLocations.map(location => {
-                        const assigned = userLocations.includes(location.id);
-                        const isDupe = accessLocations.filter(row => row.name === location.name).length > 1;
-                        const subtitle = location.brand_name || location.org_name;
-                        return (
-                          <div key={location.id} className="flex items-center justify-between gap-2 min-h-11">
-                            <label htmlFor={`loc-${location.id}`} className="flex items-center gap-2 min-h-11 text-sm text-foreground cursor-pointer">
-                              <Checkbox id={`loc-${location.id}`} aria-label={`Can clock in at ${location.name}`}
-                                checked={assigned} disabled={!accessReady}
-                                onCheckedChange={(checked) => {
-                                  const next = checked ? [...new Set([...userLocations, location.id])] : userLocations.filter(id => id !== location.id);
-                                  setUserLocations(next);
-                                  if (checked) setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: true }));
-                                  setAllLocationsEnabled(!!checked && allInScopeChecked(next, scopeLocations));
-                                  setHasChanges(true);
-                                }}
-                              />
-                              <span>{location.name}{isDupe && subtitle && <span className="ml-2 text-xs text-muted-foreground">· {String(subtitle)}</span>}<span className="block text-xs text-muted-foreground">Can clock in</span></span>
-                            </label>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className={cn('flex items-center gap-1.5 min-h-11', !assigned && 'opacity-50')} tabIndex={!assigned ? 0 : undefined}>
-                                  <span className="text-xs text-muted-foreground">On Schedule</span>
-                                  <Switch aria-label={`On Schedule at ${location.name}`} aria-disabled={!assigned || !accessReady}
-                                    disabled={!assigned || !accessReady}
-                                    checked={assigned && locationScheduleVisibility[location.id] !== false}
-                                    onCheckedChange={(checked) => {
-                                      setLocationScheduleVisibility(prev => ({ ...prev, [location.id]: checked }));
-                                      setHasChanges(true);
-                                    }}
-                                  />
-                                </span>
-                              </TooltipTrigger>
-                              {!assigned && <TooltipContent>Assign this store first</TooltipContent>}
-                            </Tooltip>
-                          </div>
-                        );
-                      })}
+                      {isSuperAdmin && (
+                        <Input value={accessSearch} onChange={e => setAccessSearch(e.target.value)}
+                          placeholder="Search stores, companies or brands" aria-label="Search stores, companies or brands" />
+                      )}
+                      {(isSuperAdmin || spansMultipleGroups(accessLocations)) ? (
+                        <div className={cn(isSuperAdmin && 'max-h-[28rem] overflow-y-auto pr-1')}>
+                          {groupLocationsByBrandOrg(accessLocations, isSuperAdmin ? accessSearch : '').map(brand => {
+                            const bKey = `b:${brand.brandKey}`;
+                            const bStores = accessLocations.filter(l => (l.brand_id ?? l.brand_name ?? '__other') === brand.brandKey);
+                            const bOpen = !isSuperAdmin || isAccessGroupOpen(bKey, bStores);
+                            return (
+                              <div key={bKey} className="space-y-1">
+                                {accessGroupHeader({ level: 'brand', name: brand.brandName, groupKey: bKey, open: bOpen, stores: bStores })}
+                                {bOpen && brand.orgs.map(org => {
+                                  const oKey = `o:${brand.brandKey}:${org.orgId}`;
+                                  const oStores = bStores.filter(l => (l.organization_id ?? l.org_name ?? '__none') === org.orgId);
+                                  const oOpen = !isSuperAdmin || isAccessGroupOpen(oKey, oStores);
+                                  return (
+                                    <div key={oKey} className="pl-3 space-y-1">
+                                      {accessGroupHeader({ level: 'org', name: org.orgName, groupKey: oKey, open: oOpen, stores: oStores })}
+                                      {oOpen && <div className="pl-3 space-y-2">{org.locations.map(renderAccessRow)}</div>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : accessLocations.map(renderAccessRow)}
                     </div>
                   </TooltipProvider>
                 </div>
@@ -962,6 +1035,20 @@ export function EmployeeProfileDialog({
       </Dialog>
       )}
 
+      <AlertDialog open={!!crossWarning} onOpenChange={(next) => { if (!next) setCrossWarning(null); }}>
+        <AlertDialogContent>
+          {crossWarning && (() => { const text = crossScopeWarningText(crossWarning.warning); return (
+            <AlertDialogHeader>
+              <AlertDialogTitle>{text.title}</AlertDialogTitle>
+              <AlertDialogDescription>{text.body}</AlertDialogDescription>
+            </AlertDialogHeader>
+          ); })()}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { const pending = crossWarning; setCrossWarning(null); handleSave(pending?.confirmedNoStores ?? false, true); }}>Continue</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmNoStores} onOpenChange={setConfirmNoStores}>
         <AlertDialogContent>
           <AlertDialogHeader>
