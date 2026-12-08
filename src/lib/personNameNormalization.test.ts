@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Actual migration, isolated PostgreSQL only: no live users, credentials or tables.
 const db = new PGlite();
 const migration = readFileSync(process.env.NAME_FIX_SQL ?? 'drizzle/migrations/0128_normalize_person_names.sql', 'utf8');
+const apostropheMigration = readFileSync(process.env.NAME_FIX_APOSTROPHE_SQL ?? 'drizzle/migrations/0129_normalize_person_name_apostrophes.sql', 'utf8');
+let beforeApostropheFix: unknown[];
+let afterApostropheFix: unknown[];
 beforeAll(async () => {
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
     CREATE TABLE profiles(id int PRIMARY KEY,full_name text,nickname text,other_value text,updated_at timestamptz DEFAULT '2026-01-01 UTC');
@@ -23,6 +26,12 @@ beforeAll(async () => {
     CREATE POLICY fixture_update ON job_applications FOR UPDATE TO anon,authenticated USING(true) WITH CHECK(true);
     BEGIN;`);
   await db.exec(migration);
+  beforeApostropheFix = (await db.query('SELECT row_to_json(p) AS value FROM profiles p UNION ALL SELECT row_to_json(a) FROM job_applications a')).rows;
+  // Poison the isolated database's built-in: the corrected function must never call it.
+  // This catches dependence on initcap even where its apostrophe behavior differs live.
+  await db.exec(`CREATE OR REPLACE FUNCTION pg_catalog.initcap(text) RETURNS text LANGUAGE plpgsql IMMUTABLE AS $$ BEGIN RAISE EXCEPTION 'initcap must not be called'; END $$;`);
+  await db.exec(apostropheMigration);
+  afterApostropheFix = (await db.query('SELECT row_to_json(p) AS value FROM profiles p UNION ALL SELECT row_to_json(a) FROM job_applications a')).rows;
   await db.exec('COMMIT');
 }, 30000);
 afterAll(async () => { await db.close(); });
@@ -33,6 +42,8 @@ describe('server person-name normalization', () => {
     ['McDonald','McDonald'],['DeShawn','DeShawn'],['MacArthur','MacArthur'],
     ['SMITH-JONES','Smith-Jones'],['smith-jones','Smith-Jones'],
     ["O'BRIEN","O'Brien"],["o'brien","O'Brien"],['OBRIEN','Obrien'],
+    ["D'ANGELO","D'Angelo"],["d'angelo","D'Angelo"],['O’BRIEN','O’Brien'],['d’angelo','D’Angelo'],
+    ['SADIE VANCULIN','Sadie Vanculin'],['JOSE','Jose'],["  D'Angelo  ","  D'Angelo  "],
     ['MCDONALD','McDonald'],['mcdonald','McDonald'],['MC','Mc'],['MCA','Mca'],
     ['MCDONALD-SMITH','McDonald-Smith'],['MACDONALD','Macdonald'],
     ['jayden de la vega','Jayden de la Vega'],['VAN DER BERG','Van der Berg'],
@@ -43,6 +54,9 @@ describe('server person-name normalization', () => {
     ['',''],['   ','   '],['\t\n','\t\n'],[null,null],['123 --','123 --'],
   ])('%j → %j', async (input, expected) => {
     expect((await db.query('SELECT normalize_person_name($1) AS value',[input])).rows).toEqual([{value:expected}]);
+  });
+  it('function-only apostrophe migration leaves all existing fixture data unchanged', () => {
+    expect(afterApostropheFix).toEqual(beforeApostropheFix);
   });
   it('backs up eligible rows and preserves every non-name value during cleanup', async () => {
     expect((await db.query('SELECT id,full_name,nickname FROM name_fix_backup_profiles_20261207 ORDER BY id')).rows).toEqual([
