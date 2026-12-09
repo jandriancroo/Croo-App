@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] User Management main page: compact list + user search — STATUS: IN-PROGRESS (committed; live check pending)
+- Jordan, live call 12:13 AM PT 2026-12-09 (+ search added 12:14 AM PT), named ship. Direct edit, no Lovable prompt. Andy ping skipped per Jordan.
+- Spacing (standard, non-Duo layout): card header padding p-4 md:p-6 -> p-3 md:px-4 md:py-3, header inner gap-3 -> gap-2; card content px-2 sm:px-6 -> px-2 pb-3 sm:px-4; tabs row mb-4 -> mb-2; table header cells h-12 -> h-9 (px-4 -> px-3); body cells p-4 -> py-2 px-3; avatar h-10 w-10 -> h-9 w-9; Certifications section pt-6 -> pt-3.
+- Measured in harness (fake data): row height desktop 73 -> 57px, mobile 390 89 -> 54px (long roles like "Shift Manager in Training" still wrap the version/refresh line: 74px). First row top: desktop 363 -> 319px; mobile 329 -> 351px (search bar adds one row on phones).
+- Search: new bar at the top of the list (left of the Active/Inactive tabs on desktop, above them on mobile). Existing Input + Search icon + clear (X) button, same pattern as Knowledge Base. Live, client-side, case-insensitive; matches full name, nickname or email (profiles has no username column); every typed word must match. Filters within the current Active/Inactive tab. Empty state "No users match". No existing user search on the page; OrgSearchBar (org dashboard, location/org/brand tags) is a different control and was not reused.
+- Duo layout (html.duo) not changed.
+- Files: src/pages/UserManagement.tsx, src/components/users/UserManagementTable.tsx, src/lib/userListSearch.ts (+ .test.ts, 5 tests).
+- Not touched: EmployeeProfileDialog.tsx (header mockup E), useUserManagementData, punch clock / PIN, data.
+- Undo: `git revert <sha>`, push, publish from Lovable (deploy). Frontend only.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Employee profile header "mockup E" — STATUS: DONE (commit 5bc48a2c3; publish/live build recorded in the final report)
 - Jordan, live call 12:11 AM PT 2026-12-09, named ship. SUPERSEDES the earlier header layout descriptions (role label/pill row, Details toggle) — the "header on hold" note in the entry below is now resolved.
 - Header (src/components/users/EmployeeProfileDialog.tsx only): avatar left (h-16 mobile / h-20 desktop) as a "View photo" button that opens a zoom Dialog (photo, or large initials when no photo); separate camera button (aria-label "Change photo", upload only, never zooms); read-only status pill (outline Badge) centered under the avatar; vertical border-border divider; name block = line 1 dashed name + AKA "nickname" (both open the existing "Edit name" dialog, canEdit gating unchanged), line 2 role pill (getRoleBadgeVariant) + hourly wage beside it, then Member since, phone (existing inline edit, unchanged), then email + birthday always visible (birthday keeps its Popover/Calendar editor). Details toggle and detailsOpen state removed.

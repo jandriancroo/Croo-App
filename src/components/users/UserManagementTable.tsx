@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Shield, UserCog, User, Check, RefreshCw } from 'lucide-react';
+import { Loader2, Shield, UserCog, User, Check, RefreshCw, Search, X } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { userMatchesSearch } from '@/lib/userListSearch';
 import { getDisplayName, getInitials } from '@/utils/displayName';
 import { triggerForceReload } from '@/hooks/useForceReload';
 import { useToast } from '@/hooks/use-toast';
@@ -68,10 +71,31 @@ export const UserManagementTable = ({
   isAdmin, isSuperAdmin, currentVersion, onViewUser,
 }: UserManagementTableProps) => {
   const { toast } = useToast();
+  const [search, setSearch] = useState('');
+  const tabUsers = users.filter(u => u.is_active === (activeTab === 'active'));
+  const visibleUsers = tabUsers.filter(u => userMatchesSearch(u, search));
 
   return (
     <>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-col gap-2 mb-2 md:flex-row md:items-center md:justify-between">
+      <div className="relative md:flex-1 md:max-w-md">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, nickname or email"
+          aria-label="Search users by name, nickname or email"
+          className="h-10 pl-9 pr-10 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {search && (
+          <Button type="button" variant="ghost" size="icon" aria-label="Clear search" className="absolute right-0 top-0 h-10 w-10" onClick={() => setSearch('')}>
+            <X className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 md:shrink-0">
         <Tabs value={activeTab} onValueChange={(v) => {
           setActiveTab(v as 'active' | 'inactive');
           setSelectedUsers(new Set());
@@ -89,19 +113,20 @@ export const UserManagementTable = ({
           <Button variant="ghost" size="sm" onClick={() => setBulkMode(false)}>Cancel</Button>
         )}
       </div>
+      </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       ) : (
-        <Table className="w-full table-fixed md:table-auto">
+        <Table className="w-full table-fixed md:table-auto [&_th]:h-9 [&_th]:px-3 [&_td]:px-3 [&_td]:py-2">
           <TableHeader>
             <TableRow>
               {isAdmin && bulkMode && (
                 <TableHead className="w-12">
                   <Checkbox
-                    checked={selectedUsers.size === users.filter(u => u.is_active === (activeTab === 'active')).length && users.filter(u => u.is_active === (activeTab === 'active')).length > 0}
+                    checked={selectedUsers.size === tabUsers.length && tabUsers.length > 0}
                     onCheckedChange={toggleSelectAll}
                   />
                 </TableHead>
@@ -115,7 +140,7 @@ export const UserManagementTable = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.filter(u => u.is_active === (activeTab === 'active')).map((u) => (
+            {visibleUsers.map((u) => (
               <TableRow key={u.id} className="hover:bg-muted/50">
                 {isAdmin && bulkMode && (
                   <TableCell onClick={(e) => e.stopPropagation()}>
@@ -124,7 +149,7 @@ export const UserManagementTable = ({
                 )}
                 <TableCell className="cursor-pointer w-full" onClick={() => onViewUser(u)}>
                   <div className="flex items-center gap-3 w-full">
-                    <Avatar className="h-10 w-10 flex-shrink-0">
+                    <Avatar className="h-9 w-9 flex-shrink-0">
                       <AvatarImage src={u.profile_photo_url || undefined} />
                       <AvatarFallback>{getInitials(getDisplayName(u.full_name, u.nickname))}</AvatarFallback>
                     </Avatar>
@@ -219,6 +244,9 @@ export const UserManagementTable = ({
             ))}
           </TableBody>
         </Table>
+      )}
+      {!loading && visibleUsers.length === 0 && search.trim() && (
+        <p className="py-6 text-center text-sm text-muted-foreground" role="status">No users match</p>
       )}
     </>
   );

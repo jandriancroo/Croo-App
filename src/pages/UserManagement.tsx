@@ -121,8 +121,8 @@ export default function UserManagement() {
         <PageTitle color="cyan" status={{ text: (() => { const n = (data.users || []).filter((u: any) => u.is_active).length; return n ? `${n} ACTIVE` : 'NO ACTIVE USERS'; })() }}>User Management</PageTitle>
 
         <Card>
-          <CardHeader>
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <CardHeader className="p-3 md:px-4 md:py-3">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
               <CardDescription>Manage user roles and permissions</CardDescription>
               {data.isAdmin && (
                 <div className="flex items-center gap-2">
@@ -159,7 +159,7 @@ export default function UserManagement() {
               )}
             </div>
           </CardHeader>
-          <CardContent className="px-2 sm:px-6">
+          <CardContent className="px-2 pb-3 sm:px-4">
             <UserManagementTable
               users={data.users}
               loading={data.loading}
@@ -180,7 +180,7 @@ export default function UserManagement() {
         </Card>
 
         {/* Certifications Section */}
-        <div className="border-t pt-6">
+        <div className="border-t pt-3">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-semibold">Certifications</h2>
