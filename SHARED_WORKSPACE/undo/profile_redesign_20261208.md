@@ -7,3 +7,6 @@ Do not revert 630767c0a/0135/0136 as part of this.
 
 ## Header "mockup E" (2026-12-09, commit 5bc48a2c3)
 UI-only. Undo: `git revert --no-edit 5bc48a2c3`, push to main, publish via Lovable deploy. Restores the previous header (role label/pill row, Details toggle). No database change.
+
+## Work tab: wage under Role (2026-12-09, commit cb0b5d40e)
+UI-only layout move. Undo: `git revert --no-edit cb0b5d40e`, push to main, publish via Lovable deploy. No database change.

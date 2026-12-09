@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Work tab: Hourly Wage block moved under the Role dropdown — STATUS: DONE (commit cb0b5d40e; live build recorded in the final report)
+- Jordan, live call 12:26 AM PT 2026-12-09, named ship. Direct edit, no Lovable prompt.
+- Layout move only in src/components/users/EmployeeProfileDialog.tsx: the Hourly Wage block (display + Edit + History + Toast note/link) moved from below the Role/Punch-Clock-PINs grid into the Role column, directly under the Role dropdown and above the Punch Clock PINs box. On desktop it sits in the left column beside the PIN card; on 390px the stack is Role, wage, PINs.
+- Gating unchanged: the block still renders only for `canViewPay` (isAdmin || self), the same variable the header wage uses. PIN logic, wage functions, punch clock, RLS and data untouched. No notifications.
+- Tests: new test "Work tab: wage block sits right after Role and before Punch Clock PINs"; users/ suite 52/52; tsc clean.
+- Undo: `git revert --no-edit cb0b5d40e`, push, publish via Lovable deploy.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] User Management main page: compact list + user search — STATUS: IN-PROGRESS (committed; live check pending)
 - Jordan, live call 12:13 AM PT 2026-12-09 (+ search added 12:14 AM PT), named ship. Direct edit, no Lovable prompt. Andy ping skipped per Jordan.
 - Spacing (standard, non-Duo layout): card header padding p-4 md:p-6 -> p-3 md:px-4 md:py-3, header inner gap-3 -> gap-2; card content px-2 sm:px-6 -> px-2 pb-3 sm:px-4; tabs row mb-4 -> mb-2; table header cells h-12 -> h-9 (px-4 -> px-3); body cells p-4 -> py-2 px-3; avatar h-10 w-10 -> h-9 w-9; Certifications section pt-6 -> pt-3.
