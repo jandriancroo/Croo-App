@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Employee profile redesign (frozen header strip, AKA nickname, tabs Work/Pay/Location Access/Records/Admin, PIN card in Work) — STATUS: IN-PROGRESS (built, not published)
+- Files changed: src/components/users/EmployeeProfileDialog.tsx (layout), src/components/users/EmployeeProfileDialog.locationAccess.test.tsx (delete-position test updated to Admin tab; header/AKA/Admin-tab tests added), SHARED_WORKSPACE/HANDOFF.md.
+- UI layout only, no DB change — reused existing profiles.nickname (already in PROFILE_SAFE_COLUMNS). The nickname mini-dialog saves only `profiles.nickname` for that person; Save Changes still sends the (now in-sync) nickname state.
+- Header strip (fixed): photo, name (inline edit), AKA nickname / "+ add nickname", role + status pills, member since, phone (tel: link, inline edit), Details toggle → Email + Birthday.
+- Tabs: Work (role, Punch Clock PINs card: 6-digit field + 4-digit legacy, hours, original shifts), Pay (wage block), Location Access, Records (write-ups/signed docs, Hiring Documents, Employee Notes), Admin (controls + Permanently delete last). All tab panels stay mounted (forceMount), so Location Access loads/saves as before. Visibility rules unchanged.
+- Hiring Documents + Employee Notes live in Records.
+- Open: wage DB scope hole (get_current_wage / get_current_wages_batch not company-scoped) untouched by design; $15.00 default display for blank wage untouched; My Team page shows full phones (unchanged).
+- Do not touch: EmployeeNewPinField internals, PIN RPCs, wage functions.
+- Undo: revert this commit (single-file UI change + test + handoff).
+
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] 6-digit PIN admin tools (eye/edit/generate), DB-wide uniqueness, store-add collision check, PIN wipe on delete — STATUS: DONE (published to croohq.com build 26.12.08.2307, ~11:07 PM PT 2026-12-08)
 - Live-DB verification by Ryan in Sandbox (rolled-back SQL block): scope (super yes, Sandbox admin yes, other-company org admin no, team member no, admin on super admin no), reveal revealed/not_viewable + 2 log rows, generate valid+free (~4-8 s), save ~4 s, duplicate refused on admin edit / admin setter / My Punch PIN card, store-add collision refused (readable and hash-only), delete wipes all PIN columns + audit row + punches kept, restore gets new 4-digit. Tablet/4-digit function definitions byte-identical (md5) before/after.
 - Files: `drizzle/migrations/0135_six_digit_pin_admin_tools.sql`, `0136_six_digit_pin_audit_actions.sql`, tool-managed journal/snapshots, regenerated `src/integrations/supabase/types.ts`; `SHARED_WORKSPACE/undo/0135_six_digit_pin_admin_tools.down.sql` (saved only, NOT run); `src/components/users/EmployeeNewPinField.tsx`, `EmployeeProfileDialog.tsx`, `EmployeeNewPinField.test.tsx`, `PinSetterFeedback.test.tsx`, `src/lib/permDeleteEmployee.test.ts`, `AGENTS.md`, `roadmap.md`, this handoff.

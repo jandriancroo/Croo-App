@@ -42,7 +42,10 @@ import {
   User,
   UserCog,
   Shield,
+  Pencil,
+  Phone,
 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import PermanentDeleteEmployeeDialog from './PermanentDeleteEmployeeDialog';
 import { canPermanentlyDelete } from '@/lib/permanentDelete';
 
@@ -234,6 +237,30 @@ export function EmployeeProfileDialog({
   const [tempImageSrc, setTempImageSrc] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
   const [i9RequestOpen, setI9RequestOpen] = useState(false);
+  // Layout-only state: tabs, header inline edits and the nickname mini-dialog.
+  const [tab, setTab] = useState('work');
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(false);
+  const [nickDialogOpen, setNickDialogOpen] = useState(false);
+  const [nickDraft, setNickDraft] = useState('');
+  const [nickSaving, setNickSaving] = useState(false);
+  useEffect(() => {
+    setTab('work'); setDetailsOpen(false); setEditingName(false); setEditingPhone(false); setNickDialogOpen(false);
+  }, [user?.id]);
+  const openNickDialog = () => { setNickDraft(nickname); setNickDialogOpen(true); };
+  const saveNickname = async () => {
+    if (!user) return;
+    setNickSaving(true);
+    const value = nickDraft.trim() || null;
+    const { error } = await supabase.from('profiles').update({ nickname: value }).eq('id', user.id);
+    setNickSaving(false);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    setNickname(value || '');
+    setNickDialogOpen(false);
+    toast({ title: 'Nickname saved' });
+    onUserUpdated();
+  };
 
   // Initialize form when user changes
   useEffect(() => {
@@ -606,19 +633,22 @@ export function EmployeeProfileDialog({
 
   const Head = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <div className={className}>{children}</div> : <DialogHeader className={className}>{children}</DialogHeader>;
   const Title = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <h2 className={`font-semibold leading-none tracking-tight ${className || ''}`}>{children}</h2> : <DialogTitle className={className}>{children}</DialogTitle>;
+  const showPay = isAdmin || currentUser?.id === user.id;
+  const showAccess = accessLocations.length > 0 && isAdmin;
+  const tabPanel = "mt-4 space-y-4 data-[state=inactive]:hidden";
   const inner = (
     <>
-          <Head className="flex-shrink-0 pb-4 border-b border-border">
-            <Title className="text-lg">Employee Profile</Title>
+          <Head className="sr-only">
+            <Title>Employee Profile</Title>
           </Head>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain py-4 space-y-6">
-            {/* Header with Avatar and Basic Info */}
-            <div className="flex items-start gap-4">
+          {/* Frozen header strip */}
+          <div className="flex-shrink-0 pb-3 border-b border-border">
+            <div className="flex items-start gap-3">
               <div className="relative">
-                <Avatar className="h-20 w-20 ring-2 ring-border">
+                <Avatar className="h-14 w-14 ring-2 ring-border">
                   <AvatarImage src={profilePhotoUrl || undefined} />
-                  <AvatarFallback className="text-2xl bg-muted text-muted-foreground">
+                  <AvatarFallback className="text-lg bg-muted text-muted-foreground">
                     {fullName?.charAt(0) || user.email.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
@@ -642,8 +672,39 @@ export function EmployeeProfileDialog({
                   </>
                 )}
               </div>
-
-              <div className="flex-1 space-y-2">
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center gap-1 min-w-0">
+                  {editingName && canEdit ? (
+                    <Input autoFocus aria-label="Full Name" value={fullName}
+                      onChange={(e) => { setFullName(e.target.value); setHasChanges(true); }}
+                      onBlur={() => setEditingName(false)}
+                      onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setEditingName(false); } }}
+                      className="h-9 text-base font-semibold bg-background" />
+                  ) : (
+                    <>
+                      <p className="text-lg font-semibold text-foreground truncate">{fullName || user.email}</p>
+                      {canEdit && (
+                        <Button variant="ghost" size="icon-sm" aria-label="Edit full name" onClick={() => setEditingName(true)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+                {nickname ? (
+                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                    <span>AKA “{nickname}”</span>
+                    {canEdit && (
+                      <Button variant="ghost" size="icon-sm" aria-label="Edit nickname" onClick={openNickDialog}>
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </div>
+                ) : canEdit ? (
+                  <button type="button" onClick={openNickDialog} className="text-sm text-muted-foreground underline decoration-dashed underline-offset-4 min-h-8">
+                    + add nickname
+                  </button>
+                ) : null}
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant={getRoleBadgeVariant(role)} className="gap-1">
                     {getRoleIcon(role)}
@@ -651,55 +712,42 @@ export function EmployeeProfileDialog({
                   </Badge>
                   <Badge variant={statusDisplay.variant}>{statusDisplay.label}</Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">{user.email}</p>
-                <p className="text-xs text-muted-foreground">
-                  Member since {new Date(user.created_at).toLocaleDateString()}
-                </p>
-              </div>
-            </div>
-
-            {/* Editable Fields */}
-            <div className="grid gap-4">
-              {/* Name */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">Full Name</Label>
-                <Input
-                  value={fullName}
-                  onChange={(e) => { setFullName(e.target.value); setHasChanges(true); }}
-                  disabled={!canEdit}
-                  className="bg-background"
-                />
-              </div>
-
-              {/* Nickname */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">Nickname</Label>
-                <Input
-                  value={nickname}
-                  onChange={(e) => { setNickname(e.target.value); setHasChanges(true); }}
-                  disabled={!canEdit}
-                  placeholder="Preferred first name (optional)"
-                  className="bg-background"
-                />
-                <p className="text-xs text-muted-foreground">If set, replaces first name in display</p>
-              </div>
-
-              {/* Phone & Birthday Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium text-foreground">Phone Number</Label>
-                  <Input
-                    type="tel"
-                    value={phoneNumber}
-                    onChange={(e) => { setPhoneNumber(e.target.value); setHasChanges(true); }}
-                    disabled={!canEdit}
-                    placeholder="(555) 123-4567"
-                    className="bg-background"
-                  />
+                <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-muted-foreground">
+                  <span>Member since {new Date(user.created_at).toLocaleDateString()}</span>
+                  <span className="flex items-center gap-1">
+                    <Phone className="h-3 w-3" />
+                    {editingPhone && canEdit ? (
+                      <Input autoFocus type="tel" aria-label="Phone Number" value={phoneNumber}
+                        onChange={(e) => { setPhoneNumber(e.target.value); setHasChanges(true); }}
+                        onBlur={() => setEditingPhone(false)}
+                        onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setEditingPhone(false); } }}
+                        placeholder="(555) 123-4567" className="h-8 w-40 bg-background" />
+                    ) : phoneNumber ? (
+                      <a href={`tel:${phoneNumber}`} className="text-foreground underline-offset-2 hover:underline">{phoneNumber}</a>
+                    ) : (
+                      <span>No phone</span>
+                    )}
+                    {canEdit && !editingPhone && (
+                      <Button variant="ghost" size="icon-sm" aria-label="Edit phone number" onClick={() => setEditingPhone(true)}>
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                    )}
+                  </span>
                 </div>
-
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium text-foreground">Birthday</Label>
+              </div>
+              <Button variant="ghost" size="sm" className="flex-shrink-0 gap-1 min-h-11" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(v => !v)}>
+                Details
+                <AccessChevron className={cn('h-4 w-4 transition-transform', detailsOpen && 'rotate-180')} />
+              </Button>
+            </div>
+            {detailsOpen && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Email</Label>
+                  <p className="text-sm text-foreground break-all">{user.email}</p>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Birthday</Label>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
@@ -728,11 +776,37 @@ export function EmployeeProfileDialog({
                   </Popover>
                 </div>
               </div>
+            )}
+          </div>
 
-              {/* PIN & Wage Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label className="text-sm font-medium text-foreground">Punch Clock PIN</Label>
+          <div className="flex-1 overflow-y-auto overscroll-contain pb-4">
+            <Tabs value={tab} onValueChange={setTab}>
+              <div className="sticky top-0 z-10 bg-background pt-3 pb-1">
+                <TabsList className="flex w-full justify-start overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
+                  <TabsTrigger value="work">Work</TabsTrigger>
+                  {showPay && <TabsTrigger value="pay">Pay</TabsTrigger>}
+                  {showAccess && <TabsTrigger value="access">Location Access</TabsTrigger>}
+                  <TabsTrigger value="records">Records</TabsTrigger>
+                  {isAdmin && <TabsTrigger value="admin">Admin</TabsTrigger>}
+                </TabsList>
+              </div>
+
+              <TabsContent value="work" forceMount className={tabPanel}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium text-foreground">Role</Label>
+                    <div>
+                      <Badge variant={getRoleBadgeVariant(role)} className="gap-1">
+                        {getRoleIcon(role)}
+                        {getRoleDisplayName(role)}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border p-3 space-y-3">
+                    <p className="text-sm font-semibold text-foreground">Punch Clock PINs</p>
+                    <EmployeeNewPinField userId={user.id} canManage={isAdmin && currentUser?.id !== user.id} fullName={fullName || user.full_name || user.email} open={open} />
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium text-foreground">4-digit (legacy)</Label>
                   <Input
                     type="text"
                     maxLength={4}
@@ -746,12 +820,29 @@ export function EmployeeProfileDialog({
                     placeholder="0000"
                     className="text-center tracking-widest font-mono bg-background"
                   />
-                  <p className="text-xs text-muted-foreground">4-digit PIN for punch clock</p>
+                      <p className="text-xs text-muted-foreground">4-digit PIN for punch clock</p>
+                    </div>
+                  </div>
                 </div>
+              {/* Hours Info (Read-only) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                  <Label className="text-xs text-muted-foreground">Paid Hours (YTD)</Label>
+                  <p className="text-lg font-semibold text-foreground">{user.paid_hours || 0}h</p>
+                </div>
+                <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                  <Label className="text-xs text-muted-foreground">Unpaid Hours (YTD)</Label>
+                  <p className="text-lg font-semibold text-foreground">{user.unpaid_hours || 0}h</p>
+                </div>
+              </div>
 
-                <EmployeeNewPinField userId={user.id} canManage={isAdmin && currentUser?.id !== user.id} fullName={fullName || user.full_name || user.email} open={open} />
+              {isManager && currentLocationId && (
+                <OriginalShiftsTile userId={user.id} locationId={currentLocationId} />
+              )}
+              </TabsContent>
 
-
+              {showPay && (
+                <TabsContent value="pay" forceMount className={tabPanel}>
                 {(isAdmin || currentUser?.id === user.id) && (
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-foreground">Hourly Wage</Label>
@@ -790,69 +881,11 @@ export function EmployeeProfileDialog({
                     )}
                   </div>
                 )}
-              </div>
-
-              {/* Hours Info (Read-only) */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                  <Label className="text-xs text-muted-foreground">Paid Hours (YTD)</Label>
-                  <p className="text-lg font-semibold text-foreground">{user.paid_hours || 0}h</p>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                  <Label className="text-xs text-muted-foreground">Unpaid Hours (YTD)</Label>
-                  <p className="text-lg font-semibold text-foreground">{user.unpaid_hours || 0}h</p>
-                </div>
-              </div>
-
-              {isManager && currentLocationId && (
-                <OriginalShiftsTile userId={user.id} locationId={currentLocationId} />
+                </TabsContent>
               )}
 
-
-
-              {/* Admin Actions */}
-              {isAdmin && (
-                <div className="space-y-3">
-                  <Label className="text-sm font-medium text-foreground">Admin Controls</Label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Select value={role} onValueChange={handleRoleChange}>
-                      <SelectTrigger className="bg-background">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="team_member">Team Member</SelectItem>
-                        <SelectItem value="shift_manager_in_training">Shift Manager in Training</SelectItem>
-                        <SelectItem value="scheduling_manager">Scheduling Manager</SelectItem>
-                        <SelectItem value="shift_manager">Shift Manager</SelectItem>
-                        <SelectItem value="manager">Manager</SelectItem>
-                        <SelectItem value="admin">Admin</SelectItem>
-                        <SelectItem value="org_admin">Org Admin</SelectItem>
-                      </SelectContent>
-                    </Select>
-
-                    <Button variant="outline" onClick={handleToggleStatus}>
-                      {isActive ? 'Deactivate' : 'Activate'}
-                    </Button>
-
-                    <Button variant="outline" onClick={() => { onOpenChange(false); onResendInvite(user); }}>
-                      Re-invite
-                    </Button>
-
-                    <Button variant="outline" disabled={resettingPassword} onClick={() => { onOpenChange(false); onResetPassword(user.id, user.full_name || user.email); }}>
-                      <Key className="h-4 w-4 mr-2" />
-                      Reset Password
-                    </Button>
-
-                    <Button variant="outline" onClick={() => { onOpenChange(false); onSetTempPassword(user); }}>
-                      <Key className="h-4 w-4 mr-2" />
-                      Set Temp Password
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Location Access */}
-              {accessLocations.length > 0 && isAdmin && (
+              {showAccess && (
+                <TabsContent value="access" forceMount className={tabPanel}>
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-medium text-foreground">Location Access</Label>
@@ -909,10 +942,33 @@ export function EmployeeProfileDialog({
                     </div>
                   </TooltipProvider>
                 </div>
+                </TabsContent>
               )}
 
-              {/* Employee Notes */}
-              <div className="space-y-3 pt-4 border-t border-border">
+              <TabsContent value="records" forceMount className={cn(tabPanel, 'space-y-6')}>
+                <section className="space-y-2">
+                  <h3 className="text-sm font-semibold text-foreground">Write-ups &amp; signed documents</h3>
+                  <EmployeeRecordsSection userId={user.id} employeeName={user.full_name || user.email} />
+                </section>
+                {canEdit && (
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold text-foreground">Hiring documents</h3>
+                  <I9DocumentsSection userId={user.id} employeeName={user.full_name || user.email} />
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full gap-2"
+                      onClick={() => setI9RequestOpen(true)}
+                    >
+                      <Shield className="h-4 w-4" />
+                      Request Hiring Documents
+                    </Button>
+                  </div>
+                  </section>
+                )}
+                <section>
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <Label className="text-sm font-medium text-foreground flex items-center gap-2">
                     <FileText className="h-4 w-4" />
@@ -963,28 +1019,66 @@ export function EmployeeProfileDialog({
                   )}
                 </div>
               </div>
+                </section>
+              </TabsContent>
 
-              {/* Employee Records (Corrective Actions + Signed Documents) */}
-              {user && <EmployeeRecordsSection userId={user.id} employeeName={user.full_name || user.email} />}
+              {isAdmin && (
+                <TabsContent value="admin" forceMount className={tabPanel} data-testid="admin-tab-panel">
+                  <div className="space-y-3">
+                  <Label className="text-sm font-medium text-foreground">Admin Controls</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select value={role} onValueChange={handleRoleChange}>
+                      <SelectTrigger className="bg-background">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="team_member">Team Member</SelectItem>
+                        <SelectItem value="shift_manager_in_training">Shift Manager in Training</SelectItem>
+                        <SelectItem value="scheduling_manager">Scheduling Manager</SelectItem>
+                        <SelectItem value="shift_manager">Shift Manager</SelectItem>
+                        <SelectItem value="manager">Manager</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                        <SelectItem value="org_admin">Org Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
 
-              {/* Hiring Documents Section */}
-              {user && canEdit && (
-                <>
-                  <I9DocumentsSection userId={user.id} employeeName={user.full_name || user.email} />
-                  <div className="pt-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full gap-2"
-                      onClick={() => setI9RequestOpen(true)}
-                    >
-                      <Shield className="h-4 w-4" />
-                      Request Hiring Documents
+                    <Button variant="outline" onClick={handleToggleStatus}>
+                      {isActive ? 'Deactivate' : 'Activate'}
+                    </Button>
+
+                    <Button variant="outline" onClick={() => { onOpenChange(false); onResendInvite(user); }}>
+                      Re-invite
+                    </Button>
+
+                    <Button variant="outline" disabled={resettingPassword} onClick={() => { onOpenChange(false); onResetPassword(user.id, user.full_name || user.email); }}>
+                      <Key className="h-4 w-4 mr-2" />
+                      Reset Password
+                    </Button>
+
+                    <Button variant="outline" onClick={() => { onOpenChange(false); onSetTempPassword(user); }}>
+                      <Key className="h-4 w-4 mr-2" />
+                      Set Temp Password
                     </Button>
                   </div>
-                </>
+                  </div>
+                  {isAdmin && !isActive && canPermanentlyDelete({ id: currentUser?.id, role: viewerRole }, { id: user.id, is_active: user.is_active, role: user.role, deleted_at: (user as any).deleted_at }) && (
+                    <div className="border-t border-border pt-3">
+          <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setPermDeleteOpen(true)}>
+            <Trash2 className="h-4 w-4 mr-2" />
+            Permanently delete
+          </Button>
+          <PermanentDeleteEmployeeDialog
+            open={permDeleteOpen}
+            onOpenChange={setPermDeleteOpen}
+            userId={user.id}
+            fullName={user.full_name || user.email}
+            onDeleted={() => { onOpenChange(false); onUserUpdated(); }}
+          />
+          </div>
+                  )}
+                </TabsContent>
               )}
-            </div>
+            </Tabs>
           </div>
 
           {/* Save Button */}
@@ -1006,22 +1100,6 @@ export function EmployeeProfileDialog({
               </Button>
             </div>
           )}
-      {/* Permanently delete: always the last row of the card */}
-      {isAdmin && !isActive && canPermanentlyDelete({ id: currentUser?.id, role: viewerRole }, { id: user.id, is_active: user.is_active, role: user.role, deleted_at: (user as any).deleted_at }) && (
-        <div className="flex-shrink-0 border-t border-border pt-3 pb-3">
-          <Button variant="outline" className="w-full text-destructive hover:text-destructive" onClick={() => setPermDeleteOpen(true)}>
-            <Trash2 className="h-4 w-4 mr-2" />
-            Permanently delete
-          </Button>
-          <PermanentDeleteEmployeeDialog
-            open={permDeleteOpen}
-            onOpenChange={setPermDeleteOpen}
-            userId={user.id}
-            fullName={user.full_name || user.email}
-            onDeleted={() => { onOpenChange(false); onUserUpdated(); }}
-          />
-        </div>
-      )}
     </>
   );
 
@@ -1029,7 +1107,7 @@ export function EmployeeProfileDialog({
     <>
       {dock ? <div className="duo-emp-dock flex flex-col">{inner}</div> : (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="duo-slide max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <DialogContent className="duo-slide w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
           {inner}
         </DialogContent>
       </Dialog>
@@ -1061,6 +1139,20 @@ export function EmployeeProfileDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <Dialog open={nickDialogOpen} onOpenChange={setNickDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Nickname</DialogTitle></DialogHeader>
+          <div className="space-y-2">
+            <Input autoFocus aria-label="Nickname" value={nickDraft} onChange={(e) => setNickDraft(e.target.value)}
+              placeholder="Preferred first name (optional)" className="bg-background" />
+            <p className="text-xs text-muted-foreground">If set, replaces first name in display</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setNickDialogOpen(false)} disabled={nickSaving}>Cancel</Button>
+            <Button onClick={saveNickname} disabled={nickSaving}>{nickSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <ImageCropDialog
         open={cropDialogOpen}
         onOpenChange={setCropDialogOpen}

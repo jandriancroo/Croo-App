@@ -150,11 +150,35 @@ describe('self-profile screens', () => {
     expect(screen.queryByRole('checkbox', { name: /Can clock in/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Location Access')).not.toBeInTheDocument(); expect(state.writes).toEqual([]);
   });
-  it('inactive person: Permanently delete renders after the Save Changes block', async () => {
+  it('inactive person: Permanently delete is the last item in the Admin tab', async () => {
     await openDialog({ ...employee, is_active: false });
     const del = await screen.findByRole('button', { name: 'Permanently delete' });
-    const save = screen.getByRole('button', { name: 'Save Changes' });
-    expect(save.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const panel = screen.getByTestId('admin-tab-panel');
+    expect(panel).toContainElement(del);
+    const buttons = Array.from(panel.querySelectorAll('button'));
+    expect(buttons[buttons.length - 1]).toBe(del);
+  });
+});
+describe('profile header strip and tabs', () => {
+  it('shows "+ add nickname" when no nickname is set', async () => {
+    await openDialog();
+    expect(screen.getByRole('button', { name: '+ add nickname' })).toBeInTheDocument();
+    expect(screen.queryByText(/^AKA/)).not.toBeInTheDocument();
+  });
+  it('shows AKA “X” when a nickname is set', async () => {
+    await openDialog({ ...employee, nickname: 'Fixie' });
+    expect(screen.getByText('AKA “Fixie”')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ add nickname' })).not.toBeInTheDocument();
+  });
+  it('Admin tab is present for admins and absent for non-admins', async () => {
+    await openDialog();
+    expect(screen.getByRole('tab', { name: 'Admin' })).toBeInTheDocument();
+    cleanup(); state.role = 'team_member';
+    render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={employee} availableLocations={[]}
+      currentLocationId="a" onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
+    await screen.findByRole('tab', { name: 'Work' });
+    expect(screen.queryByRole('tab', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-tab-panel')).not.toBeInTheDocument();
   });
 });
 
