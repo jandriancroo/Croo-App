@@ -4,3 +4,6 @@ UI-only; no database change, nothing to roll back in the DB.
 2. Publish to croohq.com.
 3. Check: profile opens as the single long page with the 'Employee Profile' title; 6-digit PIN tools (eye/edit/generate) still present (they shipped earlier in 630767c0a and are not part of this revert).
 Do not revert 630767c0a/0135/0136 as part of this.
+
+## Header "mockup E" (2026-12-09, commit 5bc48a2c3)
+UI-only. Undo: `git revert --no-edit 5bc48a2c3`, push to main, publish via Lovable deploy. Restores the previous header (role label/pill row, Details toggle). No database change.

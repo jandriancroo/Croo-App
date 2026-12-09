@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Employee profile header "mockup E" — STATUS: DONE (commit 5bc48a2c3; publish/live build recorded in the final report)
+- Jordan, live call 12:11 AM PT 2026-12-09, named ship. SUPERSEDES the earlier header layout descriptions (role label/pill row, Details toggle) — the "header on hold" note in the entry below is now resolved.
+- Header (src/components/users/EmployeeProfileDialog.tsx only): avatar left (h-16 mobile / h-20 desktop) as a "View photo" button that opens a zoom Dialog (photo, or large initials when no photo); separate camera button (aria-label "Change photo", upload only, never zooms); read-only status pill (outline Badge) centered under the avatar; vertical border-border divider; name block = line 1 dashed name + AKA "nickname" (both open the existing "Edit name" dialog, canEdit gating unchanged), line 2 role pill (getRoleBadgeVariant) + hourly wage beside it, then Member since, phone (existing inline edit, unchanged), then email + birthday always visible (birthday keeps its Popover/Calendar editor). Details toggle and detailsOpen state removed.
+- Wage rule: one shared `canViewPay = isAdmin || currentUser?.id === user.id` (the exact condition the Work tab already used) and one `wageText`; the header wage AND the Work-tab Hourly Wage block both use them. A non-admin viewing someone else's profile sees no wage anywhere (test added). Edit/History/Toast controls stay in the Work tab only.
+- Not touched: useUserManagementData, punch clock, PIN code/RPCs, wage functions/RLS, Work-tab logic, any data. No DB change.
+- Tests: EmployeeProfileDialog.locationAccess.test.tsx updated + 2 new (wage visibility admin/other/self; zoom vs camera); users/ suite 51/51; tsc clean.
+- Undo: `git revert --no-edit 5bc48a2c3`, push, publish from Lovable (deploy). Frontend only.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Location Access picker: inactive stores removed from availableLocations — STATUS: DONE (published to croohq.com build 26.12.09.0006, built 12:06 AM PT 2026-12-09; Lovable deploy started ~12:10 AM PT since it did not auto-publish)
 - Jordan, live call 12:01 AM PT 2026-12-09: direct edit, no Lovable prompt.
 - Bug: the page-level store list `availableLocations` in src/hooks/useUserManagementData.tsx read every store with no active filter; EmployeeProfileDialog merges it into `accessLocations` ([...scopeLocations, ...availableLocations]), so inactive stores showed in the picker even though scopeLocations already used .eq('is_active', true).
