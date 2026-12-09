@@ -160,15 +160,68 @@ describe('self-profile screens', () => {
   });
 });
 describe('profile header strip and tabs', () => {
-  it('shows "+ add nickname" when no nickname is set', async () => {
-    await openDialog();
-    expect(screen.getByRole('button', { name: '+ add nickname' })).toBeInTheDocument();
-    expect(screen.queryByText(/^AKA/)).not.toBeInTheDocument();
-  });
-  it('shows AKA “X” when a nickname is set', async () => {
-    await openDialog({ ...employee, nickname: 'Fixie' });
-    expect(screen.getByText('AKA “Fixie”')).toBeInTheDocument();
+  it('header: role label above a dashed name button, status pill on the name line, no pencils, no "+ add nickname"', async () => {
+    await openDialog({ ...employee, role: 'shift_manager' });
+    expect(screen.getByTestId('header-role-label')).toHaveTextContent('Shift Manager');
+    expect(screen.getByRole('button', { name: 'Edit name' })).toHaveTextContent('Fixture Employee');
     expect(screen.queryByRole('button', { name: '+ add nickname' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit full name' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^AKA/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add phone number' })).toHaveTextContent('+ add phone');
+  });
+  it('shows AKA “X” beside the name and it opens the same dialog', async () => {
+    await openDialog({ ...employee, nickname: 'Fixie' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit nickname' }));
+    expect(await screen.findByRole('dialog', { name: 'Edit name' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Nickname/)).toHaveValue('Fixie');
+  });
+  it('clicking the name opens "Edit name" with both fields and saves both in one profiles update', async () => {
+    await openDialog({ ...employee, nickname: 'Fixie' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    await screen.findByRole('dialog', { name: 'Edit name' });
+    const full = screen.getByLabelText('Full name');
+    const nick = screen.getByLabelText(/^Nickname/);
+    expect(full).toHaveValue('Fixture Employee');
+    fireEvent.change(full, { target: { value: '  Fixture Renamed ' } });
+    fireEvent.change(nick, { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(state.writes).toContainEqual(expect.objectContaining({ table: 'profiles', action: 'update', payload: { full_name: 'Fixture Renamed', nickname: null } })));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit name' })).toHaveTextContent('Fixture Renamed'));
+  });
+  it('blank full name is refused in the dialog', async () => {
+    await openDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    await screen.findByRole('dialog', { name: 'Edit name' });
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: '   ' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(state.writes).toEqual([]);
+  });
+  it('phone: Enter saves only phone_number, unchanged saves nothing, Escape cancels', async () => {
+    await openDialog({ ...employee, phone_number: '(555) 000-1111' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit phone number' }));
+    let input = screen.getByLabelText('Phone Number');
+    fireEvent.keyDown(input, { key: 'Enter' }); fireEvent.blur(input);
+    expect(state.writes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit phone number' }));
+    input = screen.getByLabelText('Phone Number');
+    fireEvent.change(input, { target: { value: '(555) 999-2222' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(state.writes).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Edit phone number' })).toHaveTextContent('(555) 000-1111');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit phone number' }));
+    input = screen.getByLabelText('Phone Number');
+    fireEvent.change(input, { target: { value: '(555) 999-2222' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(state.writes).toEqual([expect.objectContaining({ table: 'profiles', action: 'update', payload: { phone_number: '(555) 999-2222' } })]));
+  });
+  it('non-editors see plain name and phone (no buttons)', async () => {
+    state.role = 'team_member';
+    render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={{ ...employee, id: 'someone-else', phone_number: '(555) 000-1111' }} availableLocations={[]}
+      currentLocationId="a" onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
+    await screen.findByRole('tab', { name: 'Work' });
+    expect(screen.queryByRole('button', { name: 'Edit name' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit phone number' })).not.toBeInTheDocument();
+    expect(screen.getByText('(555) 000-1111')).toBeInTheDocument();
   });
   it('Admin tab is present for admins and absent for non-admins', async () => {
     await openDialog();

@@ -42,7 +42,6 @@ import {
   User,
   UserCog,
   Shield,
-  Pencil,
   Phone,
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -237,28 +236,53 @@ export function EmployeeProfileDialog({
   const [tempImageSrc, setTempImageSrc] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
   const [i9RequestOpen, setI9RequestOpen] = useState(false);
-  // Layout-only state: tabs, header inline edits and the nickname mini-dialog.
+  // Layout-only state: tabs, the "Edit name" dialog and the inline phone edit.
   const [tab, setTab] = useState('work');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [editingName, setEditingName] = useState(false);
   const [editingPhone, setEditingPhone] = useState(false);
-  const [nickDialogOpen, setNickDialogOpen] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState('');
+  const [phoneSaving, setPhoneSaving] = useState(false);
+  const phoneCancelled = useRef(false);
+  const [nameDialogOpen, setNameDialogOpen] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const [nickDraft, setNickDraft] = useState('');
-  const [nickSaving, setNickSaving] = useState(false);
+  const [nameSaving, setNameSaving] = useState(false);
   useEffect(() => {
-    setTab('work'); setDetailsOpen(false); setEditingName(false); setEditingPhone(false); setNickDialogOpen(false);
+    setTab('work'); setDetailsOpen(false); setEditingPhone(false); setNameDialogOpen(false);
   }, [user?.id]);
-  const openNickDialog = () => { setNickDraft(nickname); setNickDialogOpen(true); };
-  const saveNickname = async () => {
+  const openNameDialog = () => { setNameDraft(fullName); setNickDraft(nickname); setNameDialogOpen(true); };
+  // Same profiles row update Save Changes uses for full_name/nickname (same RLS; the DB
+  // name-normalize trigger still recases), limited to these two columns.
+  const saveNameDialog = async () => {
     if (!user) return;
-    setNickSaving(true);
-    const value = nickDraft.trim() || null;
-    const { error } = await supabase.from('profiles').update({ nickname: value }).eq('id', user.id);
-    setNickSaving(false);
+    const nextName = nameDraft.trim();
+    if (!nextName) { toast({ title: 'Error', description: 'Name is required', variant: 'destructive' }); return; }
+    const nextNick = nickDraft.trim() || null;
+    setNameSaving(true);
+    const { data, error } = await supabase.from('profiles').update({ full_name: nextName, nickname: nextNick })
+      .eq('id', user.id).select('full_name, nickname').single();
+    setNameSaving(false);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    setNickname(value || '');
-    setNickDialogOpen(false);
-    toast({ title: 'Nickname saved' });
+    setFullName((data as any)?.full_name ?? nextName);
+    setNickname((data as any)?.nickname ?? nextNick ?? '');
+    setNameDialogOpen(false);
+    toast({ title: 'Name saved' });
+    onUserUpdated();
+  };
+  const startPhoneEdit = () => { phoneCancelled.current = false; setPhoneDraft(phoneNumber); setEditingPhone(true); };
+  // Same profiles.phone_number write Save Changes uses (trimmed, blank clears); no new rules.
+  const commitPhone = async () => {
+    if (!user || phoneCancelled.current) return;
+    const prev = phoneNumber;
+    const next = phoneDraft.trim();
+    setEditingPhone(false);
+    if (next === prev.trim()) return;
+    setPhoneNumber(next);
+    setPhoneSaving(true);
+    const { error } = await supabase.from('profiles').update({ phone_number: next || null }).eq('id', user.id);
+    setPhoneSaving(false);
+    if (error) { setPhoneNumber(prev); toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Phone saved' });
     onUserUpdated();
   };
 
@@ -643,11 +667,11 @@ export function EmployeeProfileDialog({
 
           {/* Frozen header strip */}
           <div className={cn('flex-shrink-0 pb-3 border-b border-border', !dock && 'pr-10')}>
-            <div className="flex items-start gap-3">
-              <div className="relative">
-                <Avatar className="h-14 w-14 ring-2 ring-border">
-                  <AvatarImage src={profilePhotoUrl || undefined} />
-                  <AvatarFallback className="text-lg bg-muted text-muted-foreground">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="relative flex-shrink-0">
+                <Avatar data-hdr-avatar className="h-16 w-16 ring-2 ring-border">
+                  <AvatarImage src={profilePhotoUrl || undefined} className="object-cover" />
+                  <AvatarFallback className="text-xl bg-muted text-muted-foreground">
                     {fullName?.charAt(0) || user.email.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
@@ -662,88 +686,74 @@ export function EmployeeProfileDialog({
                     />
                     <Button size="icon-sm"
                       variant="secondary"
-                      className="absolute -bottom-1 -right-1 rounded-full"
+                      aria-label="Change photo"
+                      className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full ring-2 ring-background"
                       onClick={() => photoInputRef.current?.click()}
                       disabled={uploadingPhoto}
                     >
-                      <Camera className="h-4 w-4" />
+                      <Camera className="h-3.5 w-3.5" />
                     </Button>
                   </>
                 )}
               </div>
-              <div className="flex-1 min-w-0 space-y-1">
-                <div className="flex items-center gap-1 min-w-0">
-                  {editingName && canEdit ? (
-                    <Input autoFocus aria-label="Full Name" value={fullName}
-                      onChange={(e) => { setFullName(e.target.value); setHasChanges(true); }}
-                      onBlur={() => setEditingName(false)}
-                      onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setEditingName(false); } }}
-                      className="h-9 text-base font-semibold bg-background" />
+              <div className="flex-1 min-w-0">
+                <p data-testid="header-role-label" className="text-[11px] font-medium uppercase tracking-wide leading-none text-muted-foreground">{getRoleDisplayName(role)}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {canEdit ? (
+                    <button type="button" aria-label="Edit name" onClick={openNameDialog}
+                      className="max-w-full text-left text-lg font-semibold leading-tight text-foreground break-words cursor-pointer rounded-sm underline decoration-dashed decoration-muted-foreground/60 underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {fullName || user.email}
+                    </button>
                   ) : (
-                    <>
-                      <p className="text-lg font-semibold text-foreground truncate">{fullName || user.email}</p>
-                      {canEdit && (
-                        <Button variant="ghost" size="icon-sm" aria-label="Edit full name" onClick={() => setEditingName(true)}>
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </>
+                    <p className="text-lg font-semibold leading-tight text-foreground break-words">{fullName || user.email}</p>
                   )}
+                  {nickname && (canEdit ? (
+                    <button type="button" aria-label="Edit nickname" onClick={openNameDialog}
+                      className="text-sm text-muted-foreground cursor-pointer rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      AKA “{nickname}”
+                    </button>
+                  ) : (
+                    <span className="text-sm text-muted-foreground">AKA “{nickname}”</span>
+                  ))}
+                  <Badge variant={statusDisplay.variant} className="shrink-0">{statusDisplay.label}</Badge>
                 </div>
-                {nickname ? (
-                  <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                    <span>AKA “{nickname}”</span>
-                    {canEdit && (
-                      <Button variant="ghost" size="icon-sm" aria-label="Edit nickname" onClick={openNickDialog}>
-                        <Pencil className="h-3 w-3" />
-                      </Button>
-                    )}
-                  </div>
-                ) : canEdit ? (
-                  <button type="button" onClick={openNickDialog} className="text-sm text-muted-foreground underline decoration-dashed underline-offset-4 min-h-8">
-                    + add nickname
-                  </button>
-                ) : null}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant={getRoleBadgeVariant(role)} className="gap-1">
-                    {getRoleIcon(role)}
-                    {getRoleDisplayName(role)}
-                  </Badge>
-                  <Badge variant={statusDisplay.variant}>{statusDisplay.label}</Badge>
-                </div>
-                <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-xs text-muted-foreground">
-                  <span>Member since {new Date(user.created_at).toLocaleDateString()}</span>
-                  <span className="flex items-center gap-1">
-                    <Phone className="h-3 w-3" />
+                <p className="mt-1 text-xs leading-none text-muted-foreground">Member since {new Date(user.created_at).toLocaleDateString()}</p>
+                <div className="mt-1 flex items-center justify-between gap-2 min-h-7">
+                  <div className="flex items-center gap-1 min-w-0 text-xs">
+                    <Phone className="h-3 w-3 shrink-0 text-muted-foreground" />
                     {editingPhone && canEdit ? (
-                      <Input autoFocus type="tel" aria-label="Phone Number" value={phoneNumber}
-                        onChange={(e) => { setPhoneNumber(e.target.value); setHasChanges(true); }}
-                        onBlur={() => setEditingPhone(false)}
-                        onKeyDown={(e) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setEditingPhone(false); } }}
-                        placeholder="(555) 123-4567" className="h-8 w-40 bg-background" />
+                      <Input autoFocus type="tel" aria-label="Phone Number" value={phoneDraft}
+                        onChange={(e) => setPhoneDraft(e.target.value)}
+                        onBlur={commitPhone}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+                          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); phoneCancelled.current = true; setEditingPhone(false); }
+                        }}
+                        placeholder="(555) 123-4567" className="h-7 w-40 px-2 text-xs bg-background" />
+                    ) : canEdit ? (
+                      <button type="button" aria-label={phoneNumber ? 'Edit phone number' : 'Add phone number'} onClick={startPhoneEdit} disabled={phoneSaving}
+                        className="truncate text-primary underline underline-offset-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {phoneNumber || '+ add phone'}
+                      </button>
                     ) : phoneNumber ? (
-                      <a href={`tel:${phoneNumber}`} className="text-foreground underline-offset-2 hover:underline">{phoneNumber}</a>
+                      <a href={`tel:${phoneNumber}`} className="truncate text-foreground">{phoneNumber}</a>
                     ) : (
-                      <span>No phone</span>
+                      <span className="text-muted-foreground">No phone</span>
                     )}
-                    {canEdit && !editingPhone && (
-                      <Button variant="ghost" size="icon-sm" aria-label="Edit phone number" onClick={() => setEditingPhone(true)}>
-                        <Pencil className="h-3 w-3" />
-                      </Button>
-                    )}
-                  </span>
+                    {phoneSaving && <Loader2 aria-label="Saving phone" className="h-3 w-3 animate-spin text-muted-foreground" />}
+                  </div>
+                  <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(v => !v)}>
+                    Details
+                    <AccessChevron className={cn('h-3.5 w-3.5 transition-transform', detailsOpen && 'rotate-180')} />
+                  </Button>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" className="flex-shrink-0 gap-1 min-h-11" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(v => !v)}>
-                Details
-                <AccessChevron className={cn('h-4 w-4 transition-transform', detailsOpen && 'rotate-180')} />
-              </Button>
             </div>
             {detailsOpen && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-3">
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Email</Label>
-                  <p className="text-sm text-foreground break-all">{user.email}</p>
+                  <p className="flex min-h-9 items-center text-sm text-foreground break-all">{user.email}</p>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Birthday</Label>
@@ -753,7 +763,7 @@ export function EmployeeProfileDialog({
                         variant="outline"
                         disabled={!canEdit}
                         className={cn(
-                          "w-full justify-start text-left font-normal bg-background",
+                          "h-9 w-full justify-start text-left font-normal bg-background",
                           !birthday && "text-muted-foreground"
                         )}
                       >
@@ -1134,18 +1144,25 @@ export function EmployeeProfileDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Dialog open={nickDialogOpen} onOpenChange={setNickDialogOpen}>
+      <Dialog open={nameDialogOpen} onOpenChange={(next) => { if (!nameSaving) setNameDialogOpen(next); }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Nickname</DialogTitle></DialogHeader>
-          <div className="space-y-2">
-            <Input autoFocus aria-label="Nickname" value={nickDraft} onChange={(e) => setNickDraft(e.target.value)}
-              placeholder="Preferred first name (optional)" className="bg-background" />
-            <p className="text-xs text-muted-foreground">If set, replaces first name in display</p>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setNickDialogOpen(false)} disabled={nickSaving}>Cancel</Button>
-            <Button onClick={saveNickname} disabled={nickSaving}>{nickSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
-          </div>
+          <DialogHeader><DialogTitle>Edit name</DialogTitle></DialogHeader>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveNameDialog(); }}>
+            <div className="space-y-2">
+              <Label htmlFor="edit-full-name">Full name</Label>
+              <Input id="edit-full-name" autoFocus value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} className="bg-background" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-nickname">Nickname <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Input id="edit-nickname" value={nickDraft} onChange={(e) => setNickDraft(e.target.value)}
+                placeholder="Preferred first name" className="bg-background" />
+              <p className="text-xs text-muted-foreground">If set, replaces first name in display. Leave blank to clear.</p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setNameDialogOpen(false)} disabled={nameSaving}>Cancel</Button>
+              <Button type="submit" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
       <ImageCropDialog
