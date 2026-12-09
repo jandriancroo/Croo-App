@@ -13,7 +13,7 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Location Access picker: inactive stores removed from availableLocations — STATUS: IN-PROGRESS (committed; live check pending)
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Location Access picker: inactive stores removed from availableLocations — STATUS: DONE (published to croohq.com build 26.12.09.0006, built 12:06 AM PT 2026-12-09; Lovable deploy started ~12:10 AM PT since it did not auto-publish)
 - Jordan, live call 12:01 AM PT 2026-12-09: direct edit, no Lovable prompt.
 - Bug: the page-level store list `availableLocations` in src/hooks/useUserManagementData.tsx read every store with no active filter; EmployeeProfileDialog merges it into `accessLocations` ([...scopeLocations, ...availableLocations]), so inactive stores showed in the picker even though scopeLocations already used .eq('is_active', true).
 - Fix: added `.eq('is_active', true)` to all three availableLocations branches (super admin: all stores; org members: .in('organization_id', orgIds); user_locations fallback: .in('id', locationIds)). Same filter scopeLocations uses.
@@ -21,7 +21,8 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Save safety: the profile's assignments are loaded straight from user_locations and the save diffs against that loaded list, so an existing assignment to a now-inactive store (hidden from the picker) is kept on save, not deleted.
 - Tests: new src/hooks/useUserManagementData.availableLocations.test.tsx 3/3 (fails on old code, passes with fix); EmployeeProfileDialog.locationAccess.test.tsx 32/32; tsc clean.
 - Do not touch: header in EmployeeProfileDialog (redesign on hold pending Jordan's mockup approval); punch clock / PIN / tablets.
-- Undo: `git revert <sha>` (below), push.
+- Live evidence: UserManagement-DkpTkFMG.js has all three locations reads with .eq("is_active",!0) (super admin, .in("organization_id"), .in("id")). Not checked on screen with a signed-in account.
+- Undo: `git revert 6487c8212`, push, publish from Lovable (deploy). Frontend only; no DB or data change.
 
 ## [2026-12-08 · Author: Ryan (Grok Bot), direct edit] Employee profile follow-ups: role dropdown in Work, Pay merged into Work, header rework — STATUS: DONE (published to croohq.com build 26.12.08.2351, ~11:51 PM PT 2026-12-08)
 - Commits: 1f0d17714 (role Select moved from Admin to Work first row next to PIN card, same Select + handleRoleChange, isAdmin-gated, read-only role badge for non-admins; Pay tab removed, wage block moved unchanged into Work under the first row; tabs now Work / Location Access / Records / Admin), da356d491 (header).
