@@ -915,6 +915,31 @@ export type Database = {
         }
         Relationships: []
       }
+      auto_deactivation_log: {
+        Row: {
+          actor: string | null
+          at: string
+          id: string
+          location_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor?: string | null
+          at?: string
+          id?: string
+          location_id?: string | null
+          user_id: string
+        }
+        Update: {
+          actor?: string | null
+          at?: string
+          id?: string
+          location_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       auto_punch_events: {
         Row: {
           clock_in_punch_id: string | null
@@ -17452,6 +17477,10 @@ export type Database = {
           _target: Json
         }
         Returns: Json
+      }
+      _auto_deactivate_orphaned_staff: {
+        Args: { _actor: string; _location_ids: string[] }
+        Returns: number
       }
       _can_approve_labor_rules: {
         Args: { _location_id: string; _user: string }
