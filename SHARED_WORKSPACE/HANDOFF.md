@@ -13,7 +13,7 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Employee profile redesign (frozen header strip, AKA nickname, tabs Work/Pay/Location Access/Records/Admin, PIN card in Work) — STATUS: IN-PROGRESS (built, not published)
+## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] Employee profile redesign (frozen header strip, AKA nickname, tabs Work/Pay/Location Access/Records/Admin, PIN card in Work) — STATUS: DONE (published to croohq.com build 26.12.08.2337, ~11:37 PM PT 2026-12-08)
 - Files changed: src/components/users/EmployeeProfileDialog.tsx (layout), src/components/users/EmployeeProfileDialog.locationAccess.test.tsx (delete-position test updated to Admin tab; header/AKA/Admin-tab tests added), SHARED_WORKSPACE/HANDOFF.md.
 - UI layout only, no DB change — reused existing profiles.nickname (already in PROFILE_SAFE_COLUMNS). The nickname mini-dialog saves only `profiles.nickname` for that person; Save Changes still sends the (now in-sync) nickname state.
 - Header strip (fixed): photo, name (inline edit), AKA nickname / "+ add nickname", role + status pills, member since, phone (tel: link, inline edit), Details toggle → Email + Birthday.
@@ -22,6 +22,12 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Open: wage DB scope hole (get_current_wage / get_current_wages_batch not company-scoped) untouched by design; $15.00 default display for blank wage untouched; My Team page shows full phones (unchanged).
 - Do not touch: EmployeeNewPinField internals, PIN RPCs, wage functions.
 - Undo: revert this commit (single-file UI change + test + handoff).
+- Commits: 0f4c224e6 (layout + tests + handoff), f8a5cdc8e (header strip pr-10 so Details never sits under the dialog close X). Unrelated in between: e6e076228 (platform types regen adding `_bak_pin6_plaintext_20261208`, not part of this ship).
+- Verified on the published bundle (UserManagement chunk): "+ add nickname", "Nickname saved", "Punch Clock PINs", "4-digit (legacy)", "Write-ups & signed documents", "Hiring documents", "Employee Notes", admin-tab-panel, header pr-10. Not verified on screen with a signed-in account (no real-staff sign-in); please eyeball a [TEST] Sandbox person at 390px and desktop.
+- Data access unchanged: profile still loads via PROFILE_SAFE_COLUMNS; no new selects of pin_pending / pin_pending_plaintext / employee_pin / hourly_wage; wages on existing path; PINs via existing EmployeeNewPinField + admin_get_employee_pin. Only new write: nickname mini-dialog updates profiles.nickname alone.
+- Still open: wage DB scope hole (get_current_wage / get_current_wages_batch not company-scoped); blank wage shows $15.00; My Team shows full phones; 6-digit eye shows "Not viewable" for people with no readable copy (expected, not a bug); nickname dialog shows the typed text even if the name-normalize trigger recases it (refreshes on reopen).
+- Do not touch: EmployeeNewPinField internals, PIN RPCs, punch clock, wage functions, user_locations triggers.
+- Undo: SHARED_WORKSPACE/undo/profile_redesign_20261208.md.
 
 ## [2026-12-08 · Author: Ryan (Grok Bot) via Lovable] 6-digit PIN admin tools (eye/edit/generate), DB-wide uniqueness, store-add collision check, PIN wipe on delete — STATUS: DONE (published to croohq.com build 26.12.08.2307, ~11:07 PM PT 2026-12-08)
 - Live-DB verification by Ryan in Sandbox (rolled-back SQL block): scope (super yes, Sandbox admin yes, other-company org admin no, team member no, admin on super admin no), reveal revealed/not_viewable + 2 log rows, generate valid+free (~4-8 s), save ~4 s, duplicate refused on admin edit / admin setter / My Punch PIN card, store-add collision refused (readable and hash-only), delete wipes all PIN columns + audit row + punches kept, restore gets new 4-digit. Tablet/4-digit function definitions byte-identical (md5) before/after.
