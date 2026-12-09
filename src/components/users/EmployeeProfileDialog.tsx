@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -238,7 +238,7 @@ export function EmployeeProfileDialog({
   const [i9RequestOpen, setI9RequestOpen] = useState(false);
   // Layout-only state: tabs, the "Edit name" dialog and the inline phone edit.
   const [tab, setTab] = useState('work');
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [editingPhone, setEditingPhone] = useState(false);
   const [phoneDraft, setPhoneDraft] = useState('');
   const [phoneSaving, setPhoneSaving] = useState(false);
@@ -248,7 +248,7 @@ export function EmployeeProfileDialog({
   const [nickDraft, setNickDraft] = useState('');
   const [nameSaving, setNameSaving] = useState(false);
   useEffect(() => {
-    setTab('work'); setDetailsOpen(false); setEditingPhone(false); setNameDialogOpen(false);
+    setTab('work'); setZoomOpen(false); setEditingPhone(false); setNameDialogOpen(false);
   }, [user?.id]);
   const openNameDialog = () => { setNameDraft(fullName); setNickDraft(nickname); setNameDialogOpen(true); };
   // Same profiles row update Save Changes uses for full_name/nickname (same RLS; the DB
@@ -658,6 +658,11 @@ export function EmployeeProfileDialog({
   const Head = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <div className={className}>{children}</div> : <DialogHeader className={className}>{children}</DialogHeader>;
   const Title = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <h2 className={`font-semibold leading-none tracking-tight ${className || ''}`}>{children}</h2> : <DialogTitle className={className}>{children}</DialogTitle>;
   const showAccess = accessLocations.length > 0 && isAdmin;
+  // One can-view-pay rule for every wage display (header + Work tab): admins, or the person themself.
+  const canViewPay = isAdmin || currentUser?.id === user.id;
+  const wageText = wageFromToast
+    ? (user.hourly_wage != null ? `$${user.hourly_wage.toFixed(2)}/hr` : 'Not linked to Toast yet')
+    : `$${user.hourly_wage?.toFixed(2) || '15.00'}/hr`;
   const tabPanel = "mt-4 space-y-4 data-[state=inactive]:hidden";
   const inner = (
     <>
@@ -665,40 +670,45 @@ export function EmployeeProfileDialog({
             <Title>Employee Profile</Title>
           </Head>
 
-          {/* Frozen header strip */}
-          <div className={cn('flex-shrink-0 pb-3 border-b border-border', !dock && 'pr-10')}>
+          {/* Frozen header strip: avatar (zoom) + status | divider | name block */}
+          <div className={cn('flex-shrink-0 pb-3 border-b border-border', !dock && 'pr-6 sm:pr-10')}>
             <div className="flex items-center gap-3 sm:gap-4">
-              <div className="relative flex-shrink-0">
-                <Avatar data-hdr-avatar className="h-16 w-16 ring-2 ring-border">
-                  <AvatarImage src={profilePhotoUrl || undefined} className="object-cover" />
-                  <AvatarFallback className="text-xl bg-muted text-muted-foreground">
-                    {fullName?.charAt(0) || user.email.charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                {canEdit && (
-                  <>
-                    <input
-                      ref={photoInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePhotoUpload}
-                      className="hidden"
-                    />
-                    <Button size="icon-sm"
-                      variant="secondary"
-                      aria-label="Change photo"
-                      className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full ring-2 ring-background"
-                      onClick={() => photoInputRef.current?.click()}
-                      disabled={uploadingPhoto}
-                    >
-                      <Camera className="h-3.5 w-3.5" />
-                    </Button>
-                  </>
-                )}
+              <div className="flex flex-shrink-0 flex-col items-center gap-1.5">
+                <div className="relative">
+                  <button type="button" aria-label="View photo" onClick={() => setZoomOpen(true)}
+                    className="block cursor-pointer rounded-full transition-shadow hover:ring-4 hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/40">
+                    <Avatar data-hdr-avatar className="h-16 w-16 sm:h-20 sm:w-20 ring-2 ring-border">
+                      <AvatarImage src={profilePhotoUrl || undefined} className="object-cover" />
+                      <AvatarFallback className="text-xl sm:text-2xl bg-muted text-muted-foreground">
+                        {fullName?.charAt(0) || user.email.charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                  {canEdit && (
+                    <>
+                      <input
+                        ref={photoInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePhotoUpload}
+                        className="hidden"
+                      />
+                      <Button size="icon-sm"
+                        variant="secondary"
+                        aria-label="Change photo"
+                        className="absolute -bottom-1 -right-1 h-6 w-6 sm:h-7 sm:w-7 rounded-full ring-2 ring-background"
+                        onClick={() => photoInputRef.current?.click()}
+                        disabled={uploadingPhoto}
+                      >
+                        <Camera className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+                <Badge variant="outline" className="bg-background/60" data-testid="header-status-pill">{statusDisplay.label}</Badge>
               </div>
-              <div className="flex-1 min-w-0">
-                <p data-testid="header-role-label" className="text-[11px] font-medium uppercase tracking-wide leading-none text-muted-foreground">{getRoleDisplayName(role)}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 border-l border-border pl-3 sm:pl-4">
+                <div data-testid="header-name-row" className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {canEdit ? (
                     <button type="button" aria-label="Edit name" onClick={openNameDialog}
                       className="max-w-full text-left text-lg font-semibold leading-tight text-foreground break-words cursor-pointer rounded-sm underline decoration-dashed decoration-muted-foreground/60 underline-offset-4 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -715,77 +725,75 @@ export function EmployeeProfileDialog({
                   ) : (
                     <span className="text-sm text-muted-foreground">AKA “{nickname}”</span>
                   ))}
-                  <Badge variant={statusDisplay.variant} className="shrink-0">{statusDisplay.label}</Badge>
                 </div>
-                <p className="mt-1 text-xs leading-none text-muted-foreground">Member since {new Date(user.created_at).toLocaleDateString()}</p>
-                <div className="mt-1 flex items-center justify-between gap-2 min-h-7">
-                  <div className="flex items-center gap-1 min-w-0 text-xs">
-                    <Phone className="h-3 w-3 shrink-0 text-muted-foreground" />
-                    {editingPhone && canEdit ? (
-                      <Input autoFocus type="tel" aria-label="Phone Number" value={phoneDraft}
-                        onChange={(e) => setPhoneDraft(e.target.value)}
-                        onBlur={commitPhone}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
-                          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); phoneCancelled.current = true; setEditingPhone(false); }
-                        }}
-                        placeholder="(555) 123-4567" className="h-7 w-40 px-2 text-xs bg-background" />
-                    ) : canEdit ? (
-                      <button type="button" aria-label={phoneNumber ? 'Edit phone number' : 'Add phone number'} onClick={startPhoneEdit} disabled={phoneSaving}
-                        className="truncate text-primary underline underline-offset-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                        {phoneNumber || '+ add phone'}
-                      </button>
-                    ) : phoneNumber ? (
-                      <a href={`tel:${phoneNumber}`} className="truncate text-foreground">{phoneNumber}</a>
-                    ) : (
-                      <span className="text-muted-foreground">No phone</span>
-                    )}
-                    {phoneSaving && <Loader2 aria-label="Saving phone" className="h-3 w-3 animate-spin text-muted-foreground" />}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Badge data-testid="header-role-pill" variant={getRoleBadgeVariant(role)} className="shrink-0 gap-1">
+                    {getRoleIcon(role)}
+                    {getRoleDisplayName(role)}
+                  </Badge>
+                  {canViewPay && <span data-testid="header-wage" className="text-xs font-medium text-muted-foreground">{wageText}</span>}
+                </div>
+                <p className="text-xs leading-none text-muted-foreground">Member since {new Date(user.created_at).toLocaleDateString()}</p>
+                <div className="flex items-center gap-1 min-h-7 text-xs">
+                  <Phone className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  {editingPhone && canEdit ? (
+                    <Input autoFocus type="tel" aria-label="Phone Number" value={phoneDraft}
+                      onChange={(e) => setPhoneDraft(e.target.value)}
+                      onBlur={commitPhone}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+                        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); phoneCancelled.current = true; setEditingPhone(false); }
+                      }}
+                      placeholder="(555) 123-4567" className="h-7 w-40 px-2 text-xs bg-background" />
+                  ) : canEdit ? (
+                    <button type="button" aria-label={phoneNumber ? 'Edit phone number' : 'Add phone number'} onClick={startPhoneEdit} disabled={phoneSaving}
+                      className="truncate text-primary underline underline-offset-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {phoneNumber || '+ add phone'}
+                    </button>
+                  ) : phoneNumber ? (
+                    <a href={`tel:${phoneNumber}`} className="truncate text-foreground">{phoneNumber}</a>
+                  ) : (
+                    <span className="text-muted-foreground">No phone</span>
+                  )}
+                  {phoneSaving && <Loader2 aria-label="Saving phone" className="h-3 w-3 animate-spin text-muted-foreground" />}
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <div className="flex min-w-0 items-baseline gap-1.5">
+                    <span className="shrink-0 text-muted-foreground">Email</span>
+                    <span className="break-words text-foreground">{user.email}</span>
                   </div>
-                  <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(v => !v)}>
-                    Details
-                    <AccessChevron className={cn('h-3.5 w-3.5 transition-transform', detailsOpen && 'rotate-180')} />
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-muted-foreground">Birthday</span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          disabled={!canEdit}
+                          className={cn(
+                            "h-7 gap-1 px-1.5 text-xs font-normal text-foreground hover:bg-muted disabled:opacity-100",
+                            !birthday && "text-muted-foreground"
+                          )}
+                        >
+                          <CalendarIcon className="h-3 w-3 text-muted-foreground" />
+                          {birthday ? format(birthday, "PPP") : "Select date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0 z-[200]" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={birthday}
+                          onSelect={(date) => { setBirthday(date); setHasChanges(true); }}
+                          disabled={(date) => date > new Date()}
+                          captionLayout="dropdown-buttons"
+                          fromYear={1940}
+                          toYear={new Date().getFullYear()}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
                 </div>
               </div>
             </div>
-            {detailsOpen && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 pt-3">
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Email</Label>
-                  <p className="flex min-h-9 items-center text-sm text-foreground break-all">{user.email}</p>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Birthday</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="outline"
-                        disabled={!canEdit}
-                        className={cn(
-                          "h-9 w-full justify-start text-left font-normal bg-background",
-                          !birthday && "text-muted-foreground"
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {birthday ? format(birthday, "PPP") : "Select date"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0 z-[200]" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={birthday}
-                        onSelect={(date) => { setBirthday(date); setHasChanges(true); }}
-                        disabled={(date) => date > new Date()}
-                        captionLayout="dropdown-buttons"
-                        fromYear={1940}
-                        toYear={new Date().getFullYear()}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="flex-1 overflow-y-auto overscroll-contain pb-4">
@@ -849,14 +857,12 @@ export function EmployeeProfileDialog({
                     </div>
                   </div>
                 </div>
-                {(isAdmin || currentUser?.id === user.id) && (
+                {canViewPay && (
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-foreground">Hourly Wage</Label>
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-10 px-3 flex items-center border rounded-md bg-muted/50 text-foreground font-semibold">
-                        {wageFromToast
-                          ? (user.hourly_wage != null ? `$${user.hourly_wage.toFixed(2)}/hr` : 'Not linked to Toast yet')
-                          : `$${user.hourly_wage?.toFixed(2) || '15.00'}/hr`}
+                        {wageText}
                       </div>
                       {isAdmin && (
                         <div className="flex gap-1">
@@ -1144,6 +1150,18 @@ export function EmployeeProfileDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <Dialog open={zoomOpen} onOpenChange={setZoomOpen}>
+        <DialogContent style={{ width: 'min(80vw, 420px)' }} className="border-0 bg-transparent p-0 shadow-none [&>button.absolute]:bg-background [&>button.absolute]:shadow-md">
+          <DialogHeader className="sr-only"><DialogTitle>{fullName || user.email} photo</DialogTitle><DialogDescription>Large profile photo</DialogDescription></DialogHeader>
+          {profilePhotoUrl ? (
+            <img src={profilePhotoUrl} alt={`${fullName || user.email} profile photo`} style={{ width: '100%', height: 'auto', aspectRatio: '1 / 1' }} className="rounded-[22px] object-cover shadow-[0_20px_50px_rgba(0,0,0,0.25)]" />
+          ) : (
+            <div data-testid="zoom-initials" style={{ aspectRatio: '1 / 1' }} className="flex w-full items-center justify-center rounded-[22px] bg-muted text-8xl text-muted-foreground shadow-[0_20px_50px_rgba(0,0,0,0.25)]">
+              {fullName?.charAt(0) || user.email.charAt(0).toUpperCase()}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={nameDialogOpen} onOpenChange={(next) => { if (!nameSaving) setNameDialogOpen(next); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Edit name</DialogTitle></DialogHeader>

@@ -162,7 +162,13 @@ describe('self-profile screens', () => {
 describe('profile header strip and tabs', () => {
   it('header: role label above a dashed name button, status pill on the name line, no pencils, no "+ add nickname"', async () => {
     await openDialog({ ...employee, role: 'shift_manager' });
-    expect(screen.getByTestId('header-role-label')).toHaveTextContent('Shift Manager');
+    expect(screen.getByTestId('header-role-pill')).toHaveTextContent('Shift Manager');
+    expect(screen.queryByTestId('header-role-label')).not.toBeInTheDocument();
+    // status pill is read-only and lives under the avatar, not on the name line
+    expect(screen.getByTestId('header-status-pill')).toHaveTextContent('Active');
+    expect(screen.getByTestId('header-name-row')).not.toContainElement(screen.getByTestId('header-status-pill'));
+    expect(screen.queryByRole('button', { name: /^Details$/ })).not.toBeInTheDocument();
+    expect(screen.getByText('fixture@example.invalid')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit name' })).toHaveTextContent('Fixture Employee');
     expect(screen.queryByRole('button', { name: '+ add nickname' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit full name' })).not.toBeInTheDocument();
@@ -222,6 +228,32 @@ describe('profile header strip and tabs', () => {
     expect(screen.queryByRole('button', { name: 'Edit name' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit phone number' })).not.toBeInTheDocument();
     expect(screen.getByText('(555) 000-1111')).toBeInTheDocument();
+  });
+  it('header wage: admin sees it beside the role pill; a non-admin viewing someone else does not; self sees own', async () => {
+    await openDialog({ ...employee, hourly_wage: 20 });
+    expect(screen.getByTestId('header-wage')).toHaveTextContent('$20.00/hr');
+    cleanup(); state.role = 'team_member';
+    const view = (u: any) => render(wrapper(<EmployeeProfileDialog dock open onOpenChange={vi.fn()} user={u} availableLocations={[]}
+      currentLocationId="a" onUserUpdated={vi.fn()} onResetPassword={vi.fn()} onSetTempPassword={vi.fn()} onOpenWageDialog={vi.fn()} onOpenWageHistory={vi.fn()} onResendInvite={vi.fn()} />));
+    view({ ...employee, id: 'someone-else', hourly_wage: 20 });
+    await screen.findByRole('tab', { name: 'Work' });
+    expect(screen.queryByTestId('header-wage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Hourly Wage')).not.toBeInTheDocument();
+    expect(screen.queryByText('$20.00/hr')).not.toBeInTheDocument();
+    cleanup();
+    view({ ...employee, id: 'fixture', hourly_wage: 20 });
+    expect(await screen.findByTestId('header-wage')).toHaveTextContent('$20.00/hr');
+  });
+  it('avatar opens the zoom dialog (photo, or initials without a photo); the camera button does not', async () => {
+    await openDialog({ ...employee, profile_photo_url: 'https://example.invalid/p.png' });
+    fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));
+    expect(screen.queryByRole('dialog', { name: /photo$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View photo' }));
+    expect(await screen.findByRole('dialog', { name: /photo$/ })).toBeInTheDocument();
+    cleanup();
+    await openDialog(employee);
+    fireEvent.click(screen.getByRole('button', { name: 'View photo' }));
+    expect(await screen.findByTestId('zoom-initials')).toHaveTextContent('F');
   });
   it('Admin tab is present for admins and absent for non-admins', async () => {
     await openDialog();
