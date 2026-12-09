@@ -225,3 +225,4 @@ DROP FUNCTION IF EXISTS public.pin6_can_manage(uuid, uuid);
 -- Keep the log unless Jordan says otherwise: DROP TABLE IF EXISTS public.pin_reveal_log;
 -- Note: PINs already wiped by deletes after the ship are not restored by this undo (there is no copy, by design).
 
+-- 0136 can stay; it only widens the allowed values
