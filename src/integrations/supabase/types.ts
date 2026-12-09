@@ -11561,6 +11561,31 @@ export type Database = {
         }
         Relationships: []
       }
+      pin_reveal_log: {
+        Row: {
+          created_at: string
+          id: string
+          outcome: string
+          target_user_id: string
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          outcome: string
+          target_user_id: string
+          viewer_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          outcome?: string
+          target_user_id?: string
+          viewer_id?: string
+        }
+        Relationships: []
+      }
       pkga_backup_functions: {
         Row: {
           definition: string
@@ -18010,7 +18035,13 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_generate_six_digit_pin: { Args: { _target: string }; Returns: Json }
       admin_get_employee_pin: { Args: { _user_id: string }; Returns: string }
+      admin_reveal_six_digit_pin: { Args: { _target: string }; Returns: Json }
+      admin_save_six_digit_pin: {
+        Args: { _pin: string; _target: string }
+        Returns: Json
+      }
       admin_set_pending_punch_pin: {
         Args: { p_pin: string; p_target_user_id: string }
         Returns: Json
@@ -19203,6 +19234,14 @@ export type Database = {
       }
       pfg_swap_credentials_ropc: {
         Args: { p_integration_id: string; p_new_credentials: Json }
+        Returns: boolean
+      }
+      pin6_can_manage: {
+        Args: { _caller: string; _target: string }
+        Returns: boolean
+      }
+      pin6_is_taken: {
+        Args: { _exclude: string; _location?: string; _pin: string }
         Returns: boolean
       }
       preview_shift_flags: {

@@ -749,7 +749,7 @@ export function EmployeeProfileDialog({
                   <p className="text-xs text-muted-foreground">4-digit PIN for punch clock</p>
                 </div>
 
-                <EmployeeNewPinField userId={user.id} />
+                <EmployeeNewPinField userId={user.id} canManage={isAdmin && currentUser?.id !== user.id} fullName={fullName || user.full_name || user.email} open={open} />
 
 
                 {(isAdmin || currentUser?.id === user.id) && (

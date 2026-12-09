@@ -946,6 +946,20 @@
       "when": 1796752081984,
       "tag": "0134_grant_select_profiles_ui_prefs",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1796799237980,
+      "tag": "0135_six_digit_pin_admin_tools",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796799512960,
+      "tag": "0136_six_digit_pin_audit_actions",
+      "breakpoints": true
     }
   ]
 }
