@@ -230,7 +230,7 @@ export const useUserManagementData = () => {
         brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
       }));
       if (isSuperAdmin) {
-        const { data, error } = await supabase.from('locations').select(select).order('name', { ascending: true });
+        const { data, error } = await supabase.from('locations').select(select).eq('is_active', true).order('name', { ascending: true });
         if (error) throw error;
         return shape(data || []);
       }
@@ -238,14 +238,14 @@ export const useUserManagementData = () => {
       const { data: orgMemberships } = await supabase.from('organization_members').select('organization_id').eq('user_id', user?.id);
       const orgIds = [...new Set((orgMemberships || []).map((m: any) => m.organization_id).filter(Boolean))];
       if (orgIds.length > 0) {
-        const { data, error } = await supabase.from('locations').select(select).in('organization_id', orgIds).order('name', { ascending: true });
+        const { data, error } = await supabase.from('locations').select(select).in('organization_id', orgIds).eq('is_active', true).order('name', { ascending: true });
         if (error) throw error;
         return shape(data || []);
       }
       const { data: userLocationIds } = await supabase.from('user_locations').select('location_id').eq('user_id', user?.id);
       if (userLocationIds && userLocationIds.length > 0) {
         const locationIds = userLocationIds.map(ul => ul.location_id);
-        const { data, error } = await supabase.from('locations').select(select).in('id', locationIds).order('name', { ascending: true });
+        const { data, error } = await supabase.from('locations').select(select).in('id', locationIds).eq('is_active', true).order('name', { ascending: true });
         if (error) throw error;
         return shape(data || []);
       }

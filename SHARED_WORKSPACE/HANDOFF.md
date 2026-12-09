@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Location Access picker: inactive stores removed from availableLocations — STATUS: IN-PROGRESS (committed; live check pending)
+- Jordan, live call 12:01 AM PT 2026-12-09: direct edit, no Lovable prompt.
+- Bug: the page-level store list `availableLocations` in src/hooks/useUserManagementData.tsx read every store with no active filter; EmployeeProfileDialog merges it into `accessLocations` ([...scopeLocations, ...availableLocations]), so inactive stores showed in the picker even though scopeLocations already used .eq('is_active', true).
+- Fix: added `.eq('is_active', true)` to all three availableLocations branches (super admin: all stores; org members: .in('organization_id', orgIds); user_locations fallback: .in('id', locationIds)). Same filter scopeLocations uses.
+- Consumers checked (rg): only UserManagementDialogs -> EmployeeProfileDialog (Location Access picker + cross-scope warning name lookup). No punch clock, reports, scheduling or tablet code reads availableLocations.
+- Save safety: the profile's assignments are loaded straight from user_locations and the save diffs against that loaded list, so an existing assignment to a now-inactive store (hidden from the picker) is kept on save, not deleted.
+- Tests: new src/hooks/useUserManagementData.availableLocations.test.tsx 3/3 (fails on old code, passes with fix); EmployeeProfileDialog.locationAccess.test.tsx 32/32; tsc clean.
+- Do not touch: header in EmployeeProfileDialog (redesign on hold pending Jordan's mockup approval); punch clock / PIN / tablets.
+- Undo: `git revert <sha>` (below), push.
+
 ## [2026-12-08 · Author: Ryan (Grok Bot), direct edit] Employee profile follow-ups: role dropdown in Work, Pay merged into Work, header rework — STATUS: DONE (published to croohq.com build 26.12.08.2351, ~11:51 PM PT 2026-12-08)
 - Commits: 1f0d17714 (role Select moved from Admin to Work first row next to PIN card, same Select + handleRoleChange, isAdmin-gated, read-only role badge for non-admins; Pay tab removed, wage block moved unchanged into Work under the first row; tabs now Work / Location Access / Records / Admin), da356d491 (header).
 - Header (da356d491): role label (text-[11px] uppercase muted) above the name; role pill removed; name is a dashed-underline button for canEdit (aria-label "Edit name"), plain text otherwise; AKA “nickname” beside it (also opens the dialog); status pill on the name line; "Member since" below; phone below that as a primary underlined link with inline edit (Enter/blur saves, Escape cancels, unchanged = no write, spinner, toast + revert on error; "+ add phone" when empty; non-editors plain text); Details toggle on the phone row; avatar 56 -> 64px, vertically centered; all header pencils and "+ add nickname" removed; email/birthday rows aligned.
