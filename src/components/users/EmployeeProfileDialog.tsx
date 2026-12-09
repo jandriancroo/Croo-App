@@ -633,7 +633,6 @@ export function EmployeeProfileDialog({
 
   const Head = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <div className={className}>{children}</div> : <DialogHeader className={className}>{children}</DialogHeader>;
   const Title = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <h2 className={`font-semibold leading-none tracking-tight ${className || ''}`}>{children}</h2> : <DialogTitle className={className}>{children}</DialogTitle>;
-  const showPay = isAdmin || currentUser?.id === user.id;
   const showAccess = accessLocations.length > 0 && isAdmin;
   const tabPanel = "mt-4 space-y-4 data-[state=inactive]:hidden";
   const inner = (
@@ -784,7 +783,6 @@ export function EmployeeProfileDialog({
               <div className="sticky top-0 z-10 bg-background pt-3 pb-1">
                 <TabsList className="flex w-full justify-start overflow-x-auto whitespace-nowrap [scrollbar-width:none]">
                   <TabsTrigger value="work">Work</TabsTrigger>
-                  {showPay && <TabsTrigger value="pay">Pay</TabsTrigger>}
                   {showAccess && <TabsTrigger value="access">Location Access</TabsTrigger>}
                   <TabsTrigger value="records">Records</TabsTrigger>
                   {isAdmin && <TabsTrigger value="admin">Admin</TabsTrigger>}
@@ -795,12 +793,29 @@ export function EmployeeProfileDialog({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-foreground">Role</Label>
+                    {isAdmin ? (
+                    <Select value={role} onValueChange={handleRoleChange}>
+                      <SelectTrigger className="bg-background">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="team_member">Team Member</SelectItem>
+                        <SelectItem value="shift_manager_in_training">Shift Manager in Training</SelectItem>
+                        <SelectItem value="scheduling_manager">Scheduling Manager</SelectItem>
+                        <SelectItem value="shift_manager">Shift Manager</SelectItem>
+                        <SelectItem value="manager">Manager</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                        <SelectItem value="org_admin">Org Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    ) : (
                     <div>
                       <Badge variant={getRoleBadgeVariant(role)} className="gap-1">
                         {getRoleIcon(role)}
                         {getRoleDisplayName(role)}
                       </Badge>
                     </div>
+                    )}
                   </div>
                   <div className="rounded-lg border border-border p-3 space-y-3">
                     <p className="text-sm font-semibold text-foreground">Punch Clock PINs</p>
@@ -824,25 +839,6 @@ export function EmployeeProfileDialog({
                     </div>
                   </div>
                 </div>
-              {/* Hours Info (Read-only) */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                  <Label className="text-xs text-muted-foreground">Paid Hours (YTD)</Label>
-                  <p className="text-lg font-semibold text-foreground">{user.paid_hours || 0}h</p>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/50 border border-border">
-                  <Label className="text-xs text-muted-foreground">Unpaid Hours (YTD)</Label>
-                  <p className="text-lg font-semibold text-foreground">{user.unpaid_hours || 0}h</p>
-                </div>
-              </div>
-
-              {isManager && currentLocationId && (
-                <OriginalShiftsTile userId={user.id} locationId={currentLocationId} />
-              )}
-              </TabsContent>
-
-              {showPay && (
-                <TabsContent value="pay" forceMount className={tabPanel}>
                 {(isAdmin || currentUser?.id === user.id) && (
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-foreground">Hourly Wage</Label>
@@ -881,8 +877,22 @@ export function EmployeeProfileDialog({
                     )}
                   </div>
                 )}
-                </TabsContent>
+              {/* Hours Info (Read-only) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                  <Label className="text-xs text-muted-foreground">Paid Hours (YTD)</Label>
+                  <p className="text-lg font-semibold text-foreground">{user.paid_hours || 0}h</p>
+                </div>
+                <div className="p-3 rounded-lg bg-muted/50 border border-border">
+                  <Label className="text-xs text-muted-foreground">Unpaid Hours (YTD)</Label>
+                  <p className="text-lg font-semibold text-foreground">{user.unpaid_hours || 0}h</p>
+                </div>
+              </div>
+
+              {isManager && currentLocationId && (
+                <OriginalShiftsTile userId={user.id} locationId={currentLocationId} />
               )}
+              </TabsContent>
 
               {showAccess && (
                 <TabsContent value="access" forceMount className={tabPanel}>
@@ -1027,21 +1037,6 @@ export function EmployeeProfileDialog({
                   <div className="space-y-3">
                   <Label className="text-sm font-medium text-foreground">Admin Controls</Label>
                   <div className="grid grid-cols-2 gap-2">
-                    <Select value={role} onValueChange={handleRoleChange}>
-                      <SelectTrigger className="bg-background">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="team_member">Team Member</SelectItem>
-                        <SelectItem value="shift_manager_in_training">Shift Manager in Training</SelectItem>
-                        <SelectItem value="scheduling_manager">Scheduling Manager</SelectItem>
-                        <SelectItem value="shift_manager">Shift Manager</SelectItem>
-                        <SelectItem value="manager">Manager</SelectItem>
-                        <SelectItem value="admin">Admin</SelectItem>
-                        <SelectItem value="org_admin">Org Admin</SelectItem>
-                      </SelectContent>
-                    </Select>
-
                     <Button variant="outline" onClick={handleToggleStatus}>
                       {isActive ? 'Deactivate' : 'Activate'}
                     </Button>
