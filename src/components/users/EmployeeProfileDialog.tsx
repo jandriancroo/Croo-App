@@ -643,7 +643,7 @@ export function EmployeeProfileDialog({
           </Head>
 
           {/* Frozen header strip */}
-          <div className="flex-shrink-0 pb-3 border-b border-border">
+          <div className={cn('flex-shrink-0 pb-3 border-b border-border', !dock && 'pr-10')}>
             <div className="flex items-start gap-3">
               <div className="relative">
                 <Avatar className="h-14 w-14 ring-2 ring-border">
