@@ -14,6 +14,37 @@ export type Database = {
   }
   public: {
     Tables: {
+      _bak_test_pin_assign_20261208: {
+        Row: {
+          backed_up_at: string | null
+          full_name: string | null
+          id: string | null
+          pin_pending: string | null
+          pin_pending_plaintext: string | null
+          pin_pending_set_at: string | null
+          pin_pending_set_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+          pin_pending?: string | null
+          pin_pending_plaintext?: string | null
+          pin_pending_set_at?: string | null
+          pin_pending_set_by?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          full_name?: string | null
+          id?: string | null
+          pin_pending?: string | null
+          pin_pending_plaintext?: string | null
+          pin_pending_set_at?: string | null
+          pin_pending_set_by?: string | null
+        }
+        Relationships: []
+      }
       ai_shadow_runs: {
         Row: {
           created_at: string
