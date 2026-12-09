@@ -20,7 +20,7 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Tests: new test "Work tab: wage block sits right after Role and before Punch Clock PINs"; users/ suite 52/52; tsc clean.
 - Undo: `git revert --no-edit cb0b5d40e`, push, publish via Lovable deploy.
 
-## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] User Management main page: compact list + user search — STATUS: IN-PROGRESS (committed; live check pending)
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] User Management main page: compact list + user search — STATUS: DONE (commit 4e3c98379; published to croohq.com build 26.12.09.0031, built 12:31 AM PT 2026-12-09, via Lovable deploy)
 - Jordan, live call 12:13 AM PT 2026-12-09 (+ search added 12:14 AM PT), named ship. Direct edit, no Lovable prompt. Andy ping skipped per Jordan.
 - Spacing (standard, non-Duo layout): card header padding p-4 md:p-6 -> p-3 md:px-4 md:py-3, header inner gap-3 -> gap-2; card content px-2 sm:px-6 -> px-2 pb-3 sm:px-4; tabs row mb-4 -> mb-2; table header cells h-12 -> h-9 (px-4 -> px-3); body cells p-4 -> py-2 px-3; avatar h-10 w-10 -> h-9 w-9; Certifications section pt-6 -> pt-3.
 - Measured in harness (fake data): row height desktop 73 -> 57px, mobile 390 89 -> 54px (long roles like "Shift Manager in Training" still wrap the version/refresh line: 74px). First row top: desktop 363 -> 319px; mobile 329 -> 351px (search bar adds one row on phones).
@@ -28,7 +28,8 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Duo layout (html.duo) not changed.
 - Files: src/pages/UserManagement.tsx, src/components/users/UserManagementTable.tsx, src/lib/userListSearch.ts (+ .test.ts, 5 tests).
 - Not touched: EmployeeProfileDialog.tsx (header mockup E), useUserManagementData, punch clock / PIN, data.
-- Undo: `git revert <sha>`, push, publish from Lovable (deploy). Frontend only.
+- Live evidence: UserManagement-CU72-uuk.js contains "Search name, nickname or email", "No users match", "Clear search", [&_th]:h-9, [&_td]:py-2, card header p-3 md:px-4 md:py-3, content px-2 pb-3 sm:px-4, avatar h-9 w-9. That build also includes cb0b5d40e (Work tab wage move, named ship 12:26 AM PT).
+- Undo: `git revert 4e3c98379`, push, publish from Lovable (deploy). Frontend only.
 
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Employee profile header "mockup E" — STATUS: DONE (commit 5bc48a2c3; publish/live build recorded in the final report)
 - Jordan, live call 12:11 AM PT 2026-12-09, named ship. SUPERSEDES the earlier header layout descriptions (role label/pill row, Details toggle) — the "header on hold" note in the entry below is now resolved.
