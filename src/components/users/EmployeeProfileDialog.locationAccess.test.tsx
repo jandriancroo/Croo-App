@@ -244,6 +244,19 @@ describe('profile header strip and tabs', () => {
     view({ ...employee, id: 'fixture', hourly_wage: 20 });
     expect(await screen.findByTestId('header-wage')).toHaveTextContent('$20.00/hr');
   });
+  it('Work tab: wage block (display + Edit/History) sits right after Role and before Punch Clock PINs', async () => {
+    await openDialog({ ...employee, hourly_wage: 20 });
+    const role = screen.getByText('Role', { selector: 'label' });
+    const wage = screen.getByText('Hourly Wage', { selector: 'label' });
+    const pin = screen.getByText('Punch Clock PINs');
+    expect(role.compareDocumentPosition(wage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wage.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // same column: Role and wage share the parent block; the PIN card is its sibling
+    const col = wage.closest('div')!.parentElement!;
+    expect(col).toContainElement(role);
+    expect(col).not.toContainElement(pin);
+    expect(screen.getByRole('button', { name: 'History' })).toBeInTheDocument();
+  });
   it('avatar opens the zoom dialog (photo, or initials without a photo); the camera button does not', async () => {
     await openDialog({ ...employee, profile_photo_url: 'https://example.invalid/p.png' });
     fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));

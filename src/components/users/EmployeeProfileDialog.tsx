@@ -834,6 +834,42 @@ export function EmployeeProfileDialog({
                       </Badge>
                     </div>
                     )}
+                    {canViewPay && (
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium text-foreground">Hourly Wage</Label>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-10 px-3 flex items-center border rounded-md bg-muted/50 text-foreground font-semibold">
+                            {wageText}
+                          </div>
+                          {isAdmin && (
+                            <div className="flex gap-1">
+                              {!wageFromToast && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => onOpenWageDialog(user)}
+                              >
+                                Edit
+                              </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onOpenWageHistory(user.id)}
+                              >
+                                History
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                        {wageFromToast && (
+                          <p className="text-xs text-muted-foreground">From Toast — change pay rates in Toast.</p>
+                        )}
+                        {wageFromToast && currentLocationId && isAdmin && (
+                          <ToastLinkField userId={user.id} currentLocationId={currentLocationId} onLinked={onUserUpdated} />
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="rounded-lg border border-border p-3 space-y-3">
                     <p className="text-sm font-semibold text-foreground">Punch Clock PINs</p>
@@ -857,42 +893,6 @@ export function EmployeeProfileDialog({
                     </div>
                   </div>
                 </div>
-                {canViewPay && (
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium text-foreground">Hourly Wage</Label>
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-10 px-3 flex items-center border rounded-md bg-muted/50 text-foreground font-semibold">
-                        {wageText}
-                      </div>
-                      {isAdmin && (
-                        <div className="flex gap-1">
-                          {!wageFromToast && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onOpenWageDialog(user)}
-                          >
-                            Edit
-                          </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => onOpenWageHistory(user.id)}
-                          >
-                            History
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                    {wageFromToast && (
-                      <p className="text-xs text-muted-foreground">From Toast — change pay rates in Toast.</p>
-                    )}
-                    {wageFromToast && currentLocationId && isAdmin && (
-                      <ToastLinkField userId={user.id} currentLocationId={currentLocationId} onLinked={onUserUpdated} />
-                    )}
-                  </div>
-                )}
               {/* Hours Info (Read-only) */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="p-3 rounded-lg bg-muted/50 border border-border">
