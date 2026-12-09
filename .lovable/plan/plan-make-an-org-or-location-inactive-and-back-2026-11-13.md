@@ -15,8 +15,8 @@
 
 ## What employees see
 - **On several Locations:** the inactive one just disappears, and they keep working at the rest.
-- **Only on inactive Locations:** they see "Your location isn't active in CrooHQ right now. Talk to your manager," with a Sign out button.
-- **Employee accounts, roles and assignments are never changed.**
+- ~~**Only on inactive Locations:** they see "Your location isn't active in CrooHQ right now. Talk to your manager," with a Sign out button.~~ **SUPERSEDED 2026-12-08:** those people are now deactivated automatically (see below). The "not active" screen only remains for anyone the rule skips or who was already in that state.
+- ~~**Employee accounts, roles and assignments are never changed.**~~ **SUPERSEDED 2026-12-08 by Jordan's order (live call, 11:31 PM PT):** when a Location is switched off, anyone whose ONLY assigned Locations are now off is deactivated (`profiles.is_active = false`, same as the manual deactivate), except super admins, org/brand-level admins and punch clock tablet logins. Same for the Locations an Org switch-off turns off. Not retroactive; switching back on reactivates nobody; roles and assignments are still never changed. See migration 0137 and the HANDOFF entry of 2026-12-08.
 
 ## Safety: active Orgs, Locations and users don't break
 - **Nothing changes until you flip a switch.** Every active Org and Location keeps behaving exactly as today.

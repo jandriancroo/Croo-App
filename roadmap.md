@@ -16,6 +16,7 @@
 
 ## Done (Nov 13)
 - Org/Location Active-Inactive switch: shipped to preview (not published). Anaheim Location left inactive, HH Blaze Inc Org active. Punch clock tablets and inventory jobs held for Jordan's OK.
+  - 2026-12-08 (Jordan's order): the Nov 13 "accounts never change" behavior is replaced. Switching a Location (or an Org) off now deactivates staff whose only Locations are off (not super/org/brand admins or tablet logins; not retroactive; switching back on reactivates nobody). Migration 0137, log in auto_deactivation_log.
 
 ## Done (Toast Status v2)
 - Toast-clock alert guards: 0088 late arrival accepts Toast clock-ins, late/NCNS skipped per store when Toast labor feed >30 min old; watchdog labor-stopped alert with separate ladder; heartbeat no longer resets ladders; weekly checklist alert fn locked down. Rolled-back SQL fixtures + 6 Deno tests pass; watchdog/service deployed; no real alerts.

@@ -45,7 +45,7 @@ export const ActiveSwitchCard = ({ kind, id, name, isActive, orgInactive, onChan
     if (!ready) return;
     setSaving(true);
     const next = !isActive;
-    const { error } = kind === 'org'
+    const { data, error } = kind === 'org'
       ? await supabase.rpc('set_organization_active', { _org_id: id, _active: next })
       : await supabase.rpc('set_location_active', { _location_id: id, _active: next });
     setSaving(false);
@@ -53,7 +53,14 @@ export const ActiveSwitchCard = ({ kind, id, name, isActive, orgInactive, onChan
       toast.error(error.message || `Couldn't update this ${label}`);
       return;
     }
-    toast.success(next ? `${name} is active again` : `${name} is now inactive`);
+    const staffDeactivated = Number((data as { staff_deactivated?: number } | null)?.staff_deactivated ?? 0);
+    toast.success(
+      next
+        ? `${name} is active again`
+        : staffDeactivated > 0
+          ? `${name} is now inactive. ${staffDeactivated} staff ${staffDeactivated === 1 ? 'was' : 'were'} deactivated.`
+          : `${name} is now inactive`,
+    );
     setOpen(false);
     onChanged(next);
   };
@@ -100,8 +107,8 @@ export const ActiveSwitchCard = ({ kind, id, name, isActive, orgInactive, onChan
                   <>
                     <p>
                       {kind === 'org'
-                        ? 'Every Location in this Org goes dark. Staff who only work here will see a "not active" screen. '
-                        : 'It disappears from everyone\'s Location switcher, and staff who only work here will see a "not active" screen. '}
+                        ? 'Every Location in this Org goes dark. Staff who only work here will be deactivated. '
+                        : 'It disappears from everyone\'s Location switcher, and staff who only work here will be deactivated. '}
                       Sales pulls, alerts and emails stop. Nothing is deleted.
                     </p>
                     <p>Type <span className="font-semibold text-foreground">{name}</span> to confirm.</p>
