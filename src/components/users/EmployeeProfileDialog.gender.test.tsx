@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmployeeProfileDialog } from './EmployeeProfileDialog';
 
-// Optional gender in the "Edit name" dialog (migration 0138). Gender is read/written only through
+// Optional gender in the "Edit name" dialog (migration 0139). Gender is read/written only through
 // the RPCs get_profile_gender / set_profile_gender, never as a profiles column.
 const state = vi.hoisted(() => ({
   gender: null as string | null,

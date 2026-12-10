@@ -3,7 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-// Migration 0138: optional profiles.gender, sensitive. Client roles cannot read or write the column
+// Migration 0139: optional profiles.gender, sensitive. Client roles cannot read or write the column
 // directly; get_profile_gender / set_profile_gender allow self, super admin, or manager-or-higher
 // who shares one of the person's stores (location-scoped).
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
@@ -57,10 +57,10 @@ beforeAll(async () => {
     INSERT INTO user_roles VALUES ('${SUPER}','super_admin'),('${MGR_A}','manager'),('${MGR_B}','manager'),
       ('${COWORKER}','team_member'),('${TARGET}','team_member'),('${ADMIN_B}','admin');
   `);
-  await db.exec(readFileSync('drizzle/migrations/0138_profile_gender.sql', 'utf8'));
+  await db.exec(readFileSync('drizzle/migrations/0139_profile_gender.sql', 'utf8'));
 });
 
-describe('0138 profile gender', () => {
+describe('0139 profile gender', () => {
   it('adds a nullable column with a check constraint; existing columns untouched', async () => {
     const cols = (await db.query<{ column_name: string; is_nullable: string }>(
       `SELECT column_name, is_nullable FROM information_schema.columns WHERE table_name='profiles' ORDER BY column_name`)).rows;

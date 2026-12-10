@@ -248,7 +248,7 @@ export function EmployeeProfileDialog({
   const [nameDraft, setNameDraft] = useState('');
   const [nickDraft, setNickDraft] = useState('');
   const [nameSaving, setNameSaving] = useState(false);
-  // Optional gender (0138): lives only in the Edit name dialog. null draft = not set.
+  // Optional gender (0139): lives only in the Edit name dialog. null draft = not set.
   // genderAvailable is false when the viewer may not see it or the RPC is not there yet
   // (migration not applied), and then the field is hidden and never written.
   const [gender, setGender] = useState<ProfileGender | null>(null);

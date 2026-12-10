@@ -1,6 +1,6 @@
 /**
  * Optional profile gender (Jordan, 2026-12-09). Stored in profiles.gender, which client roles
- * cannot read or write directly (migration 0138). Read and write go through the role-checked
+ * cannot read or write directly (migration 0139). Read and write go through the role-checked
  * RPCs get_profile_gender / set_profile_gender: the person themself, or a manager-or-higher who
  * shares one of the person's stores, or a super admin.
  *
