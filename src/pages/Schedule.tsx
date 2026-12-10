@@ -55,6 +55,8 @@ import { StationGroupSection } from "@/components/schedule/StationGroupSection";
 import { QuickPunchDialog } from '@/components/schedule/QuickPunchDialog';
 import { setDuoPageActions, clearDuoPageActions } from '@/lib/duoPageActions';
 import { DuoPage } from '@/components/duo/DuoPage';
+import { ScheduleProfileOverlay } from "@/components/schedule/ScheduleProfileOverlay";
+import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
 export default function Schedule() {
   const navigate = useNavigate();
   const phoneLayout = useIsMobile();
@@ -108,6 +110,9 @@ export default function Schedule() {
   const stickyHeaderScrollRef = useRef<HTMLDivElement>(null);
   const scheduleBodyRef = useRef<HTMLDivElement>(null);
   const [navbarHeight, setNavbarHeight] = useState(52);
+  // Employee profile opened from the hours popover's "View profile" — overlay on the schedule, no navigation.
+  const [profileOverlayUser, setProfileOverlayUser] = useState<ScheduleProfile | null>(null);
+  const openProfileOverlay = (profile: ScheduleProfile) => setProfileOverlayUser(profile);
   const [withdrawDialogOpen, setWithdrawDialogOpen] = useState(false);
   const [activeShift, setActiveShift] = useState<any>(null);
   const [editingShift, setEditingShift] = useState<any>(null);
@@ -614,6 +619,7 @@ export default function Schedule() {
                        canViewAllWages={canViewAllWages}
                        isCompactMode={isCompactMode}
                        holidays={holidays}
+                     onOpenProfile={openProfileOverlay}
                      />
                   ))
                 ) : (
@@ -679,6 +685,7 @@ export default function Schedule() {
                                         allShifts={lastWeekShifts}
                                         onSmartTap={onSmartTap}
                                         onNewShift={onNewShiftFromCell}
+                                      onOpenProfile={openProfileOverlay}
                                       />
                                     </div>
                                   ))}
@@ -745,6 +752,7 @@ export default function Schedule() {
                                         onNewShift={onNewShiftFromCell}
                                     stations={stations}
                                     sectionStationId={station?.id ?? null}
+                                  onOpenProfile={openProfileOverlay}
                                   />
                                 </div>
                               ))}
@@ -1000,6 +1008,12 @@ export default function Schedule() {
       {historyOpen && (
       <Suspense fallback={null}><ScheduleHistoryPanel open={historyOpen} onOpenChange={setHistoryOpen} scheduleId={scheduleId} weekStartDate={currentWeekStart} onChanged={() => fetchScheduleData(false)} /></Suspense>
       )}
+      <ScheduleProfileOverlay
+        profile={profileOverlayUser}
+        currentLocationId={currentLocation?.id}
+        onClose={() => setProfileOverlayUser(null)}
+      />
+
       <UpdatePreviewSheet
         open={updatePreviewOpen}
         onOpenChange={setUpdatePreviewOpen}

@@ -36,6 +36,14 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Ship order: apply 0138 BEFORE or WITH the publish. If the frontend ships first nothing breaks: reads treat a missing table (42P01 / PGRST205) as no blocks and the tab says "Temporary availability isn't switched on yet."
 - Undo: `git revert --no-edit <sha>`; DB: SHARED_WORKSPACE/undo/0138_temporary_availability_blocks.down.sql (drops the table and its data; back up first).
 - Do not touch: the 0138 trigger/policies without updating the RLS test; never add an anon policy; keep schedule blocks on the time-off path (no second renderer).
+## [2026-12-09 · Author: Grok Bot, direct edit] Schedule hours popover: "View profile" opens the employee profile dialog on the schedule — STATUS: BUILT on branch feat/schedule-minmax-popout (not published)
+- Follow-up to the schedule min/max hours popover. "View profile" no longer navigates to /users; it opens the existing EmployeeProfileDialog (same component /users uses) as an overlay on the schedule. The dialog is imported and rendered as-is, not edited (feat/profile-gender is changing it).
+- New src/components/schedule/ScheduleProfileOverlay.tsx wraps the dialog. Schedule.tsx holds the selected profile and passes onOpenProfile to the three EmployeeRow call sites. Closing the dialog clears that state only, so the schedule week and scroll stay as they were.
+- Data: the dialog's user object is built from the schedule's existing profile query. Added safe columns to the two existing profile selects in useScheduleData: email, phone_number, birthday, is_active, created_at, first_login_at. No new query, and useUserManagementData is not used (it redirects non-manager/admin viewers to /dashboard).
+- Saving in the dialog calls onUserUpdated, which invalidates ['schedule-stable'], ['schedule'] and ['user-management-users'].
+- Not wired: the Admin-tab Re-invite / Reset Password / Set Temp Password and the wage Edit / History buttons open follow-up dialogs that only exist on /users. On the schedule they do nothing (the profile closes itself before the Admin-tab ones).
+- Tests: ScheduleProfileOverlay.test.tsx (5), EmployeeRow.minmax.test.tsx updated (6).
+
 ## [2026-12-09 · Author: Grok Bot, direct edit] Schedule: min/max hours color + hours popover + "Set min max hours" link — STATUS: BUILT on branch feat/schedule-minmax-popout (not published)
 - Jordan asked for the code to be written directly (no Lovable prompt). Branch only; no publish/deploy; no DB writes; no migration.
 - Under each name on the desktop schedule grid, the scheduled-hours figure is colored: green inside min..max (inclusive), red over max, amber under min, gray when neither min nor max is set. The " · $wage" part keeps its muted color.
