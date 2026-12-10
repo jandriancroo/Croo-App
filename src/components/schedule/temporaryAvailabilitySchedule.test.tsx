@@ -7,6 +7,11 @@ import { SortableContext } from '@dnd-kit/sortable';
 vi.mock('@/hooks/useLocation', () => ({ useLocation: () => ({ currentLocation: { id: 'loc1' } }) }));
 vi.mock('@/hooks/useLocationWeeklyHours', () => ({ useLocationWeeklyHours: () => ({ data: {} }) }));
 vi.mock('@/hooks/useScheduleLaborRules', () => ({ useScheduleLaborRules: () => ({ data: null }) }));
+// EmployeeRow now reads canApproveRequests (schedule min/max hours link) via useUserRole, which needs AuthProvider.
+vi.mock('@/hooks/useUserRole', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('@/hooks/useUserRole')>();
+  return { ...orig, useUserRole: () => ({ canApproveRequests: false }) };
+});
 // ShiftCard is stubbed to expose the conflict flag EmployeeRow hands it (the time-off conflict hatch).
 vi.mock('./ShiftCard', () => ({
   ShiftCard: (p: any) => <div data-testid="shift-card" data-timeoff-conflict={String(p.hasTimeOffConflict)}

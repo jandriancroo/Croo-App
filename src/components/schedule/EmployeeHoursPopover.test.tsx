@@ -12,12 +12,14 @@ describe('EmployeeHoursPopover', () => {
     const onViewProfile = vi.fn();
     wrap(
       <EmployeeHoursPopover
+      profileId="u1"
         name="Alle R."
         scheduled={32.5}
         min={25}
         max={35}
         canSetMinMax
-        onViewProfile={onViewProfile}
+        canViewProfile
+                onViewProfile={onViewProfile}
       />,
     );
     expect(screen.getByText('Within range')).toBeInTheDocument();
@@ -30,26 +32,28 @@ describe('EmployeeHoursPopover', () => {
     expect(onViewProfile).toHaveBeenCalledTimes(1);
   });
 
-  it('empty state: manager sees the "Set min max hours" link to /availability', () => {
+  it('empty state: manager sees the "Set min max hours" link to that person\'s preferences', () => {
     wrap(
-      <EmployeeHoursPopover name="Aubrey A." scheduled={0} min={null} max={null} canSetMinMax onViewProfile={() => {}} />,
+      <EmployeeHoursPopover profileId="u1" name="Aubrey A." scheduled={0} min={null} max={null} canSetMinMax canViewProfile onViewProfile={() => {}} />,
     );
     expect(screen.getByText('No min/max set')).toBeInTheDocument();
     const link = screen.getByTestId('set-min-max-link');
     expect(link).toHaveTextContent('Set min max hours');
-    expect(link).toHaveAttribute('href', '/availability');
+    expect(link).toHaveAttribute('href', '/availability?prefsUser=u1');
     expect(screen.getByTestId('view-profile-link')).toBeInTheDocument();
   });
 
   it('empty state: roles that cannot edit others’ availability see no link', () => {
     wrap(
       <EmployeeHoursPopover
+      profileId="u1"
         name="Aubrey A."
         scheduled={0}
         min={null}
         max={null}
         canSetMinMax={false}
-        onViewProfile={() => {}}
+        canViewProfile
+                onViewProfile={() => {}}
       />,
     );
     expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
@@ -58,7 +62,7 @@ describe('EmployeeHoursPopover', () => {
 
   it('shows only the bound that is set', () => {
     wrap(
-      <EmployeeHoursPopover name="X" scheduled={10} min={20} max={null} canSetMinMax onViewProfile={() => {}} />,
+      <EmployeeHoursPopover profileId="u1" name="X" scheduled={10} min={20} max={null} canSetMinMax canViewProfile onViewProfile={() => {}} />,
     );
     expect(screen.getByText('Under min')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();

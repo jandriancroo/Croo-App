@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AVAILABILITY_PREFERENCES_ROUTE,
   hasNoMinMax,
   hoursNote,
   hoursStatus,
@@ -63,11 +62,5 @@ describe('rangeBarGeometry', () => {
     const g = rangeBarGeometry(0, null, null);
     expect(g.scheduledPct).toBe(0);
     expect(Number.isFinite(g.scale)).toBe(true);
-  });
-});
-
-describe('route', () => {
-  it('points at the Availability page route', () => {
-    expect(AVAILABILITY_PREFERENCES_ROUTE).toBe('/availability');
   });
 });

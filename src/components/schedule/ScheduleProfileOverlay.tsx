@@ -1,63 +1,148 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { EmployeeProfileDialog } from "@/components/users/EmployeeProfileDialog";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { UserManagementDialogs } from "@/components/users/UserManagementDialogs";
+import { useUserRole, type AppRole } from "@/hooks/useUserRole";
+import { useUserManagementData } from "@/hooks/useUserManagementData";
+import type { UserProfile } from "@/hooks/useUserManagementData";
+import { supabase } from "@/integrations/supabase/client";
+import { PROFILE_SAFE_COLUMNS } from "@/lib/profileColumns";
+import { getTodayInPST } from "@/utils/dateUtils";
 import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
-import type { AppRole } from "@/hooks/useUserRole";
 
 /**
  * The existing /users employee profile dialog, shown as an overlay on the schedule page.
- * The dialog component is reused as-is (not edited). Its data comes from the schedule's
- * existing profile query (extra safe columns added there), so no extra users-list query runs.
  *
- * The Admin-tab actions (Re-invite, Reset Password, Set Temp Password) and the wage Edit /
- * History buttons open follow-up dialogs that live on the /users page only. Here they are
- * no-ops; the profile dialog closes itself before calling them.
+ * - The profile row for the one person is fetched here when the overlay opens, with the same
+ *   select /users uses (PROFILE_SAFE_COLUMNS) plus the same role / YTD hours / wage lookups,
+ *   scoped to that one id. The schedule roster queries do not carry contact columns.
+ * - Only viewers who can open /users (manager/admin and up) fetch or see it.
+ * - The Admin-tab actions and wage Edit / History are wired to the real /users sub-dialogs by
+ *   importing UserManagementDialogs (the component /users renders them from), not copying it.
+ *   UserManagementDialogs needs the useUserManagementData state, so that hook is mounted here,
+ *   and only while the overlay is open for a permitted viewer (it redirects non-managers).
+ *   EmployeeProfileDialog itself is not edited.
  */
 export function ScheduleProfileOverlay({
   profile,
-  currentLocationId,
   onClose,
 }: {
   profile: ScheduleProfile | null;
   currentLocationId?: string;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
-  if (!profile) return null;
+  const { isAdmin, isManager } = useUserRole();
+  const canOpenProfile = isAdmin || isManager;
+  if (!profile || !canOpenProfile) return null;
+  return <UsersDialogsHost userId={profile.id} onClose={onClose} />;
+}
 
-  const refreshSchedule = () => {
-    // Schedule rows read profiles from the stable query; the week query holds shifts.
-    queryClient.invalidateQueries({ queryKey: ["schedule-stable"] });
-    queryClient.invalidateQueries({ queryKey: ["schedule"] });
-    queryClient.invalidateQueries({ queryKey: ["user-management-users"] });
+/** Same select /users uses for profiles, for one id, plus the same per-user lookups. */
+async function fetchOneUserProfile(userId: string): Promise<UserProfile | null> {
+  const year = new Date().getFullYear();
+  const [profileResult, rolesResult, availabilityResult, wageResult, certResult] = await Promise.all([
+    supabase.from("profiles").select(PROFILE_SAFE_COLUMNS).eq("id", userId).is("deleted_at", null).maybeSingle(),
+    supabase.from("user_roles").select("user_id, role").eq("user_id", userId),
+    supabase
+      .from("availability_requests")
+      .select("user_id, request_type, hours_requested, status")
+      .eq("user_id", userId)
+      .eq("status", "approved")
+      .gte("start_date", `${year}-01-01`)
+      .lte("start_date", `${year}-12-31`),
+    supabase.rpc("get_current_wages_batch", { p_user_ids: [userId], p_date: getTodayInPST() }),
+    supabase
+      .from("certifications")
+      .select("user_id, status, expiration_date")
+      .eq("user_id", userId)
+      .eq("status", "approved")
+      .gte("expiration_date", getTodayInPST()),
+  ]);
+  if (profileResult.error) throw profileResult.error;
+  if (!profileResult.data) return null;
+
+  const row = profileResult.data as unknown as Record<string, unknown> & { first_login_at?: string | null };
+  const hours = (availabilityResult.data || []).reduce(
+    (acc, req: { request_type: string; hours_requested: number }) => {
+      if (req.request_type === "paid") acc.paid += req.hours_requested;
+      else acc.unpaid += req.hours_requested;
+      return acc;
+    },
+    { paid: 0, unpaid: 0 },
+  );
+  const wageRows = (wageResult.data || []) as Array<{ hourly_wage: number }>;
+  const role = (rolesResult.data || [])[0]?.role as AppRole | undefined;
+
+  const user: UserProfile = {
+    ...(row as unknown as UserProfile),
+    employee_pin: null,
+    role: role || "team_member",
+    paid_hours: hours.paid,
+    unpaid_hours: hours.unpaid,
+    hourly_wage: wageRows.length > 0 ? Number(wageRows[0].hourly_wage) : 15.0,
+    has_certification: (certResult.data || []).length > 0,
   };
 
-  return (
-    <EmployeeProfileDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      user={{
-        ...profile,
-        email: profile.email ?? "",
-        full_name: profile.full_name ?? null,
-        phone_number: profile.phone_number ?? null,
-        birthday: profile.birthday ?? null,
-        employee_pin: null,
-        created_at: profile.created_at ?? "",
-        is_active: profile.is_active ?? true,
-        appears_on_schedule: profile.appears_on_schedule ?? true,
-        first_login_at: profile.first_login_at ?? null,
-        role: profile.role as AppRole | undefined,
-      }}
-      availableLocations={[]}
-      currentLocationId={currentLocationId}
-      onUserUpdated={refreshSchedule}
-      onResetPassword={() => {}}
-      onSetTempPassword={() => {}}
-      onOpenWageDialog={() => {}}
-      onOpenWageHistory={() => {}}
-      onResendInvite={() => {}}
-    />
-  );
+  if (!row.first_login_at) {
+    const { data: delivery } = await supabase.rpc("get_invite_delivery_status", { _user_ids: [userId] });
+    if (((delivery || []) as Array<{ status: string }>).some((d) => d.status === "bounced" || d.status === "complained")) {
+      user.invite_bounced = true;
+    }
+  }
+  return user;
 }
+
+function UsersDialogsHost({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const data = useUserManagementData();
+  const queryClient = useQueryClient();
+  const [opened, setOpened] = useState(false);
+
+  const { data: person, isError, isFetched } = useQuery({
+    queryKey: ["schedule-profile-overlay", userId],
+    queryFn: () => fetchOneUserProfile(userId),
+  });
+
+  // Hand the one-person row to the /users dialogs, which own the profile dialog and its sub-dialogs.
+  useEffect(() => {
+    if (opened || !person) return;
+    data.setViewingUser(person);
+    data.setIsProfileDialogOpen(true);
+    setOpened(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [person, opened]);
+
+  // Nothing to show (error, or the row is not visible to this viewer): return to the schedule.
+  useEffect(() => {
+    if (isError || (isFetched && !person)) onClose();
+  }, [isError, isFetched, person, onClose]);
+
+  const anySubDialogOpen =
+    data.isResendDialogOpen ||
+    data.confirmEmailChangeOpen ||
+    data.isResetPasswordDialogOpen ||
+    data.isInviteLinkDialogOpen ||
+    data.isWageDialogOpen ||
+    data.isWageHistoryDialogOpen ||
+    data.isTempPasswordDialogOpen ||
+    // Reset Password closes the profile, then fetches the link before opening its dialog.
+    data.resettingPassword;
+
+  // The profile closed. Admin-tab actions close it first and then open their sub-dialog, so
+  // only close the overlay once no sub-dialog is open either.
+  useEffect(() => {
+    if (opened && !data.isProfileDialogOpen && !anySubDialogOpen) onClose();
+  }, [opened, data.isProfileDialogOpen, anySubDialogOpen, onClose]);
+
+  // Keep the schedule rows in sync after edits made in the profile or a sub-dialog.
+  const refreshSchedule = async () => {
+    queryClient.invalidateQueries({ queryKey: ["schedule-stable"] });
+    queryClient.invalidateQueries({ queryKey: ["schedule"] });
+    data.fetchUsers();
+    queryClient.invalidateQueries({ queryKey: ["schedule-profile-overlay", userId] });
+  };
+
+  // Object.create keeps every hook field readable (a spread would drop getters / proxy values).
+  const wrapped: typeof data = Object.assign(Object.create(data), { fetchUsers: refreshSchedule });
+
+  return <UserManagementDialogs data={wrapped} />;
+}
+
