@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blockTiming, blocksOverlap, countActiveAndUpcoming, formatBlockRange, isFullIsoDate, scheduleBlockedLabel,
-  sortBlocks, temporaryBlockSaveError, toScheduleAvailabilityRequest, validateTemporaryBlock,
+  formatBlockWindows, normalizeBlockWindows, sortBlocks, temporaryBlockSaveError, toScheduleAvailabilityRequest, validateTemporaryBlock,
 } from './temporaryAvailability';
 
 const spring = { id: 'a', user_id: 'u', name: 'Spring Break', start_date: '2027-03-15', end_date: '2027-03-19' };
@@ -69,5 +69,60 @@ describe('temporary availability: tab badge, timing and display', () => {
     expect(temporaryBlockSaveError({ code: '42501' })).toMatch(/permission/);
     expect(temporaryBlockSaveError({ code: 'PGRST116' })).toMatch(/already removed or you can't/);
     expect(temporaryBlockSaveError({ code: 'XX000' })).toBe("Couldn't save the block");
+  });
+});
+
+describe('windows: overlap rules (mirror of the database trigger)', () => {
+  const off = { available: false, blocks: [] as { start: string; end: string }[] };
+  const day = (...w: Array<[string, string]>) => ({ available: true, blocks: w.map(([start, end]) => ({ start, end })) });
+  // 2027-03-15 is a Monday.
+  const b = (start_date: string, end_date: string, weekly_windows?: any) => ({ start_date, end_date, weekly_windows });
+  const monAm = { monday: day(['08:00', '12:00']) };
+
+  it('no date overlap: never a clash, windows or not', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19'), b('2027-03-20', '2027-03-25'))).toBe(false);
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19', monAm), b('2027-03-20', '2027-03-25', monAm))).toBe(false);
+  });
+  it('same day, non-intersecting times: allowed (touching times too)', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19', monAm), b('2027-03-15', '2027-03-19', { monday: day(['17:00', '21:00']) }))).toBe(false);
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19', monAm), b('2027-03-15', '2027-03-19', { monday: day(['12:00', '13:00']) }))).toBe(false);
+  });
+  it('same day, intersecting times: refused', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19', monAm), b('2027-03-15', '2027-03-22', { monday: day(['11:00', '14:00']) }))).toBe(true);
+  });
+  it('full-day vs partial: refused, either way round, whenever the dates overlap', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19'), b('2027-03-18', '2027-03-25', monAm))).toBe(true);
+    expect(blocksOverlap(b('2027-03-18', '2027-03-25', monAm), b('2027-03-15', '2027-03-19', null))).toBe(true);
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19'), b('2027-03-15', '2027-03-15', { monday: off }))).toBe(true);
+  });
+  it('different weekdays: allowed', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-26', monAm), b('2027-03-15', '2027-03-26', { tuesday: day(['08:00', '12:00']) }))).toBe(false);
+    expect(blocksOverlap(b('2027-03-15', '2027-03-26', { monday: off }), b('2027-03-15', '2027-03-26', { tuesday: off }))).toBe(false);
+  });
+  it('a day switched off intersects any window the same weekday', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-26', { monday: off }), b('2027-03-15', '2027-03-26', monAm))).toBe(true);
+  });
+  it('only weekdays inside the shared dates count', () => {
+    expect(blocksOverlap(b('2027-03-15', '2027-03-17', monAm), b('2027-03-16', '2027-03-19', monAm))).toBe(false);
+    expect(blocksOverlap(b('2027-03-15', '2027-03-17', monAm), b('2027-03-12', '2027-03-16', monAm))).toBe(true);
+  });
+  it('windows that restrict nothing count as full days', () => {
+    expect(normalizeBlockWindows({ monday: day() })).toBeNull();
+    expect(blocksOverlap(b('2027-03-15', '2027-03-19', { monday: day() }), b('2027-03-15', '2027-03-19', monAm))).toBe(true);
+  });
+  it('validateTemporaryBlock allows an intersecting-free partial block and names an intersecting one', () => {
+    const saved = [{ id: 's', name: 'Mon mornings', start_date: '2027-03-15', end_date: '2027-03-19', weekly_windows: monAm }];
+    expect(validateTemporaryBlock({ name: 'Eve', start_date: '2027-03-15', end_date: '2027-03-19', weekly_windows: { monday: day(['17:00', '21:00']) } }, saved)).toBeNull();
+    expect(validateTemporaryBlock({ name: 'Clash', start_date: '2027-03-15', end_date: '2027-03-19', weekly_windows: { monday: day(['11:00', '13:00']) } }, saved)).toBe('Overlaps Mon mornings (Mar 15, 2027 – Mar 19, 2027)');
+    expect(validateTemporaryBlock({ name: 'Full', start_date: '2027-03-19', end_date: '2027-03-20' }, saved)).toContain('Overlaps Mon mornings');
+  });
+  it('validateTemporaryBlock: windows must restrict something and be complete', () => {
+    expect(validateTemporaryBlock({ name: 'x', start_date: '2027-03-15', end_date: '2027-03-19', weekly_windows: { monday: day() } }, [])).toMatch(/Pick at least one day or time/);
+    expect(validateTemporaryBlock({ name: 'x', start_date: '2027-03-15', end_date: '2027-03-19', weekly_windows: { monday: day(['', '09:00']) } }, [])).toMatch(/Mon: fill in both times/);
+  });
+  it('summary text: full days is null, windows read as a short list', () => {
+    expect(formatBlockWindows(null)).toBeNull();
+    expect(formatBlockWindows({ monday: day(['08:00', '12:00']), tuesday: off, wednesday: day(['09:30', '10:00'], ['17:00', '21:00']) }))
+      .toBe('Mon 8 AM–12 PM · Tue all day · Wed 9:30 AM–10 AM, 5 PM–9 PM');
   });
 });

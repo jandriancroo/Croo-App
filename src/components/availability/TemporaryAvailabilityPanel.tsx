@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { WeeklyAvailabilityEditor } from "./WeeklyAvailabilityEditor";
+import { DEFAULT_WEEKLY_AVAILABILITY } from "@/types/availability";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +24,8 @@ import {
   blockTiming,
   countActiveAndUpcoming,
   formatBlockRange,
+  formatBlockWindows,
+  normalizeBlockWindows,
   temporaryBlockSaveError,
   validateTemporaryBlock,
   type TemporaryAvailabilityBlock,
@@ -36,7 +41,8 @@ export function useTemporaryAvailabilityCount(userId?: string | null, today: str
   return countActiveAndUpcoming(blocks, today);
 }
 
-const EMPTY_DRAFT: TemporaryBlockDraft = { name: "", start_date: "", end_date: "" };
+const EMPTY_DRAFT: TemporaryBlockDraft = { name: "", start_date: "", end_date: "", weekly_windows: null };
+const freshWindows = () => structuredClone(DEFAULT_WEEKLY_AVAILABILITY);
 
 const TIMING_LABEL = { active: "Now", upcoming: "Upcoming", past: "Past" } as const;
 const TIMING_CLASS = {
@@ -64,7 +70,7 @@ export function TemporaryAvailabilityPanel({ userId, canEdit, today = todayIso()
 
   const startAdd = () => { setDraft({ ...EMPTY_DRAFT }); setFormError(null); };
   const startEdit = (b: TemporaryAvailabilityBlock) => {
-    setDraft({ id: b.id, name: b.name, start_date: b.start_date, end_date: b.end_date });
+    setDraft({ id: b.id, name: b.name, start_date: b.start_date, end_date: b.end_date, weekly_windows: normalizeBlockWindows(b.weekly_windows) });
     setFormError(null);
   };
   const cancel = () => { setDraft(null); setFormError(null); };
@@ -105,7 +111,7 @@ export function TemporaryAvailabilityPanel({ userId, canEdit, today = todayIso()
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         Dates they <span className="font-medium">can't work</span>, like Spring Break. Shows on the schedule like time off.
-        {canEdit && " Blocks save right away."}
+        {canEdit && " Add days or hours if it's not every full day. Blocks save right away."}
       </p>
 
       {blocks.length === 0 && !draft && (
@@ -125,6 +131,9 @@ export function TemporaryAvailabilityPanel({ userId, canEdit, today = todayIso()
                   <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${TIMING_CLASS[timing]}`}>{TIMING_LABEL[timing]}</span>
                 </div>
                 <div className="text-xs text-muted-foreground">{formatBlockRange(b.start_date, b.end_date)}</div>
+                {formatBlockWindows(b.weekly_windows) && (
+                  <div className="text-xs text-muted-foreground" data-testid="temp-block-windows">{formatBlockWindows(b.weekly_windows)}</div>
+                )}
               </div>
               {canEdit && (
                 <div className="flex shrink-0 items-center">
@@ -160,6 +169,22 @@ export function TemporaryAvailabilityPanel({ userId, canEdit, today = todayIso()
                 onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} />
             </div>
           </div>
+          <div className="flex items-center gap-3">
+            <Switch id="temp-block-partial" checked={!!draft.weekly_windows}
+              onCheckedChange={(on) => setDraft({ ...draft, weekly_windows: on ? freshWindows() : null })} />
+            <Label htmlFor="temp-block-partial" className="text-sm">Only certain days or hours</Label>
+          </div>
+          {draft.weekly_windows ? (
+            <div className="space-y-2" data-testid="temp-block-windows-editor">
+              <p className="text-xs text-muted-foreground">
+                Within these dates: turn a day off if they can't work at all, or add the times they
+                <span className="font-medium"> can't work</span>. Days left as available aren't blocked.
+              </p>
+              <WeeklyAvailabilityEditor value={draft.weekly_windows} onChange={(w) => setDraft({ ...draft, weekly_windows: w })} />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Off: every full day from start to end is blocked.</p>
+          )}
           {formError && <p role="alert" className="text-xs font-medium text-destructive">{formError}</p>}
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" type="button" onClick={cancel} disabled={saving}>Cancel</Button>

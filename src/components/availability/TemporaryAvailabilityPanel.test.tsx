@@ -55,7 +55,7 @@ describe('TemporaryAvailabilityPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add block/ }));
     fillForm(' Trip ', '2027-04-05', '2027-04-09');
     fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
-    await waitFor(() => expect(hook.saveBlock).toHaveBeenCalledWith({ name: ' Trip ', start_date: '2027-04-05', end_date: '2027-04-09' }));
+    await waitFor(() => expect(hook.saveBlock).toHaveBeenCalledWith({ name: ' Trip ', start_date: '2027-04-05', end_date: '2027-04-09', weekly_windows: null }));
   });
 
   it('blocks an overlapping save in the UI and explains which block it hits', () => {
@@ -90,7 +90,7 @@ describe('TemporaryAvailabilityPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Spring Break' }));
     fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2027-03-21' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save block' }));
-    await waitFor(() => expect(hook.saveBlock).toHaveBeenCalledWith({ id: 'a', name: 'Spring Break', start_date: '2027-03-15', end_date: '2027-03-21' }));
+    await waitFor(() => expect(hook.saveBlock).toHaveBeenCalledWith({ id: 'a', name: 'Spring Break', start_date: '2027-03-15', end_date: '2027-03-21', weekly_windows: null }));
   });
 
   it('deletes after confirmation', async () => {
@@ -113,6 +113,103 @@ describe('TemporaryAvailabilityPanel', () => {
     render(<TemporaryAvailabilityPanel userId="u1" canEdit today={TODAY} />);
     expect(screen.getByText("Temporary availability isn't switched on yet.")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add block/ })).not.toBeInTheDocument();
+  });
+  describe('per-weekday windows (same grid as weekly availability)', () => {
+    const open = () => {
+      render(<TemporaryAvailabilityPanel userId="u1" canEdit today={TODAY} />);
+      fireEvent.click(screen.getByRole('button', { name: /Add block/ }));
+    };
+
+    it('defaults to full days: no weekly grid until "Only certain days or hours" is switched on', () => {
+      open();
+      expect(screen.getByLabelText('Only certain days or hours')).not.toBeChecked();
+      expect(screen.queryByTestId('temp-block-windows-editor')).not.toBeInTheDocument();
+      expect(screen.getByText(/every full day from start to end is blocked/)).toBeInTheDocument();
+    });
+
+    it('switching it on shows the SAME grid weekly availability uses (7 days, "Can\'t work" buttons)', () => {
+      open();
+      fireEvent.click(screen.getByLabelText('Only certain days or hours'));
+      const editor = screen.getByTestId('temp-block-windows-editor');
+      expect(within(editor).getAllByRole('button', { name: /Can't work/ })).toHaveLength(7);
+      expect(within(editor).getAllByText('Available all day')).toHaveLength(7);
+    });
+
+    it('saves hours for a day and keeps the dates required', async () => {
+      open();
+      fillForm('Classes', '2027-04-05', '2027-04-30');
+      fireEvent.click(screen.getByLabelText('Only certain days or hours'));
+      const editor = screen.getByTestId('temp-block-windows-editor');
+      fireEvent.click(within(editor).getAllByRole('button', { name: /Can't work/ })[0]); // Mon
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable start'), { target: { value: '08:00' } });
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable end'), { target: { value: '12:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      await waitFor(() => expect(hook.saveBlock).toHaveBeenCalledTimes(1));
+      const saved = hook.saveBlock.mock.calls[0][0];
+      expect(saved).toMatchObject({ name: 'Classes', start_date: '2027-04-05', end_date: '2027-04-30' });
+      expect(saved.weekly_windows.monday).toEqual({ available: true, blocks: [{ start: '08:00', end: '12:00' }] });
+    });
+
+    it('turning a whole day off is a window too', async () => {
+      open();
+      fillForm('Fridays off', '2027-04-05', '2027-04-30');
+      fireEvent.click(screen.getByLabelText('Only certain days or hours'));
+      const editor = screen.getByTestId('temp-block-windows-editor');
+      fireEvent.click(within(editor).getAllByRole('switch')[4]); // Fri
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      await waitFor(() => expect(hook.saveBlock).toHaveBeenCalled());
+      expect(hook.saveBlock.mock.calls[0][0].weekly_windows.friday).toEqual({ available: false, blocks: [] });
+    });
+
+    it('refuses windows that restrict nothing, and half-filled or backwards times', () => {
+      open();
+      fillForm('Nothing', '2027-04-05', '2027-04-30');
+      fireEvent.click(screen.getByLabelText('Only certain days or hours'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      expect(screen.getByRole('alert')).toHaveTextContent(/Pick at least one day or time/);
+      const editor = screen.getByTestId('temp-block-windows-editor');
+      fireEvent.click(within(editor).getAllByRole('button', { name: /Can't work/ })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Mon: fill in both times');
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable start'), { target: { value: '12:00' } });
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable end'), { target: { value: '09:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Mon: end time must be after start time');
+      expect(hook.saveBlock).not.toHaveBeenCalled();
+    });
+
+    it('allows a second block on the same dates when the hours do not intersect, and refuses when they do', () => {
+      const monMorning = { id: 'w1', user_id: 'u1', name: 'Mon mornings', start_date: '2027-04-05', end_date: '2027-04-30',
+        weekly_windows: { monday: { available: true, blocks: [{ start: '08:00', end: '12:00' }] } } };
+      hook.state = { blocks: [monMorning], unavailable: false, loading: false, saving: false };
+      render(<TemporaryAvailabilityPanel userId="u1" canEdit today={TODAY} />);
+      expect(screen.getByTestId('temp-block-windows')).toHaveTextContent('Mon 8 AM–12 PM');
+      fireEvent.click(screen.getByRole('button', { name: /Add block/ }));
+      fillForm('Second', '2027-04-05', '2027-04-30');
+      fireEvent.click(screen.getByLabelText('Only certain days or hours'));
+      const editor = screen.getByTestId('temp-block-windows-editor');
+      fireEvent.click(within(editor).getAllByRole('button', { name: /Can't work/ })[0]);
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable start'), { target: { value: '11:00' } });
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable end'), { target: { value: '14:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Overlaps Mon mornings');
+      expect(hook.saveBlock).not.toHaveBeenCalled();
+      fireEvent.change(within(editor).getByLabelText('Mon unavailable start'), { target: { value: '13:00' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add block' }));
+      expect(hook.saveBlock).toHaveBeenCalledTimes(1);
+    });
+
+    it('editing a block that has windows opens with them switched on; a full-day block opens switched off', () => {
+      hook.state = { blocks: [spring, { id: 'w1', user_id: 'u1', name: 'Mon mornings', start_date: '2027-04-05', end_date: '2027-04-30',
+        weekly_windows: { monday: { available: true, blocks: [{ start: '08:00', end: '12:00' }] } } }], unavailable: false, loading: false, saving: false };
+      render(<TemporaryAvailabilityPanel userId="u1" canEdit today={TODAY} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Mon mornings' }));
+      expect(screen.getByLabelText('Only certain days or hours')).toBeChecked();
+      expect(screen.getByLabelText('Mon unavailable start')).toHaveValue('08:00');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Spring Break' }));
+      expect(screen.getByLabelText('Only certain days or hours')).not.toBeChecked();
+    });
   });
 });
 
