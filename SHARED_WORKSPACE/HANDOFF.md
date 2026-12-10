@@ -13,6 +13,11 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: schedule row always shows hour count; "Set min max hours" only in popover — STATUS: DONE (published to croohq.com build 26.12.09.2111)
+- Jordan OK'd the ship 2026-12-09 9:09 PM PT ("yes"). Main fast-forwarded b2a958a9a -> efec0c22c (branch fix/schedule-row-hours). Lovable synced efec0c22c; published with Lovable deploy_project (deployment 2bcd6985-d21e-5c80-aa38-a84527810300). No migration.
+- Live check: https://croohq.com/version.json = 26.12.09.2111 (builtAt 2026-12-10T05:11:33Z = 9:11 PM PT). Bundle assets/Schedule-CZQGhi92.js: "Set min max hours" appears once, only in the popover empty state (permission-gated); the row under the name always renders "{hours} hrs · $wage" with color only when min/max is set.
+- Revert: `git revert efec0c22c` on main, then publish via Lovable deploy.
+
 ## [2026-12-09 · Author: Grok Bot (executor), direct edit] Schedule row: always show hour count under the name; "Set min max hours" only in the popover — STATUS: BUILT on branch fix/schedule-row-hours (not published; Jordan to OK the ship)
 - Jordan follow-up after build 26.12.09.2058 went live: the schedule name column showed "Set min max hours" under names instead of hours. "the set min/max link doesnt live in the list, just the popout, it should just show hour count with color coding (color coding when min max is set... just like before".
 - Fix (src/components/schedule/EmployeeRow.tsx): removed the under-name "Set min max hours" link and its showSetMinMaxLink check. The row always shows the original line "{hours} hrs · $wage" (wage part unchanged). The hours part is colored green/red/amber only when min and/or max is set; when neither is set it gets no color class and inherits the original muted text-muted-foreground of the line, same as before the feature.
