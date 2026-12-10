@@ -37,6 +37,8 @@ export interface Profile {
   hourly_wage?: number;
   display_order?: number;
   weekly_availability?: WeeklyAvailability | null;
+  min_weekly_hours?: number | null;
+  max_weekly_hours?: number | null;
 }
 
 export interface ShiftTemplate {
@@ -180,7 +182,7 @@ export function useScheduleData() {
       const [allProfilesResult, rolesResult, wagesResult] = await Promise.all([
         supabase
           .from("profiles")
-          .select(`id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability`)
+          .select(`id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours`)
           .in("id", scopedIds)
           .eq("is_active", true)
           .eq("appears_on_schedule", true),
@@ -324,7 +326,7 @@ export function useScheduleData() {
       if (isTeamMemberContext && canSeeFullSchedule && !scheduleVisibilityLoading && profilesWithRoles.length === 0) {
         const shiftUserIds = Array.from(new Set(shifts.map((s) => s.user_id).filter(Boolean) as string[]));
         if (shiftUserIds.length > 0) {
-          const { data: shiftProfiles } = await supabase.from('profiles').select('id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability').in('id', shiftUserIds);
+          const { data: shiftProfiles } = await supabase.from('profiles').select('id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours').in('id', shiftUserIds);
           const { data: roles } = await supabase.from("user_roles").select("user_id, role").in("user_id", shiftUserIds);
           const { data: shiftWageRows } = canViewAllWages
             ? await supabase.rpc('get_current_wages_batch', { p_user_ids: shiftUserIds, _location_id: currentLocation?.id })

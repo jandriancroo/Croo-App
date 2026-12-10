@@ -18,6 +18,9 @@ import { useLocationWeeklyHours } from "@/hooks/useLocationWeeklyHours";
 import { useScheduleLaborRules } from "@/hooks/useScheduleLaborRules";
 import { paidShiftHours } from "@/utils/shiftUtils";
 import { Popover, PopoverContent, PopoverTrigger, PopoverAnchor } from "@/components/ui/popover";
+import { useUserRole, ROLE_DISPLAY_NAMES, type AppRole } from "@/hooks/useUserRole";
+import { EmployeeHoursPopover, SetMinMaxLink } from "./EmployeeHoursPopover";
+import { HOURS_STATUS_TEXT_CLASS, hoursStatus, hasNoMinMax, normalizeHours } from "@/lib/scheduleMinMaxHours";
 
 import {
   formatTime12h,
@@ -54,6 +57,9 @@ interface Profile {
   hourly_wage?: number;
   display_order?: number;
   weekly_availability?: WeeklyAvailability | null;
+  role?: string;
+  min_weekly_hours?: number | string | null;
+  max_weekly_hours?: number | string | null;
 }
 interface Holiday {
   id: string;
@@ -99,6 +105,14 @@ export const rowIdSuffix = (sectionStationId: string | null | undefined) =>
 export const stripRowIdSuffix = (id: string) => id.replace(/@[0-9a-z]*/i, "");
 
 
+function shortDisplayName(profile: { full_name: string; nickname?: string | null }) {
+  const displayName = getDisplayName(profile.full_name, profile.nickname);
+  const parts = displayName.split(' ');
+  const firstName = parts[0];
+  const lastInitial = parts.length > 1 ? ` ${parts[parts.length - 1].charAt(0)}.` : '';
+  return `${firstName}${lastInitial}`;
+}
+
 function EmployeeRowComponent({
   profile,
   shifts,
@@ -126,6 +140,14 @@ function EmployeeRowComponent({
   const idSuffix = rowIdSuffix(sectionStationId);
 
   const navigate = useNavigate();
+  const { canApproveRequests } = useUserRole();
+  const hoursPopoverKey = `${profile.id}${idSuffix}-hours`;
+  const activeGridPopover = useSyncExternalStore(subscribeCellPopover, getActiveCellPopover);
+  const hoursPopoverOpen = activeGridPopover === hoursPopoverKey;
+  const setHoursPopoverOpen = (open: boolean) => {
+    if (open) setActiveCellPopover(hoursPopoverKey);
+    else if (activeGridPopover === hoursPopoverKey) setActiveCellPopover(null);
+  };
   const { currentLocation } = useAppLocation();
   const { data: storeWeeklyHours } = useLocationWeeklyHours(currentLocation?.id);
   const { data: laborRules } = useScheduleLaborRules(currentLocation?.id);
@@ -176,6 +198,15 @@ function EmployeeRowComponent({
     }
     return result;
   }, [allShifts, profile.id]);
+  const rowMinHours = normalizeHours(profile.min_weekly_hours);
+  const rowMaxHours = normalizeHours(profile.max_weekly_hours);
+  const rowScheduledHours = parseFloat(calculateTotalHours());
+  const rowHoursStatus = hoursStatus(rowScheduledHours, rowMinHours, rowMaxHours);
+  // "Set min max hours" replaces the gray placeholder only for roles that can edit another
+  // person's availability (canApproveRequests — the gate on Scheduling Preferences).
+  const showSetMinMaxLink =
+    profile.id !== "unassigned" && canApproveRequests && hasNoMinMax(rowMinHours, rowMaxHours);
+
     return <div ref={setNodeRef} style={style} className={`grid gap-0 border-b border-dotted border-border/50 relative auto-rows-fr min-w-[700px] grid-cols-[110px_repeat(7,1fr)] md:grid-cols-[130px_repeat(7,1fr)] lg:grid-cols-[180px_repeat(7,1fr)] xl:grid-cols-[200px_repeat(7,1fr)]`}>
       <div className={`flex items-center gap-1 border-r border-border bg-muted/30 overflow-hidden ${isCompactMode ? 'min-h-[26px] px-1 py-0.5' : 'min-h-[60px] p-2'}`}>
         {/* Drag Handle inside employee card */}
@@ -184,11 +215,9 @@ function EmployeeRowComponent({
             <GripVertical className="h-4 w-4" />
           </div>
         )}
-        {profile.id !== "unassigned" ? <div onClick={() => navigate('/users', {
-        state: {
-          viewUserId: profile.id
-        }
-      })} className={`flex items-center cursor-pointer hover:bg-accent/50 rounded p-1 transition-colors flex-1 min-w-0 ${isCompactMode ? 'gap-1' : 'gap-2'}`}>
+        {profile.id !== "unassigned" ? <Popover open={hoursPopoverOpen} onOpenChange={setHoursPopoverOpen}>
+        <PopoverTrigger asChild>
+        <div role="button" tabIndex={0} aria-haspopup="dialog" className={`flex items-center cursor-pointer hover:bg-accent/50 rounded p-1 transition-colors flex-1 min-w-0 ${isCompactMode ? 'gap-1' : 'gap-2'}`}>
             {!isCompactMode && (
               <Avatar className="flex-shrink-0 hidden lg:flex h-10 w-10">
                 <AvatarImage src={profile.profile_photo_url || undefined} />
@@ -212,9 +241,15 @@ function EmployeeRowComponent({
                       {roleBadge}
                     </span>
                   )}
-                  <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
-                    {calculateTotalHours()} hrs{canViewAllWages && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
-                  </p>
+                  {showSetMinMaxLink ? (
+                    <div className="text-[10px] md:text-xs leading-tight whitespace-nowrap">
+                      <SetMinMaxLink arrow={false} />
+                    </div>
+                  ) : (
+                    <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
+                      <span className={HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -236,7 +271,24 @@ function EmployeeRowComponent({
                 )}
               </div>
             )}
-          </div> : <span className="text-sm font-medium text-muted-foreground">Unassigned</span>}
+          </div>
+        </PopoverTrigger>
+        <PopoverContent side="right" align="start" sideOffset={10} className="w-[340px] rounded-2xl p-4" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <EmployeeHoursPopover
+            name={shortDisplayName(profile)}
+            roleLabel={profile.role ? (ROLE_DISPLAY_NAMES[profile.role as AppRole] ?? null) : null}
+            photoUrl={profile.profile_photo_url}
+            scheduled={parseFloat(calculateTotalHours())}
+            min={rowMinHours}
+            max={rowMaxHours}
+            canSetMinMax={canApproveRequests}
+            onViewProfile={() => {
+              setHoursPopoverOpen(false);
+              navigate('/users', { state: { viewUserId: profile.id } });
+            }}
+          />
+        </PopoverContent>
+        </Popover> : <span className="text-sm font-medium text-muted-foreground">Unassigned</span>}
       </div>
 
       {weekDays.map((day, dayIndex) => {
