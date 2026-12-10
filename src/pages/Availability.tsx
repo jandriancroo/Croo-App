@@ -15,7 +15,6 @@ import { useState } from "react";
 import { RequestAvailabilityDialog } from "@/components/availability/RequestAvailabilityDialog";
 import { ShortStaffedThresholdSetting } from "@/components/availability/ShortStaffedThresholdSetting";
 import { SchedulingPreferencesSection } from "@/components/availability/SchedulingPreferencesSection";
-import { TemporaryAvailabilityPanel } from "@/components/availability/TemporaryAvailabilityPanel";
 import { AvailabilityRequestCard } from "@/components/availability/AvailabilityRequestCard";
 import { AvailabilityDialogs } from "@/components/availability/AvailabilityDialogs";
 import { AvailabilityCalendarView, expandDates } from "@/components/availability/AvailabilityCalendarView";
@@ -282,14 +281,6 @@ export default function Availability() {
             </>
           )}
         </Card>
-
-        {/* Own temporary availability blocks (Spring Break etc.) - everyone, for themself */}
-        {data.user?.id && (
-          <Card className="p-6 space-y-3">
-            <h2 className="text-xl font-semibold">My temporary availability</h2>
-            <TemporaryAvailabilityPanel userId={data.user.id} canEdit />
-          </Card>
-        )}
 
         {/* Scheduling Preferences - Manager Only */}
         {data.canApproveRequests && <SchedulingPreferencesSection />}
