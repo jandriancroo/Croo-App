@@ -15079,6 +15079,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
           user_id: string
+          weekly_windows: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -15091,6 +15092,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           user_id: string
+          weekly_windows?: Json | null
         }
         Update: {
           created_at?: string
@@ -15102,6 +15104,7 @@ export type Database = {
           updated_at?: string
           updated_by?: string | null
           user_id?: string
+          weekly_windows?: Json | null
         }
         Relationships: [
           {
@@ -18218,6 +18221,14 @@ export type Database = {
           net_sales: number
           source: string
         }[]
+      }
+      _temporary_availability_day_ranges: {
+        Args: { _dow: string; _w: Json }
+        Returns: unknown[]
+      }
+      _temporary_availability_normalize_windows: {
+        Args: { _w: Json }
+        Returns: Json
       }
       _toast_session_check_due: { Args: { _now?: string }; Returns: boolean }
       _tp_approval_guard: {
