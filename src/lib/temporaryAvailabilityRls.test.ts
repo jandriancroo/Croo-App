@@ -15,6 +15,10 @@ const id = (n: number) => `00000000-0000-0000-0000-0000000000${String(n).padStar
 const EMP_A = id(1), COWORKER_A = id(2), EMP_B = id(3), MGR_A = id(4), MGR_A2 = id(5), ADMIN_A = id(6),
   ORG_ADMIN_A = id(7), MGR_B = id(8), ADMIN_NO_STORE = id(9), SUPER = id(10), SHIFT_MGR_A = id(11);
 let db: PGlite;
+const LEGACY_USER = id(12);
+const LEGACY_ID = '99999999-9999-9999-9999-999999999999';
+const WINDOWS_MIGRATION = 'drizzle/migrations/0139_temporary_availability_block_windows.sql';
+let legacyBefore = '';
 
 async function as(user: string | null) {
   if (user === null) {
@@ -71,7 +75,7 @@ beforeAll(async () => {
         OR EXISTS (SELECT 1 FROM public.locations l JOIN public.organization_members om ON om.organization_id = l.organization_id
                     WHERE l.id = _location_id AND om.user_id = _user_id AND om.org_role = 'admin') $$;
     INSERT INTO locations VALUES ('${A1}','${ORG_A}'),('${A2}','${ORG_A}'),('${B1}','${ORG_B}');
-    INSERT INTO profiles(id) SELECT ('00000000-0000-0000-0000-0000000000' || lpad(g::text, 2, '0'))::uuid FROM generate_series(1, 11) g;
+    INSERT INTO profiles(id) SELECT ('00000000-0000-0000-0000-0000000000' || lpad(g::text, 2, '0'))::uuid FROM generate_series(1, 12) g;
     INSERT INTO user_roles VALUES ('${EMP_A}','team_member'),('${COWORKER_A}','team_member'),('${EMP_B}','team_member'),
       ('${MGR_A}','manager'),('${MGR_A2}','manager'),('${ADMIN_A}','admin'),('${ORG_ADMIN_A}','org_admin'),('${MGR_B}','manager'),
       ('${ADMIN_NO_STORE}','admin'),('${SUPER}','super_admin'),('${SHIFT_MGR_A}','shift_manager');
@@ -82,9 +86,15 @@ beforeAll(async () => {
   await db.exec(readFileSync('drizzle/migrations/0138_temporary_availability_blocks.sql', 'utf8'));
   // Re-running must be safe (idempotent migration).
   await db.exec(readFileSync('drizzle/migrations/0138_temporary_availability_blocks.sql', 'utf8'));
+  // A block saved BEFORE 0139 (like the live "Spring Break"): 0139 must leave it exactly as it was.
+  await db.exec(`INSERT INTO temporary_availability_blocks(id, user_id, name, start_date, end_date)
+    VALUES ('${LEGACY_ID}', '${LEGACY_USER}', 'Spring Break', '2027-03-15', '2027-03-19')`);
+  legacyBefore = JSON.stringify((await db.query(`SELECT * FROM temporary_availability_blocks WHERE id='${LEGACY_ID}'`)).rows[0]);
+  await db.exec(readFileSync(WINDOWS_MIGRATION, 'utf8'));
+  await db.exec(readFileSync(WINDOWS_MIGRATION, 'utf8')); // idempotent
 }, 30000);
 
-beforeEach(async () => { await db.exec('RESET ROLE; DELETE FROM temporary_availability_blocks;'); });
+beforeEach(async () => { await db.exec("RESET ROLE; DELETE FROM temporary_availability_blocks WHERE id <> '" + LEGACY_ID + "';"); });
 afterAll(async () => { await db?.close(); });
 
 describe('temporary availability: validation (server side)', () => {
@@ -230,5 +240,142 @@ describe('temporary availability: permissions (RLS)', () => {
     await db.exec('RESET ROLE');
     const r = (await db.query<{ a: boolean; b: boolean }>(`SELECT has_function_privilege('authenticated','_temporary_availability_blocks_guard()','EXECUTE') a, has_function_privilege('anon','_temporary_availability_blocks_guard()','EXECUTE') b`)).rows[0];
     expect(r).toEqual({ a: false, b: false });
+  });
+});
+
+// ---- 0139: optional per-weekday windows ------------------------------------------------------------
+// 2027-03-15 is a Monday, so 03-15..03-21 is Mon..Sun.
+const day = (blocks: Array<[string, string]> = [], available = true) => ({ available, blocks: blocks.map(([start, end]) => ({ start, end })) });
+const windows = (spec: Record<string, any>) => spec;
+async function insertW(user: string, name: string, start: string, end: string, w: unknown) {
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO temporary_availability_blocks(user_id, name, start_date, end_date, weekly_windows) VALUES ($1,$2,$3,$4,$5::jsonb) RETURNING id`,
+    [user, name, start, end, w === null ? null : JSON.stringify(w)]);
+  return r.rows[0].id;
+}
+
+describe('temporary availability 0139: existing blocks keep working as full days', () => {
+  it('a block saved before 0139 is untouched, with NULL windows', async () => {
+    await db.exec('RESET ROLE');
+    const row = (await db.query(`SELECT * FROM temporary_availability_blocks WHERE id='${LEGACY_ID}'`)).rows[0] as any;
+    const { weekly_windows, ...rest } = row;
+    expect(weekly_windows).toBeNull();
+    expect(JSON.stringify(rest)).toBe(legacyBefore); // every pre-existing column byte-for-byte unchanged
+  });
+  it('a full-day block (NULL windows) still refuses any overlapping block, partial or full', async () => {
+    await as(LEGACY_USER);
+    await expect(insertW(LEGACY_USER, 'Partial', '2027-03-17', '2027-03-18', windows({ wednesday: day([['09:00', '10:00']]) }))).rejects.toMatchObject({ code: '23P01', message: expect.stringContaining('Spring Break') });
+    await expect(insert(LEGACY_USER, 'Full', '2027-03-19', '2027-03-25')).rejects.toMatchObject({ code: '23P01' });
+  });
+  it('the 0139 SQL is idempotent and the old date-only rules still hold', async () => {
+    await as(EMP_A);
+    await insert(EMP_A, 'Spring Break', '2027-03-15', '2027-03-19');
+    await expect(insert(EMP_A, 'Trip', '2027-03-19', '2027-03-25')).rejects.toMatchObject({ code: '23P01' });
+    await insert(EMP_A, 'Next', '2027-03-20', '2027-03-25');
+  });
+});
+
+describe('temporary availability 0139: windows and overlaps', () => {
+  const monAm = windows({ monday: day([['08:00', '12:00']]) });
+  it('same dates, same weekday, NON-intersecting times are allowed', async () => {
+    await as(EMP_A);
+    await insertW(EMP_A, 'Morning classes', '2027-03-15', '2027-03-19', monAm);
+    await insertW(EMP_A, 'Evening class', '2027-03-15', '2027-03-19', windows({ monday: day([['17:00', '21:00']]) }));
+    // touching but not overlapping (12:00 end, 12:00 start)
+    await insertW(EMP_A, 'Noon', '2027-03-15', '2027-03-19', windows({ monday: day([['12:00', '13:00']]) }));
+    expect(await visibleCount(EMP_A)).toBe(3);
+  });
+  it('same weekday with INTERSECTING times is refused and names the clashing block', async () => {
+    await as(EMP_A);
+    await insertW(EMP_A, 'Morning classes', '2027-03-15', '2027-03-19', monAm);
+    await expect(insertW(EMP_A, 'Overlap', '2027-03-15', '2027-03-22', windows({ monday: day([['11:00', '14:00']]) })))
+      .rejects.toMatchObject({ code: '23P01', message: expect.stringContaining('Morning classes') });
+  });
+  it('a full-day block conflicts with a partial block it overlaps (either order)', async () => {
+    await as(EMP_A);
+    await insertW(EMP_A, 'Partial', '2027-03-15', '2027-03-19', monAm);
+    await expect(insert(EMP_A, 'Full', '2027-03-18', '2027-03-25')).rejects.toMatchObject({ code: '23P01' }); // dates overlap Thu-Fri: full day conflicts with anything it overlaps
+    await expect(insertW(EMP_A, 'Whole Monday', '2027-03-15', '2027-03-15', windows({ monday: day([], false) }))).rejects.toMatchObject({ code: '23P01' });
+    await db.exec('RESET ROLE; DELETE FROM temporary_availability_blocks WHERE user_id = \'' + EMP_A + '\'');
+    await as(EMP_A);
+    await insert(EMP_A, 'Full', '2027-03-15', '2027-03-19');
+    await expect(insertW(EMP_A, 'Partial', '2027-03-17', '2027-03-24', monAm)).rejects.toMatchObject({ code: '23P01' });
+  });
+  it('different weekdays on the same dates are allowed', async () => {
+    await as(EMP_A);
+    await insertW(EMP_A, 'Monday class', '2027-03-15', '2027-03-26', monAm);
+    await insertW(EMP_A, 'Tuesday class', '2027-03-15', '2027-03-26', windows({ tuesday: day([['08:00', '12:00']]) }));
+    await insertW(EMP_A, 'Wednesday off', '2027-03-15', '2027-03-26', windows({ wednesday: day([], false) }));
+    expect(await visibleCount(EMP_A)).toBe(3);
+  });
+  it('only weekdays that occur inside the shared dates count', async () => {
+    await as(EMP_A);
+    // A covers Mon..Wed with a Monday window; B starts Tue, so the shared dates (Tue..Wed) never include a Monday.
+    await insertW(EMP_A, 'A', '2027-03-15', '2027-03-17', monAm);
+    await insertW(EMP_A, 'B', '2027-03-16', '2027-03-19', monAm);
+    // Shared dates that do include a Monday (Mar 15) do clash.
+    await expect(insertW(EMP_A, 'C', '2027-03-12', '2027-03-16', monAm)).rejects.toMatchObject({ code: '23P01' });
+  });
+  it('editing a block checks the new windows, and a block never clashes with itself', async () => {
+    await as(EMP_A);
+    const a = await insertW(EMP_A, 'Morning', '2027-03-15', '2027-03-19', monAm);
+    await insertW(EMP_A, 'Evening', '2027-03-15', '2027-03-19', windows({ monday: day([['17:00', '21:00']]) }));
+    await db.query(`UPDATE temporary_availability_blocks SET weekly_windows=$1::jsonb WHERE id=$2`, [JSON.stringify(windows({ monday: day([['06:00', '13:00']]) })), a]);
+    await expect(db.query(`UPDATE temporary_availability_blocks SET weekly_windows=$1::jsonb WHERE id=$2`, [JSON.stringify(windows({ monday: day([['06:00', '18:00']]) })), a])).rejects.toMatchObject({ code: '23P01' });
+    await expect(db.query(`UPDATE temporary_availability_blocks SET weekly_windows=NULL WHERE id=$1`, [a])).rejects.toMatchObject({ code: '23P01' });
+  });
+  it('windows that restrict nothing are stored as NULL (full days); times are cleaned and sorted', async () => {
+    await as(EMP_A);
+    const none = await insertW(EMP_A, 'Nothing', '2027-04-05', '2027-04-09', windows({ monday: day() }));
+    const sorted = await insertW(EMP_A, 'Sorted', '2027-05-03', '2027-05-07', windows({ friday: { available: true, blocks: [{ start: '15:00:00', end: '16:00' }, { start: '08:00', end: '09:30' }] } }));
+    await db.exec('RESET ROLE');
+    expect((await db.query<any>(`SELECT weekly_windows FROM temporary_availability_blocks WHERE id=$1`, [none])).rows[0].weekly_windows).toBeNull();
+    const w = (await db.query<any>(`SELECT weekly_windows FROM temporary_availability_blocks WHERE id=$1`, [sorted])).rows[0].weekly_windows;
+    expect(w.friday.blocks).toEqual([{ start: '08:00', end: '09:30' }, { start: '15:00', end: '16:00' }]);
+    expect(w.monday).toEqual({ available: true, blocks: [] });
+  });
+  it.each([
+    ['not an object', [1, 2]],
+    ['unknown weekday', { funday: day([['08:00', '09:00']]) }],
+    ['end before start', { monday: day([['10:00', '09:00']]) }],
+    ['zero length', { monday: day([['10:00', '10:00']]) }],
+    ['missing time', { monday: { available: true, blocks: [{ start: '10:00' }] } }],
+    ['bad time text', { monday: day([['9am', '10:00']]) }],
+    ['available not boolean', { monday: { available: 'no', blocks: [] } }],
+  ])('refuses malformed windows: %s', async (_label, bad) => {
+    await as(EMP_A);
+    await expect(insertW(EMP_A, 'Bad', '2027-03-15', '2027-03-19', bad)).rejects.toMatchObject({ code: '23514' });
+  });
+  it('windows follow the same permissions: coworker denied, manager at the store allowed; overlap errors only name that person’s own blocks', async () => {
+    await as(MGR_A);
+    await insertW(EMP_A, 'Monday class', '2027-03-15', '2027-03-19', monAm);
+    await insertW(COWORKER_A, 'Other person same time', '2027-03-15', '2027-03-19', monAm); // different person: fine
+    await as(COWORKER_A);
+    await expect(insertW(EMP_A, 'Fake', '2027-04-05', '2027-04-06', monAm)).rejects.toMatchObject({ code: '42501' });
+    await as(MGR_A);
+    await expect(insertW(EMP_A, 'Clash', '2027-03-15', '2027-03-16', monAm)).rejects.toMatchObject({ message: expect.stringContaining('Monday class') });
+    try { await insertW(EMP_A, 'Clash', '2027-03-15', '2027-03-16', monAm); } catch (e: any) { expect(e.message).not.toContain('Other person'); }
+  });
+  it('the new helpers and guard are not callable by clients; the guard stays SECURITY DEFINER with a pinned search_path', async () => {
+    await db.exec('RESET ROLE');
+    for (const fn of ['_temporary_availability_blocks_guard()', '_temporary_availability_normalize_windows(jsonb)', '_temporary_availability_day_ranges(jsonb,text)']) {
+      const r = (await db.query<{ a: boolean; b: boolean; c: boolean }>(
+        `SELECT has_function_privilege('authenticated','${fn}','EXECUTE') a, has_function_privilege('anon','${fn}','EXECUTE') b, has_function_privilege('public','${fn}','EXECUTE') c`)).rows[0];
+      expect(r).toEqual({ a: false, b: false, c: false });
+    }
+    const g = (await db.query<{ prosecdef: boolean; proconfig: string[] }>(`SELECT prosecdef, proconfig FROM pg_proc WHERE proname='_temporary_availability_blocks_guard'`)).rows[0];
+    expect(g.prosecdef).toBe(true);
+    expect(g.proconfig).toContain('search_path=public, pg_temp');
+    for (const n of ['_temporary_availability_normalize_windows', '_temporary_availability_day_ranges']) {
+      const h = (await db.query<{ proconfig: string[] }>(`SELECT proconfig FROM pg_proc WHERE proname='${n}'`)).rows[0];
+      expect(h.proconfig).toContain('search_path=public, pg_temp');
+    }
+  });
+  it('policies and table grants are unchanged (4 policies, authenticated only, anon nothing)', async () => {
+    await db.exec('RESET ROLE');
+    const policies = (await db.query<{ roles: string }>(`SELECT roles::text FROM pg_policies WHERE tablename='temporary_availability_blocks'`)).rows;
+    expect(policies).toHaveLength(4);
+    for (const p of policies) expect(p.roles).toBe('{authenticated}');
+    expect((await db.query<any>(`SELECT has_table_privilege('anon','temporary_availability_blocks','SELECT') a`)).rows[0].a).toBe(false);
   });
 });
