@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      _bak_deact_stranded_20261208: {
+        Row: {
+          backed_up_at: string | null
+          id: string | null
+          is_active: boolean | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          updated_at?: string | null
+        }
+        Update: {
+          backed_up_at?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       _bak_pin6_plaintext_20261208: {
         Row: {
           id: string | null
@@ -36,6 +58,106 @@ export type Database = {
           pin_pending_plaintext?: string | null
           pin_pending_set_at?: string | null
           pin_pending_set_by?: string | null
+        }
+        Relationships: []
+      }
+      _bak_sm_monthly_20261209: {
+        Row: {
+          activation_at: string | null
+          assigned_day_of_week: number | null
+          created_at: string | null
+          created_by: string | null
+          description: string | null
+          display_order: number | null
+          due_by_time: string | null
+          enable_am_pm_division: boolean | null
+          family_id: string | null
+          frequency: string | null
+          id: string | null
+          is_active: boolean | null
+          location_id: string | null
+          lock_until_time: string | null
+          position_filtering_enabled: boolean | null
+          replaces_checklist_id: string | null
+          requires_manager_approval: boolean | null
+          schedule_day: number | null
+          schedule_last_n: number | null
+          schedule_mode: string | null
+          schedule_period: string | null
+          schedule_quarter_month: number | null
+          schedule_repeats: boolean | null
+          schedule_weekdays: number[] | null
+          scheduled_date: string | null
+          superseded_at: string | null
+          template_type: string | null
+          title: string | null
+          updated_at: string | null
+          visible_days_before_month_end: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          activation_at?: string | null
+          assigned_day_of_week?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          display_order?: number | null
+          due_by_time?: string | null
+          enable_am_pm_division?: boolean | null
+          family_id?: string | null
+          frequency?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          location_id?: string | null
+          lock_until_time?: string | null
+          position_filtering_enabled?: boolean | null
+          replaces_checklist_id?: string | null
+          requires_manager_approval?: boolean | null
+          schedule_day?: number | null
+          schedule_last_n?: number | null
+          schedule_mode?: string | null
+          schedule_period?: string | null
+          schedule_quarter_month?: number | null
+          schedule_repeats?: boolean | null
+          schedule_weekdays?: number[] | null
+          scheduled_date?: string | null
+          superseded_at?: string | null
+          template_type?: string | null
+          title?: string | null
+          updated_at?: string | null
+          visible_days_before_month_end?: number | null
+        }
+        Update: {
+          activation_at?: string | null
+          assigned_day_of_week?: number | null
+          created_at?: string | null
+          created_by?: string | null
+          description?: string | null
+          display_order?: number | null
+          due_by_time?: string | null
+          enable_am_pm_division?: boolean | null
+          family_id?: string | null
+          frequency?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          location_id?: string | null
+          lock_until_time?: string | null
+          position_filtering_enabled?: boolean | null
+          replaces_checklist_id?: string | null
+          requires_manager_approval?: boolean | null
+          schedule_day?: number | null
+          schedule_last_n?: number | null
+          schedule_mode?: string | null
+          schedule_period?: string | null
+          schedule_quarter_month?: number | null
+          schedule_repeats?: boolean | null
+          schedule_weekdays?: number[] | null
+          scheduled_date?: string | null
+          superseded_at?: string | null
+          template_type?: string | null
+          title?: string | null
+          updated_at?: string | null
+          visible_days_before_month_end?: number | null
         }
         Relationships: []
       }
@@ -12136,7 +12258,6 @@ export type Database = {
           first_login_at: string | null
           former_name: string | null
           full_name: string | null
-          gender: string | null
           hourly_wage: number | null
           id: string
           invited_by: string | null
@@ -12173,7 +12294,6 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
-          gender?: string | null
           hourly_wage?: number | null
           id: string
           invited_by?: string | null
@@ -12209,7 +12329,6 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
-          gender?: string | null
           hourly_wage?: number | null
           id?: string
           invited_by?: string | null
@@ -18831,10 +18950,6 @@ export type Database = {
           organization_id: string
         }[]
       }
-      get_profile_gender: {
-        Args: { _user_id: string }
-        Returns: string
-      }
       get_punch_pin_for_user: {
         Args: { _user_id: string }
         Returns: {
@@ -19741,10 +19856,6 @@ export type Database = {
         Returns: Json
       }
       set_pending_punch_pin: { Args: { p_pin: string }; Returns: Json }
-      set_profile_gender: {
-        Args: { _gender: string | null; _user_id: string }
-        Returns: string
-      }
       set_register_labor: {
         Args: { _integration_type: string; _location_id: string; _on: boolean }
         Returns: boolean
