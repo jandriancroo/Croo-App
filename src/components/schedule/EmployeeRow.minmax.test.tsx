@@ -58,25 +58,31 @@ function renderRow(profile: Record<string, unknown>, shifts: never[] = [], onOpe
 const aubrey = { id: 'u1', full_name: 'Aubrey Adams', profile_photo_url: null, min_weekly_hours: null, max_weekly_hours: null };
 
 describe('EmployeeRow min/max hours', () => {
-  it('manager, no min/max: shows "Set min max hours" under the name, linking to that person\'s preferences', () => {
+  it('manager, no min/max: the row shows the hour count, no "Set min max hours" link, and the original muted style', () => {
     roleState.canApproveRequests = true;
     renderRow(aubrey);
-    const link = screen.getByTestId('set-min-max-link');
-    expect(link).toHaveTextContent('Set min max hours');
-    expect(link).toHaveAttribute('href', '/availability?prefsUser=u1');
+    expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
+    const hours = screen.getByTestId('row-hours');
+    expect(hours).toHaveTextContent('0.0 hrs');
+    expect(hours.className).not.toMatch(/text-\[#/);
+    expect(hours.parentElement?.className).toContain('text-muted-foreground');
   });
 
-  it('no permission, no min/max: keeps the gray hours placeholder', () => {
+  it('no permission, no min/max: the row shows the hour count in the original muted style', () => {
     roleState.canApproveRequests = false;
     renderRow(aubrey);
     expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
-    expect(screen.getByTestId('row-hours')).toHaveAttribute('data-status', 'none');
+    const hours = screen.getByTestId('row-hours');
+    expect(hours).toHaveTextContent('0.0 hrs');
+    expect(hours.className).not.toMatch(/text-\[#/);
+    expect(hours.parentElement?.className).toContain('text-muted-foreground');
   });
 
   it('colors the hours by range (0 scheduled is under a 20 hr min)', () => {
     roleState.canApproveRequests = true;
     renderRow({ ...aubrey, min_weekly_hours: 20, max_weekly_hours: 32 });
     expect(screen.getByTestId('row-hours')).toHaveAttribute('data-status', 'amber');
+    expect(screen.getByTestId('row-hours').className).toContain('text-[#ce8509]');
   });
 
   it('0 scheduled with min 0 is within range', () => {
@@ -116,12 +122,20 @@ describe('EmployeeRow min/max hours', () => {
     expect(screen.getByTestId('view-profile-link')).toBeInTheDocument();
   });
 
-  it('clicking the "Set min max hours" link under the name goes to that person\'s preferences without opening the popover', async () => {
+  it('the "Set min max hours" link lives in the popover only and goes to that person\'s preferences', async () => {
     roleState.canApproveRequests = true;
     renderRow(aubrey);
-    // First match is the link under the name (the popover may also be open from an earlier test's shared popover store).
-    fireEvent.click(screen.getAllByTestId('set-min-max-link')[0]);
+    // Close any popover left open by an earlier test (shared one-popover store), so only the row is checked.
+    if (screen.queryByTestId('employee-hours-popover')) {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('employee-hours-popover')).not.toBeInTheDocument());
+    }
+    expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByText('Aubrey A.')[0]);
+    await screen.findByTestId('employee-hours-popover');
+    const link = screen.getByTestId('set-min-max-link');
+    expect(link).toHaveAttribute('href', '/availability?prefsUser=u1');
+    fireEvent.click(link);
     expect(await screen.findByTestId('where')).toHaveTextContent('/availability?prefsUser=u1');
-    expect(screen.queryByTestId('employee-hours-popover')).not.toBeInTheDocument();
   });
 });

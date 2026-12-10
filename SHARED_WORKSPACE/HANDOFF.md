@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Grok Bot (executor), direct edit] Schedule row: always show hour count under the name; "Set min max hours" only in the popover — STATUS: BUILT on branch fix/schedule-row-hours (not published; Jordan to OK the ship)
+- Jordan follow-up after build 26.12.09.2058 went live: the schedule name column showed "Set min max hours" under names instead of hours. "the set min/max link doesnt live in the list, just the popout, it should just show hour count with color coding (color coding when min max is set... just like before".
+- Fix (src/components/schedule/EmployeeRow.tsx): removed the under-name "Set min max hours" link and its showSetMinMaxLink check. The row always shows the original line "{hours} hrs · $wage" (wage part unchanged). The hours part is colored green/red/amber only when min and/or max is set; when neither is set it gets no color class and inherits the original muted text-muted-foreground of the line, same as before the feature.
+- Popover unchanged: its empty state still shows "Set min max hours" for canApproveRequests, linking to preferencesLink(id) = /availability?prefsUser=<id>.
+- Tests: EmployeeRow.minmax.test.tsx updated (row shows hour count with no link for manager and non-manager when no min/max, original muted style; popover-only link goes to prefsUser).
+- Not touched: popover component, Availability page, punch clock / tablet / PIN / payroll, DB.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: temporary availability blocks + profile gender + schedule min/max popout & profile overlay — STATUS: DONE (published to croohq.com build 26.12.09.2058, built 8:59 PM PT 2026-12-09, via Lovable deploy)
 - Jordan named the ship on the call 2026-12-09 ~8:12 PM PT. Andy had no piggyback fix.
 - Code on main: 3b9e74d83 (temp availability), de7705cb9 + 93fa19b21 (gender, fast-forward), 57355490f + 6db4b4756 + aaeea0259 (schedule min/max popout + profile overlay, rebased; HANDOFF conflict kept both entries). Typecheck clean; unit 1223/1225 (only known failures blogDemoCtas + autoDeactivate); DB suite 196/196.

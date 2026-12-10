@@ -18,8 +18,8 @@ import { useScheduleLaborRules } from "@/hooks/useScheduleLaborRules";
 import { paidShiftHours } from "@/utils/shiftUtils";
 import { Popover, PopoverContent, PopoverTrigger, PopoverAnchor } from "@/components/ui/popover";
 import { useUserRole, ROLE_DISPLAY_NAMES, type AppRole } from "@/hooks/useUserRole";
-import { EmployeeHoursPopover, SetMinMaxLink } from "./EmployeeHoursPopover";
-import { HOURS_STATUS_TEXT_CLASS, hoursStatus, hasNoMinMax, normalizeHours } from "@/lib/scheduleMinMaxHours";
+import { EmployeeHoursPopover } from "./EmployeeHoursPopover";
+import { HOURS_STATUS_TEXT_CLASS, hoursStatus, normalizeHours } from "@/lib/scheduleMinMaxHours";
 
 import {
   formatTime12h,
@@ -203,10 +203,6 @@ function EmployeeRowComponent({
   const rowMaxHours = normalizeHours(profile.max_weekly_hours);
   const rowScheduledHours = parseFloat(calculateTotalHours());
   const rowHoursStatus = hoursStatus(rowScheduledHours, rowMinHours, rowMaxHours);
-  // "Set min max hours" replaces the gray placeholder only for roles that can edit another
-  // person's availability (canApproveRequests — the gate on Scheduling Preferences).
-  const showSetMinMaxLink =
-    profile.id !== "unassigned" && canApproveRequests && hasNoMinMax(rowMinHours, rowMaxHours);
 
     return <div ref={setNodeRef} style={style} className={`grid gap-0 border-b border-dotted border-border/50 relative auto-rows-fr min-w-[700px] grid-cols-[110px_repeat(7,1fr)] md:grid-cols-[130px_repeat(7,1fr)] lg:grid-cols-[180px_repeat(7,1fr)] xl:grid-cols-[200px_repeat(7,1fr)]`}>
       <div className={`flex items-center gap-1 border-r border-border bg-muted/30 overflow-hidden ${isCompactMode ? 'min-h-[26px] px-1 py-0.5' : 'min-h-[60px] p-2'}`}>
@@ -242,15 +238,11 @@ function EmployeeRowComponent({
                       {roleBadge}
                     </span>
                   )}
-                  {showSetMinMaxLink ? (
-                    <div className="text-[10px] md:text-xs leading-tight whitespace-nowrap">
-                      <SetMinMaxLink profileId={profile.id} arrow={false} />
-                    </div>
-                  ) : (
-                    <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
-                      <span className={HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
-                    </p>
-                  )}
+                  <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
+                    {/* Always the hour count. Colored only when min and/or max is set; otherwise it
+                        inherits the original muted style. "Set min max hours" lives in the popover only. */}
+                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                  </p>
                 </div>
               </div>
             )}
