@@ -12258,6 +12258,7 @@ export type Database = {
           first_login_at: string | null
           former_name: string | null
           full_name: string | null
+          gender: string | null
           hourly_wage: number | null
           id: string
           invited_by: string | null
@@ -12294,6 +12295,7 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
+          gender?: string | null
           hourly_wage?: number | null
           id: string
           invited_by?: string | null
@@ -12329,6 +12331,7 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
+          gender?: string | null
           hourly_wage?: number | null
           id?: string
           invited_by?: string | null
@@ -15065,6 +15068,65 @@ export type Database = {
         }
         Relationships: []
       }
+      temporary_availability_blocks: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          end_date: string
+          id: string
+          name: string
+          start_date: string
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          end_date: string
+          id?: string
+          name: string
+          start_date: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          end_date?: string
+          id?: string
+          name?: string
+          start_date?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "temporary_availability_blocks_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "temporary_availability_blocks_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "temporary_availability_blocks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       temporary_task_assignments: {
         Row: {
           created_at: string
@@ -17604,6 +17666,10 @@ export type Database = {
         Args: { _actor: string; _location_ids: string[] }
         Returns: number
       }
+      _can_access_profile_gender: {
+        Args: { _caller: string; _target: string }
+        Returns: boolean
+      }
       _can_approve_labor_rules: {
         Args: { _location_id: string; _user: string }
         Returns: boolean
@@ -18381,6 +18447,10 @@ export type Database = {
         Args: { _organization_id: string; _user_id: string }
         Returns: boolean
       }
+      can_manage_temporary_availability: {
+        Args: { _user_id: string }
+        Returns: boolean
+      }
       can_see_admin_locations: { Args: { _user_id: string }; Returns: boolean }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
@@ -18941,6 +19011,7 @@ export type Database = {
           total_days: number
         }[]
       }
+      get_profile_gender: { Args: { _user_id: string }; Returns: string }
       get_publishable_locations: {
         Args: { _user_id: string }
         Returns: {
@@ -19856,6 +19927,10 @@ export type Database = {
         Returns: Json
       }
       set_pending_punch_pin: { Args: { p_pin: string }; Returns: Json }
+      set_profile_gender: {
+        Args: { _gender: string; _user_id: string }
+        Returns: string
+      }
       set_register_labor: {
         Args: { _integration_type: string; _location_id: string; _on: boolean }
         Returns: boolean
