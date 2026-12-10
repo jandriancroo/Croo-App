@@ -16,6 +16,7 @@ import { mergeScheduleEvents } from "@/lib/todaysScheduleEvents";
 import { reassignShift, addShift, sendScheduleUpdate, publishSchedule, detectScheduleChanges as detectScheduleChangesShared, ensureDraftSchedule, findScheduleForWeek } from "@/lib/scheduleActions";
 import { pickCanonicalSchedule, decideCopy, type CopyDecision } from "@/lib/scheduleCopy";
 import { countPendingChanges } from "@/lib/scheduleDiff";
+import { useScheduleTemporaryAvailability } from "@/hooks/useTemporaryAvailability";
 
 // Cache time constants
 const SCHEDULE_STALE_TIME = 15 * 60 * 1000;
@@ -465,7 +466,19 @@ export function useScheduleData() {
   const events = scheduleData?.events ?? [];
   const profiles = scheduleData?.profiles ?? [];
   const templates = scheduleData?.templates ?? [];
-  const availabilityRequests = scheduleData?.availabilityRequests ?? [];
+  const timeOffRequests = scheduleData?.availabilityRequests;
+  // Temporary availability blocks (Spring Break etc.) ride the same path as time off: same shape,
+  // same chips, popovers and conflict warnings; only the label differs ("Availability").
+  const scheduleProfileIds = useMemo(() => profiles.map((p) => p.id), [profiles]);
+  const temporaryAvailability = useScheduleTemporaryAvailability(
+    scheduleProfileIds,
+    format(currentWeekStart, "yyyy-MM-dd"),
+    format(addDays(currentWeekStart, 6), "yyyy-MM-dd"),
+  );
+  const availabilityRequests = useMemo<AvailabilityRequest[]>(
+    () => [...(timeOffRequests ?? []), ...temporaryAvailability],
+    [timeOffRequests, temporaryAvailability],
+  );
   const lastStatusChangedAt = scheduleData?.lastStatusChangedAt ?? null;
   const lastStatusChangedBy = scheduleData?.lastStatusChangedBy ?? null;
   const lastStatusAction = scheduleData?.lastStatusAction ?? null;

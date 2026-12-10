@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { isTemporaryAvailabilityRequest } from "@/lib/temporaryAvailability";
 
 interface ConflictWarningDialogProps {
   open: boolean;
@@ -44,7 +45,9 @@ export function ConflictWarningDialog({
           <AlertDialogDescription asChild>
             <div className="space-y-4">
               <p>
-                The following employee(s) have time off requests for this time period:
+                {conflicts.some((c) => isTemporaryAvailabilityRequest({ request_type: c.requestType }))
+                  ? "The following employee(s) have time off or marked themselves unavailable for this time period:"
+                  : "The following employee(s) have time off requests for this time period:"}
               </p>
               <div className="space-y-3">
                 {conflicts.map((conflict, index) => (
@@ -71,14 +74,14 @@ export function ConflictWarningDialog({
                           variant={conflict.requestType === "paid" ? "default" : "secondary"}
                           className="text-xs"
                         >
-                          {conflict.requestType === "paid" ? "Paid" : "Unpaid"}
+                          {isTemporaryAvailabilityRequest({ request_type: conflict.requestType }) ? "Availability" : conflict.requestType === "paid" ? "Paid" : "Unpaid"}
                         </Badge>
-                        <Badge
+                        {!isTemporaryAvailabilityRequest({ request_type: conflict.requestType }) && <Badge
                           variant={conflict.status === "approved" ? "default" : "outline"}
                           className="text-xs"
                         >
                           {conflict.status === "pending" ? "Pending" : "Approved"}
-                        </Badge>
+                        </Badge>}
                       </div>
                     </div>
                   </div>

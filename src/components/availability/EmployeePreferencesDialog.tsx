@@ -25,6 +25,8 @@ import {
   type WeeklyHours,
 } from "@/types/availability";
 import { getDisplayName } from "@/utils/displayName";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TemporaryAvailabilityPanel, useTemporaryAvailabilityCount } from "./TemporaryAvailabilityPanel";
 
 interface Employee {
   id: string;
@@ -71,10 +73,13 @@ export function EmployeePreferencesDialog({
   const [maxHours, setMaxHours] = useState<string>("");
   const [availability, setAvailability] = useState<WeeklyAvailability>(DEFAULT_WEEKLY_AVAILABILITY);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<"weekly" | "temporary">("weekly");
+  const temporaryCount = useTemporaryAvailabilityCount(employee?.id);
 
   // Reset form when employee changes (migrating legacy shapes on read)
   useEffect(() => {
     if (employee) {
+      setTab("weekly");
       setMinHours(employee.min_weekly_hours?.toString() ?? "");
       setMaxHours(employee.max_weekly_hours?.toString() ?? "");
       setAvailability(
@@ -229,9 +234,21 @@ export function EmployeePreferencesDialog({
             </div>
           </div>
 
-          {/* Weekly Availability */}
+          {/* Weekly availability | Temporary availability (Spring Break etc.) */}
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "weekly" | "temporary")}>
+            <TabsList className="flex w-full">
+              <TabsTrigger value="weekly">Weekly availability</TabsTrigger>
+              <TabsTrigger value="temporary" aria-label={`Temporary availability, ${temporaryCount} active or upcoming`}>
+                Temporary availability
+                {temporaryCount > 0 && (
+                  <span data-testid="temp-availability-badge" className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold">
+                    {temporaryCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            </TabsList>
+          <TabsContent value="weekly" className="mt-3">
           <div className="space-y-3">
-            <Label className="text-base font-medium">Weekly Availability</Label>
             <p className="text-xs text-muted-foreground">
               Turn a day off if they can't work at all. Otherwise add the times they
               <span className="font-medium"> can't work</span> — you can add more than one per day.
@@ -323,6 +340,11 @@ export function EmployeePreferencesDialog({
               })}
             </div>
           </div>
+          </TabsContent>
+          <TabsContent value="temporary" className="mt-3">
+            <TemporaryAvailabilityPanel userId={employee.id} canEdit />
+          </TabsContent>
+          </Tabs>
         </div>
 
         <DialogFooter>

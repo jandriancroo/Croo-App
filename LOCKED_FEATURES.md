@@ -150,5 +150,8 @@ CAN'T-WORK blocks, not a can-work window. Rules:
 - Any surface reading weekly availability must use the shared helpers in
   src/types/availability.ts — no local reimplementation.
 - Out of scope: availability_requests / time-off flow, min/max weekly hours.
+- 2026-12-09 (Jordan-approved, temporary availability): Temporary availability tab in
+  EmployeePreferencesDialog, ?prefsUser deep link + 0-row save check in SchedulingPreferencesSection,
+  "Availability" label in EmployeeRow. Weekly availability storage and helpers unchanged.
 
 **Last Updated:** 2026-09-18

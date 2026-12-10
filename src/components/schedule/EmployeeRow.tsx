@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ShiftCard } from "./ShiftCard";
 import { HatchClock, SplitBlockedCell, timeOffHatch } from "./availabilityVisuals";
 import { AvailabilityDetails, TimeOffRequestDetails } from "./BlockedDayDetails";
+import { scheduleBlockedLabel } from "@/lib/temporaryAvailability";
 import { SmartTapPopover } from "./SmartTapPopover";
 import { addDays, format } from "date-fns";
 import { useNavigate } from "react-router-dom";
@@ -558,7 +559,7 @@ function DayCell({
                 <div className={`text-[10px] text-muted-foreground font-medium ${isCompactMode ? 'text-center' : ''}`}>
                   {request.time_scope === "partial_day" && request.start_time && request.end_time 
                     ? `${formatTime12h(request.start_time)} - ${formatTime12h(request.end_time)}` 
-                    : "Time Off"}
+                    : scheduleBlockedLabel(request)}
                 </div>
                 {!isCompactMode && request.status === "pending" && (
                   <div className="text-[9px] font-semibold text-amber-600 dark:text-amber-500 uppercase tracking-wide">

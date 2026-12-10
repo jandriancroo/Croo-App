@@ -3,6 +3,7 @@ import { Clock, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatTime12h } from "@/types/availability";
 import type { TimeOffDetail } from "./BlockedDayDetails";
+import { isTemporaryAvailabilityRequest, scheduleBlockedLabel } from "@/lib/temporaryAvailability";
 
 /**
  * Shared visual language for availability on the schedule grid.
@@ -28,9 +29,10 @@ export const SplitBlockedCell = React.forwardRef<HTMLButtonElement, {
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }>(function SplitBlockedCell({ compact = false, requests, onClick }, ref) {
   const request = requests[0];
-  const label = requests.length > 1 ? `Time Off ×${requests.length}`
+  const multiLabel = requests.every(isTemporaryAvailabilityRequest) ? "Availability" : "Time Off";
+  const label = requests.length > 1 ? `${multiLabel} ×${requests.length}`
     : request?.time_scope === "partial_day" && request.start_time && request.end_time
-      ? `${formatTime12h(request.start_time)} - ${formatTime12h(request.end_time)}` : "Time Off";
+      ? `${formatTime12h(request.start_time)} - ${formatTime12h(request.end_time)}` : scheduleBlockedLabel(request);
   return <Button ref={ref} type="button" variant="ghost" data-availability-box data-timeoff-box data-split-blocked-cell
     aria-label="Weekly availability and time off details" onClick={onClick}
     className={`relative overflow-hidden flex-1 h-auto p-0 rounded whitespace-normal ${compact ? 'min-h-[26px]' : 'min-h-[55px]'} hover:opacity-90`}>

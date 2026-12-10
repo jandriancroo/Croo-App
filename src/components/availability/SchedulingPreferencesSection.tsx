@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -37,6 +38,10 @@ interface Employee {
   weekly_availability: WeeklyAvailability | null;
 }
 
+/** Query param for the deep link into one person's scheduling preferences (see below). */
+export const PREFS_USER_PARAM = "prefsUser";
+export const preferencesLink = (profileId: string) => `/availability?${PREFS_USER_PARAM}=${encodeURIComponent(profileId)}`;
+
 export function SchedulingPreferencesSection() {
   const { currentLocation } = useAppLocation();
   const { data: locationHours } = useLocationWeeklyHours(currentLocation?.id);
@@ -46,6 +51,26 @@ export function SchedulingPreferencesSection() {
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Deep link: /availability?prefsUser=<profileId> opens that person's preferences. This section only
+  // renders for canApproveRequests, and only lists people at the current store, so an id that isn't
+  // found (or a viewer without permission) is ignored quietly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const prefsUser = searchParams.get(PREFS_USER_PARAM);
+  const handledPrefsUser = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (loading || !prefsUser || handledPrefsUser.current === prefsUser) return;
+    handledPrefsUser.current = prefsUser;
+    const match = employees.find((e) => e.id === prefsUser);
+    if (match) {
+      setIsOpen(true);
+      setSelectedEmployee(match);
+      setDialogOpen(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete(PREFS_USER_PARAM);
+    setSearchParams(next, { replace: true });
+  }, [loading, prefsUser, employees, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (currentLocation) {
@@ -108,16 +133,22 @@ export function SchedulingPreferencesSection() {
     availability: WeeklyAvailability
   ) => {
     try {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from("profiles")
         .update({
           min_weekly_hours: minHours,
           max_weekly_hours: maxHours,
           weekly_availability: JSON.parse(JSON.stringify(availability)),
         })
-        .eq("id", employeeId);
+        .eq("id", employeeId)
+        .select("id");
 
       if (error) throw error;
+      // RLS can match 0 rows without an error (profiles UPDATE is self-or-admin); never claim a save that didn't happen.
+      if (!updated || updated.length === 0) {
+        toast.error("You don't have permission to change this person's hours or weekly availability");
+        return;
+      }
       
       toast.success("Preferences saved");
       setDialogOpen(false);
