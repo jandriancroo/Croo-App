@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { AlertTriangle } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { isTemporaryAvailabilityRequest } from "@/lib/temporaryAvailability";
+import { formatTime12h } from "@/types/availability";
 
 interface ConflictWarningDialogProps {
   open: boolean;
@@ -65,7 +66,9 @@ export function ConflictWarningDialog({
                         <div className="flex items-center gap-2">
                           <span className="text-muted-foreground">Time:</span>
                           <span>
-                            {conflict.startTime} - {conflict.endTime}
+                            {isTemporaryAvailabilityRequest({ request_type: conflict.requestType })
+                              ? `${formatTime12h(conflict.startTime)} - ${formatTime12h(conflict.endTime)}`
+                              : `${conflict.startTime} - ${conflict.endTime}`}
                           </span>
                         </div>
                       )}

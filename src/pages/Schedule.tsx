@@ -265,7 +265,9 @@ export default function Schedule() {
       return;
     }
 
-    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate);
+    // Template drags carry the template's times; moving a shift carries the shift's own.
+    const draggedShift = active.data.current?.isTemplate ? active.data.current?.template : active.data.current;
+    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate, draggedShift);
     if (detectedConflicts.length > 0) {
       setPendingShiftData({ type: active.data.current?.isTemplate ? "template" : "move", active, userId, dayIndex, shiftDate });
       setConflicts(detectedConflicts);

@@ -30,7 +30,11 @@ export const SplitBlockedCell = React.forwardRef<HTMLButtonElement, {
 }>(function SplitBlockedCell({ compact = false, requests, onClick }, ref) {
   const request = requests[0];
   const multiLabel = requests.every(isTemporaryAvailabilityRequest) ? "Availability" : "Time Off";
-  const label = requests.length > 1 ? `${multiLabel} ×${requests.length}`
+  const hoursLabel = (r: TimeOffDetail) => `${formatTime12h(r.start_time as string)} - ${formatTime12h(r.end_time as string)}`;
+  // Blocks with windows: show the actual blocked hours (up to 3 windows), not just a count.
+  const allBlockedHours = requests.length > 1 && requests.length <= 3 && requests.every((r) => isTemporaryAvailabilityRequest(r) && r.time_scope === "partial_day" && r.start_time && r.end_time);
+  const label = allBlockedHours ? requests.map(hoursLabel).join(", ")
+    : requests.length > 1 ? `${multiLabel} ×${requests.length}`
     : request?.time_scope === "partial_day" && request.start_time && request.end_time
       ? `${formatTime12h(request.start_time)} - ${formatTime12h(request.end_time)}` : scheduleBlockedLabel(request);
   return <Button ref={ref} type="button" variant="ghost" data-availability-box data-timeoff-box data-split-blocked-cell

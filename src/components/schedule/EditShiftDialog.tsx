@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { shiftIntersectsTemporaryWindow } from "@/lib/temporaryAvailability";
 import {
   describeAvailability,
   normalizeDayAvailability,
@@ -153,7 +154,9 @@ export function EditShiftDialog({
           const endDate = parseDateStringInTimezone(request.end_date, timezone);
           return cellDate >= reqDate && cellDate <= endDate;
         }
-        return reqDate.toDateString() === cellDate.toDateString();
+        // Temporary availability blocks with windows only warn when this shift's times intersect one.
+        return reqDate.toDateString() === cellDate.toDateString() &&
+          shiftIntersectsTemporaryWindow(request, { start_time: startTime, end_time: endTime });
       });
 
       conflictingRequests.forEach((req) => {

@@ -17,6 +17,7 @@ import { reassignShift, addShift, sendScheduleUpdate, publishSchedule, detectSch
 import { pickCanonicalSchedule, decideCopy, type CopyDecision } from "@/lib/scheduleCopy";
 import { countPendingChanges } from "@/lib/scheduleDiff";
 import { useScheduleTemporaryAvailability } from "@/hooks/useTemporaryAvailability";
+import { shiftIntersectsTemporaryWindow } from "@/lib/temporaryAvailability";
 
 // Cache time constants
 const SCHEDULE_STALE_TIME = 15 * 60 * 1000;
@@ -506,7 +507,9 @@ export function useScheduleData() {
   }, [queryClient, scheduleQueryKey, refetchSchedule]);
 
   // Conflict detection
-  const checkForConflicts = useCallback((userId: string, dayIndex: number, shiftDate: string) => {
+  // shiftTimes (optional): the shift being placed. Temporary availability blocks with windows only
+  // warn when the shift intersects a blocked window; time off keeps its "any shift that day" rule.
+  const checkForConflicts = useCallback((userId: string, dayIndex: number, shiftDate: string, shiftTimes?: { start_time?: string | null; end_time?: string | null } | null) => {
     if (userId === "unassigned") return [];
     const employee = profiles.find((p) => p.id === userId);
     if (!employee) return [];
@@ -516,7 +519,7 @@ export function useScheduleData() {
       if (request.time_scope === "multi_day" && request.end_date) {
         return shiftDate >= request.start_date && shiftDate <= request.end_date;
       }
-      return request.start_date === shiftDate;
+      return request.start_date === shiftDate && shiftIntersectsTemporaryWindow(request, shiftTimes);
     });
 
     return conflictingRequests.map((req) => ({
@@ -842,7 +845,7 @@ export function useScheduleData() {
     const sid = scheduleIdRef.current ?? await ensureScheduleId().catch(() => null);
     if (!sid) return;
     const fakeActive = { data: { current: { isTemplate: true, template, stationId: stationId ?? null } }, isTemplate: true, template };
-    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate);
+    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate, template);
     if (detectedConflicts.length > 0) {
       return { type: 'conflict' as const, fakeActive, userId, dayIndex, shiftDate, conflicts: detectedConflicts };
     }
