@@ -12136,6 +12136,7 @@ export type Database = {
           first_login_at: string | null
           former_name: string | null
           full_name: string | null
+          gender: string | null
           hourly_wage: number | null
           id: string
           invited_by: string | null
@@ -12172,6 +12173,7 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
+          gender?: string | null
           hourly_wage?: number | null
           id: string
           invited_by?: string | null
@@ -12207,6 +12209,7 @@ export type Database = {
           first_login_at?: string | null
           former_name?: string | null
           full_name?: string | null
+          gender?: string | null
           hourly_wage?: number | null
           id?: string
           invited_by?: string | null
@@ -18828,6 +18831,10 @@ export type Database = {
           organization_id: string
         }[]
       }
+      get_profile_gender: {
+        Args: { _user_id: string }
+        Returns: string
+      }
       get_punch_pin_for_user: {
         Args: { _user_id: string }
         Returns: {
@@ -19734,6 +19741,10 @@ export type Database = {
         Returns: Json
       }
       set_pending_punch_pin: { Args: { p_pin: string }; Returns: Json }
+      set_profile_gender: {
+        Args: { _gender: string | null; _user_id: string }
+        Returns: string
+      }
       set_register_labor: {
         Args: { _integration_type: string; _location_id: string; _on: boolean }
         Returns: boolean

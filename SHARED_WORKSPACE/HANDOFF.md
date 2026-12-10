@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Grok Bot (executor), direct edit] Profile gender (optional) in the "Edit name" dialog — STATUS: BUILT, NOT PUBLISHED, MIGRATION NOT APPLIED (branch feat/profile-gender)
+- Jordan's decisions (12-09 evening): optional; dropdown Male / Female / Prefer not to say; saved values male, female, prefer_not_to_say, NULL when unset; lives in the Edit name dialog (click the name in the employee profile header), saved with the same Save button as name/nickname. Header: no read-only display (kept out on purpose, since gender is sensitive).
+- Security (parent steering): gender is sensitive. It is NOT in PROFILE_SAFE_COLUMNS and no coworker-readable select includes it. No SELECT grant on profiles.gender for anon/authenticated. Client roles also cannot write it directly (new guard trigger trg_guard_profile_gender). Read/write only via RPCs get_profile_gender / set_profile_gender: self, super admin, or manager-or-higher (has_role_or_higher 'manager') sharing one of the person's stores (has_location_access).
+- Migration: drizzle/migrations/0138_profile_gender.sql (new nullable column + CHECK, new guard trigger, 3 new functions). No existing column, policy, trigger or function changed. NOT applied to the live DB.
+- Frontend: src/components/users/EmployeeProfileDialog.tsx (Edit name dialog only), src/lib/profileGender.ts, src/integrations/supabase/types.ts (profiles.gender + 2 RPCs). The name/nickname profiles update is unchanged and never sends gender, so the dialog keeps working if the frontend ships before the migration; the Gender dropdown just stays hidden until the RPC exists.
+- Tests: src/components/users/EmployeeProfileDialog.gender.test.tsx (4), src/lib/profileGender.test.ts (SQL, 6, includes coworker cannot read).
+- Known gap: permanent delete (perm_delete_employee, 0135) scrubs phone/birthday but does not clear gender. Not changed here (no existing functions altered).
+- Not touched: punch clock, tablet, PIN, payroll, schedule, availability preferences.
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Temporary availability blocks (Spring Break etc.) — STATUS: IN-PROGRESS (code pushed, migration 0138 NOT applied, not published)
 - Jordan, live call 2026-12-09 evening: direct code, no Lovable prompt. Migration file only; nothing run against the live DB; no publish.
 - What: named, dated blocks (name + full start/end dates, year always included) when a person CAN'T work. New "Temporary availability" tab (badge = active + upcoming count) next to "Weekly availability" in EmployeePreferencesDialog (Availability page > Scheduling Preferences). Layout: name, min/max hours, then the two tabs. Blocks save immediately (separate from the weekly Save). Everyone also gets a "My temporary availability" card on /availability for their own blocks.

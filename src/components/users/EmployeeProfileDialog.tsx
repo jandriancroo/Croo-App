@@ -25,6 +25,7 @@ import { useUserRole, type AppRole } from '@/hooks/useUserRole';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { GENDER_UNSET, PROFILE_GENDER_OPTIONS, normalizeProfileGender, type ProfileGender } from '@/lib/profileGender';
 import { allInScopeChecked, checkAllInScope, crossScopeWarning, crossScopeWarningText, diffAssignments, groupLocationsByBrandOrg, mirrorFlagUpdate, spansMultipleGroups, type CrossScopeWarning, type LocationAssignment } from '@/lib/locationAccess';
 import { ChevronDown as AccessChevron } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -247,10 +248,31 @@ export function EmployeeProfileDialog({
   const [nameDraft, setNameDraft] = useState('');
   const [nickDraft, setNickDraft] = useState('');
   const [nameSaving, setNameSaving] = useState(false);
+  // Optional gender (0138): lives only in the Edit name dialog. null draft = not set.
+  // genderAvailable is false when the viewer may not see it or the RPC is not there yet
+  // (migration not applied), and then the field is hidden and never written.
+  const [gender, setGender] = useState<ProfileGender | null>(null);
+  const [genderDraft, setGenderDraft] = useState<ProfileGender | null>(null);
+  const [genderAvailable, setGenderAvailable] = useState(false);
   useEffect(() => {
     setTab('work'); setZoomOpen(false); setEditingPhone(false); setNameDialogOpen(false);
   }, [user?.id]);
-  const openNameDialog = () => { setNameDraft(fullName); setNickDraft(nickname); setNameDialogOpen(true); };
+  const openNameDialog = () => {
+    setNameDraft(fullName); setNickDraft(nickname); setGenderDraft(gender); setNameDialogOpen(true);
+    setGenderAvailable(false);
+    if (user) void loadGender(user.id);
+  };
+  // Gender is read through the role-checked RPC only (not a profiles column select).
+  const loadGender = async (userId: string) => {
+    const { data, error } = await supabase.rpc('get_profile_gender', { _user_id: userId });
+    if (userId !== user?.id) return;
+    if (error) { setGenderAvailable(false); setGender(null); setGenderDraft(null); return; }
+    const value = normalizeProfileGender(data);
+    setGender(value);
+    // Don't overwrite a choice the user already made while the read was in flight.
+    setGenderDraft((draft) => (draft === gender ? value : draft));
+    setGenderAvailable(true);
+  };
   // Same profiles row update Save Changes uses for full_name/nickname (same RLS; the DB
   // name-normalize trigger still recases), limited to these two columns.
   const saveNameDialog = async () => {
@@ -265,6 +287,17 @@ export function EmployeeProfileDialog({
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     setFullName((data as any)?.full_name ?? nextName);
     setNickname((data as any)?.nickname ?? nextNick ?? '');
+    // Gender goes through its own RPC (same Save button). Only when it changed and is available,
+    // so name/nickname saves never depend on the gender migration.
+    if (genderAvailable && genderDraft !== gender) {
+      const { error: genderError } = await supabase.rpc('set_profile_gender', { _user_id: user.id, _gender: genderDraft });
+      if (genderError) {
+        toast({ title: 'Name saved, gender not saved', description: genderError.message, variant: 'destructive' });
+        onUserUpdated();
+        return;
+      }
+      setGender(genderDraft);
+    }
     setNameDialogOpen(false);
     toast({ title: 'Name saved' });
     onUserUpdated();
@@ -1176,6 +1209,25 @@ export function EmployeeProfileDialog({
                 placeholder="Preferred first name" className="bg-background" />
               <p className="text-xs text-muted-foreground">If set, replaces first name in display. Leave blank to clear.</p>
             </div>
+            {genderAvailable && (
+              <div className="space-y-2">
+                <Label htmlFor="edit-gender">Gender <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Select
+                  value={genderDraft ?? GENDER_UNSET}
+                  onValueChange={(value) => setGenderDraft(value === GENDER_UNSET ? null : normalizeProfileGender(value))}
+                >
+                  <SelectTrigger id="edit-gender" aria-label="Gender" className="bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="z-[200]">
+                    <SelectItem value={GENDER_UNSET}>Not set</SelectItem>
+                    {PROFILE_GENDER_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setNameDialogOpen(false)} disabled={nameSaving}>Cancel</Button>
               <Button type="submit" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
