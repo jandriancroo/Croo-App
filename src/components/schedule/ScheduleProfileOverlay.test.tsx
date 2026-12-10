@@ -9,18 +9,67 @@ const state = vi.hoisted(() => ({
   role: 'admin', flag: true, failRead: false, orgMembers: [] as any[], scopeRows: null as any[] | null,
   rows: [] as { location_id: string; show_on_schedule: boolean }[],
   writes: [] as { table: string; action: string; payload: any; filters: Record<string, any> }[],
+  selects: [] as { table: string; cols: string }[],
 }));
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'fixture', user_metadata: {} } }) }));
 vi.mock('@/hooks/useUserRole', () => ({ useUserRole: () => ({
   isAdmin: ['admin', 'org_admin', 'super_admin', 'brand_admin'].includes(state.role),
-  isManager: false,
+  isManager: ['manager', 'admin', 'org_admin', 'super_admin', 'brand_admin'].includes(state.role),
   isSuperAdmin: state.role === 'super_admin',
   canManageAllLocations: ['admin', 'org_admin', 'super_admin'].includes(state.role),
 }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/useDuo', () => ({ useDuo: () => ({ isDuo: false }) }));
 vi.mock('@/hooks/useOriginalShiftStats', () => ({ useOriginalShiftStats: () => ({ data: undefined, isLoading: false }) }));
-vi.mock('@/hooks/useUserManagementData', () => ({ getUserStatusDisplay: () => ({ variant: 'default', label: 'Active' }) }));
+// Stand-in for the /users hook: real React state for the dialog flags, no-op handlers.
+// Records whether it was mounted (it loads the whole location users list on /users).
+const um = vi.hoisted(() => ({ mounts: 0, hook: null as any }));
+
+vi.mock('@/hooks/useUserManagementData', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('@/hooks/useUserManagementData')>();
+  const React = await import('react');
+  um.hook = () => {
+    React.useEffect(() => { um.mounts += 1; }, []);
+    const [viewingUser, setViewingUser] = React.useState<any>(null);
+    const [isProfileDialogOpen, setIsProfileDialogOpen] = React.useState(false);
+    const [isWageDialogOpen, setIsWageDialogOpen] = React.useState(false);
+    const [editingWageUser, setEditingWageUser] = React.useState<any>(null);
+    const [isWageHistoryDialogOpen, setIsWageHistoryDialogOpen] = React.useState(false);
+    const [viewingWageHistory, setViewingWageHistory] = React.useState<any>(null);
+    const [isResendDialogOpen, setIsResendDialogOpen] = React.useState(false);
+    const [resendUser, setResendUser] = React.useState<any>(null);
+    const [isTempPasswordDialogOpen, setIsTempPasswordDialogOpen] = React.useState(false);
+    const [tempPasswordUser, setTempPasswordUser] = React.useState<any>(null);
+    const [tempPassword, setTempPassword] = React.useState('');
+    const noop = () => {};
+    const base: any = new Proxy({}, {
+      get: (t: any, k: string) => {
+        if (k in t) return t[k];
+        if (typeof k === 'string' && !/^(set|handle|copy|fetch|can)/.test(k) && (/(Open|ing)$/.test(k) || /^is[A-Z]/.test(k))) return false;
+        if (k === 'selectedUsers') return new Set();
+        if (k === 'users' || k === 'availableLocations' || k === 'wageHistory') return [];
+        if (typeof k === 'string' && /(Email|Name|Password|Link|Wage|Notes|Date)$/.test(k)) return '';
+        if (k in t) return t[k];
+        return noop;
+      },
+    });
+    return Object.assign(base, {
+      isAdmin: ['admin', 'org_admin', 'super_admin', 'brand_admin'].includes(state.role),
+      viewingUser, setViewingUser, isProfileDialogOpen, setIsProfileDialogOpen,
+      isWageDialogOpen, setIsWageDialogOpen, editingWageUser, setEditingWageUser,
+      isWageHistoryDialogOpen, setIsWageHistoryDialogOpen, viewingWageHistory, setViewingWageHistory,
+      isResendDialogOpen, setIsResendDialogOpen, resendUser,
+      isTempPasswordDialogOpen, setIsTempPasswordDialogOpen, tempPasswordUser, setTempPasswordUser,
+      tempPassword, setTempPassword,
+      currentLocation: { id: 'loc-1' },
+      fetchUsers: async () => {},
+      handleOpenResendDialog: (u: any) => { setResendUser(u); setIsResendDialogOpen(true); },
+      handleResetPassword: noop,
+    });
+  };
+  return { ...orig, useUserManagementData: () => um.hook() };
+});
+
 vi.mock('@/components/Layout', () => ({ Layout: ({ children }: any) => <div>{children}</div> }));
 vi.mock('@/lib/permanentDelete', () => ({ canPermanentlyDelete: () => true }));
 vi.mock('./PermanentDeleteEmployeeDialog', () => ({ default: () => null }));
@@ -40,14 +89,14 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
     let action = 'read', payload: any;
     const result = () => {
       if (action !== 'read') { state.writes.push({ table, action, payload, filters }); return { data: null, error: null }; }
-      const data = table === 'user_locations' ? state.rows : table === 'profiles' ? { all_locations_enabled: state.flag, full_name: 'Fixture Employee', email: 'fixture@example.invalid', birthday: null }
+      const data = table === 'user_locations' ? state.rows : table === 'profiles' ? { all_locations_enabled: state.flag, id: 'emp-1', full_name: 'Aubrey Adams', email: 'aubrey@example.invalid', is_active: true, appears_on_schedule: true, created_at: '2026-01-05T12:00:00Z', first_login_at: '2026-02-01T12:00:00Z', birthday: null }
         : table === 'locations' ? (filters.id ? { organization_id: 'sandbox-org' } : (state.scopeRows ?? [{ id: 'a', name: 'Sandbox A' }, { id: 'b', name: 'Sandbox B' }]))
         : table === 'organization_members' ? state.orgMembers : [];
       return { data, error: state.failRead && table === 'user_locations' ? new Error('fixture unavailable') : null };
     };
-    const q: any = { select: () => q, eq: (key: string, value: any) => { filters[key] = value; return q; },
-      in: (key: string, value: any) => { filters[key] = value; return q; }, order: () => q,
-      single: async () => result(), then: (resolve: any) => resolve(result()),
+    const q: any = { select: (cols?: string) => { state.selects.push({ table, cols: cols ?? '*' }); return q; }, eq: (key: string, value: any) => { filters[key] = value; return q; },
+      in: (key: string, value: any) => { filters[key] = value; return q; }, order: () => q, gte: () => q, lte: () => q, is: () => q,
+      single: async () => result(), maybeSingle: async () => result(), then: (resolve: any) => resolve(result()),
       insert: (value: any) => { action = 'insert'; payload = value; return q; },
       update: (value: any) => { action = 'update'; payload = value; return q; },
       delete: () => { action = 'delete'; return q; } };
@@ -56,14 +105,16 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 
 import { ScheduleProfileOverlay } from './ScheduleProfileOverlay';
+import { PROFILE_SAFE_COLUMNS } from '@/lib/profileColumns';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  state.selects = [];
+  um.mounts = 0;
+});
 
-const scheduleProfile = {
-  id: 'emp-1', full_name: 'Aubrey Adams', nickname: null, profile_photo_url: null,
-  email: 'aubrey@example.invalid', phone_number: null, birthday: null, is_active: true,
-  created_at: '2026-01-05T12:00:00Z', first_login_at: null, appears_on_schedule: true, role: 'team_member',
-};
+// What the schedule roster row carries now: no contact columns.
+const scheduleProfile = { id: 'emp-1', full_name: 'Aubrey Adams', nickname: null, profile_photo_url: null };
 
 function Where() {
   const loc = useLocation();
@@ -91,7 +142,7 @@ describe('ScheduleProfileOverlay', () => {
     state.role = 'admin';
     renderOverlay();
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getAllByText(/Aubrey Adams/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Employee Profile').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('where')).not.toBeInTheDocument();
   });
 
@@ -117,6 +168,47 @@ describe('ScheduleProfileOverlay', () => {
     await screen.findByRole('dialog');
     expect(screen.queryByRole('tab', { name: 'Admin' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Work' })).toBeInTheDocument();
+  });
+
+  it('fetches only that one person\'s profile row, with the /users select (PROFILE_SAFE_COLUMNS)', async () => {
+    state.role = 'admin';
+    renderOverlay();
+    await screen.findByRole('dialog');
+    const profileSelects = state.selects.filter((s) => s.table === 'profiles');
+    expect(profileSelects.some((s) => s.cols === PROFILE_SAFE_COLUMNS)).toBe(true);
+  });
+
+  it('admin: wage History button opens the /users wage history dialog instead of being dead', async () => {
+    state.role = 'admin';
+    renderOverlay();
+    await screen.findByRole('dialog');
+    const work = screen.getByRole('tab', { name: 'Work' });
+    fireEvent.mouseDown(work);
+    fireEvent.click(work);
+    fireEvent.click(await screen.findByRole('button', { name: 'History' }));
+    expect(await screen.findByText('Wage History')).toBeInTheDocument();
+  });
+
+  it('admin: Re-invite on the Admin tab opens the /users re-invite dialog (profile closes first, overlay stays)', async () => {
+    state.role = 'admin';
+    const { onClose } = renderOverlay();
+    await screen.findByRole('dialog');
+    const admin = screen.getByRole('tab', { name: 'Admin' });
+    fireEvent.mouseDown(admin);
+    fireEvent.click(admin);
+    fireEvent.click(await screen.findByRole('button', { name: 'Re-invite' }));
+    expect(await screen.findByText('Re-invite User')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('team member: nothing is fetched and no dialog renders', async () => {
+    state.role = 'team_member';
+    const { onClose } = renderOverlay();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.selects.filter((s) => s.table === 'profiles')).toHaveLength(0);
+    expect(um.mounts).toBe(0);
+    void onClose;
   });
 
   it('renders nothing when no profile is selected', () => {

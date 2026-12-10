@@ -97,9 +97,6 @@ export function rangeBarGeometry(
   };
 }
 
-/** Route of the Availability page, which holds the "Scheduling Preferences" section (manager only). */
-export const AVAILABILITY_PREFERENCES_ROUTE = '/availability';
-
 /** Text color for the scheduled-hours figure, matching the Dec 8 mockup. */
 export const HOURS_STATUS_TEXT_CLASS: Record<HoursStatus, string> = {
   green: "text-[#1d9047]",

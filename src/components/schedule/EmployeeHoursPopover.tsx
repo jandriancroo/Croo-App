@@ -1,8 +1,8 @@
+import { preferencesLink } from "@/components/availability/SchedulingPreferencesSection";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  AVAILABILITY_PREFERENCES_ROUTE,
   HOURS_STATUS_LABEL,
   hoursNote,
   hoursStatus,
@@ -46,6 +46,7 @@ const LINK_CLASS =
   "inline-flex items-center gap-1.5 text-[#2f8b9d] font-semibold hover:underline underline-offset-2";
 
 interface EmployeeHoursPopoverProps {
+  profileId: string;
   name: string;
   roleLabel?: string | null;
   photoUrl?: string | null;
@@ -54,15 +55,17 @@ interface EmployeeHoursPopoverProps {
   max: number | null;
   /** Same permission the Availability page uses to show Scheduling Preferences (canApproveRequests). */
   canSetMinMax: boolean;
+  /** Same rule as access to /users (manager/admin and up). Hides the View profile footer otherwise. */
+  canViewProfile: boolean;
   onViewProfile: () => void;
 }
 
 const hrs = (n: number) => (Math.round(n * 10) / 10).toString();
 
-export function SetMinMaxLink({ className = "", arrow = true }: { className?: string; arrow?: boolean }) {
+export function SetMinMaxLink({ profileId, className = "", arrow = true }: { profileId: string; className?: string; arrow?: boolean }) {
   return (
     <Link
-      to={AVAILABILITY_PREFERENCES_ROUTE}
+      to={preferencesLink(profileId)}
       onClick={(e) => e.stopPropagation()}
       // Keep keyboard activation on the link itself; the row around it is the popover trigger.
       onKeyDown={(e) => e.stopPropagation()}
@@ -76,6 +79,7 @@ export function SetMinMaxLink({ className = "", arrow = true }: { className?: st
 }
 
 export function EmployeeHoursPopover({
+  profileId,
   name,
   roleLabel,
   photoUrl,
@@ -83,6 +87,7 @@ export function EmployeeHoursPopover({
   min,
   max,
   canSetMinMax,
+  canViewProfile,
   onViewProfile,
 }: EmployeeHoursPopoverProps) {
   const status = hoursStatus(scheduled, min, max);
@@ -128,7 +133,7 @@ export function EmployeeHoursPopover({
             <b className="text-foreground">No min or max weekly hours set.</b>
             {canSetMinMax ? (
               <div className="mt-1">
-                <SetMinMaxLink />
+                <SetMinMaxLink profileId={profileId} />
               </div>
             ) : (
               <>
@@ -204,12 +209,14 @@ export function EmployeeHoursPopover({
         </>
       )}
 
-      <div className="-mx-4 mt-3 border-t px-4 pt-3 flex items-center">
-        <button type="button" onClick={onViewProfile} className={`${LINK_CLASS} text-sm`} data-testid="view-profile-link">
-          View profile
-          <ArrowRight className="h-4 w-4" aria-hidden />
-        </button>
-      </div>
+      {canViewProfile && (
+        <div className="-mx-4 mt-3 border-t px-4 pt-3 flex items-center">
+          <button type="button" onClick={onViewProfile} className={`${LINK_CLASS} text-sm`} data-testid="view-profile-link">
+            View profile
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

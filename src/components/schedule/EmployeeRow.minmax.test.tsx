@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 function Where() {
   const loc = useLocation();
-  return <div data-testid="where">{loc.pathname}{JSON.stringify(loc.state ?? null)}</div>;
+  return <div data-testid="where">{loc.pathname}{loc.search}</div>;
 }
 
 function renderRow(profile: Record<string, unknown>, shifts: never[] = [], onOpenProfile?: (p: unknown) => void) {
@@ -58,12 +58,12 @@ function renderRow(profile: Record<string, unknown>, shifts: never[] = [], onOpe
 const aubrey = { id: 'u1', full_name: 'Aubrey Adams', profile_photo_url: null, min_weekly_hours: null, max_weekly_hours: null };
 
 describe('EmployeeRow min/max hours', () => {
-  it('manager, no min/max: shows "Set min max hours" under the name, linking to /availability', () => {
+  it('manager, no min/max: shows "Set min max hours" under the name, linking to that person\'s preferences', () => {
     roleState.canApproveRequests = true;
     renderRow(aubrey);
     const link = screen.getByTestId('set-min-max-link');
     expect(link).toHaveTextContent('Set min max hours');
-    expect(link).toHaveAttribute('href', '/availability');
+    expect(link).toHaveAttribute('href', '/availability?prefsUser=u1');
   });
 
   it('no permission, no min/max: keeps the gray hours placeholder', () => {
@@ -100,11 +100,28 @@ describe('EmployeeRow min/max hours', () => {
     await waitFor(() => expect(screen.queryByTestId('employee-hours-popover')).not.toBeInTheDocument());
   });
 
-  it('clicking the "Set min max hours" link under the name goes to /availability without opening the popover', async () => {
+  it('team member / shift manager: the popover opens but has no View profile link (matches /users access)', async () => {
+    roleState.canApproveRequests = false;
+    renderRow({ ...aubrey, min_weekly_hours: 10, max_weekly_hours: 30 }, [], vi.fn());
+    fireEvent.click(screen.getAllByText('Aubrey A.')[0]);
+    await screen.findByTestId('employee-hours-popover');
+    expect(screen.queryByTestId('view-profile-link')).not.toBeInTheDocument();
+  });
+
+  it('manager: the popover shows View profile', async () => {
+    roleState.canApproveRequests = true;
+    renderRow({ ...aubrey, min_weekly_hours: 10, max_weekly_hours: 30 }, [], vi.fn());
+    if (!screen.queryByTestId('employee-hours-popover')) fireEvent.click(screen.getAllByText('Aubrey A.')[0]);
+    await screen.findByTestId('employee-hours-popover');
+    expect(screen.getByTestId('view-profile-link')).toBeInTheDocument();
+  });
+
+  it('clicking the "Set min max hours" link under the name goes to that person\'s preferences without opening the popover', async () => {
     roleState.canApproveRequests = true;
     renderRow(aubrey);
-    fireEvent.click(screen.getByTestId('set-min-max-link'));
-    expect(await screen.findByTestId('where')).toHaveTextContent('/availability');
+    // First match is the link under the name (the popover may also be open from an earlier test's shared popover store).
+    fireEvent.click(screen.getAllByTestId('set-min-max-link')[0]);
+    expect(await screen.findByTestId('where')).toHaveTextContent('/availability?prefsUser=u1');
     expect(screen.queryByTestId('employee-hours-popover')).not.toBeInTheDocument();
   });
 });

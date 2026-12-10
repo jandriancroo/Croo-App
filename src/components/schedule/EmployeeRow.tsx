@@ -59,11 +59,6 @@ interface Profile {
   role?: string;
   min_weekly_hours?: number | string | null;
   max_weekly_hours?: number | string | null;
-  email?: string | null;
-  phone_number?: string | null;
-  birthday?: string | null;
-  is_active?: boolean | null;
-  created_at?: string | null;
 }
 interface Holiday {
   id: string;
@@ -249,7 +244,7 @@ function EmployeeRowComponent({
                   )}
                   {showSetMinMaxLink ? (
                     <div className="text-[10px] md:text-xs leading-tight whitespace-nowrap">
-                      <SetMinMaxLink arrow={false} />
+                      <SetMinMaxLink profileId={profile.id} arrow={false} />
                     </div>
                   ) : (
                     <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
@@ -281,6 +276,7 @@ function EmployeeRowComponent({
         </PopoverTrigger>
         <PopoverContent side="right" align="start" sideOffset={10} className="w-[340px] rounded-2xl p-4" onOpenAutoFocus={(e) => e.preventDefault()}>
           <EmployeeHoursPopover
+            profileId={profile.id}
             name={shortDisplayName(profile)}
             roleLabel={profile.role ? (ROLE_DISPLAY_NAMES[profile.role as AppRole] ?? null) : null}
             photoUrl={profile.profile_photo_url}
@@ -288,6 +284,7 @@ function EmployeeRowComponent({
             min={rowMinHours}
             max={rowMaxHours}
             canSetMinMax={canApproveRequests}
+            canViewProfile={canApproveRequests && !!onOpenProfile}
             onViewProfile={() => {
               setHoursPopoverOpen(false);
               if (onOpenProfile) onOpenProfile(profile);
