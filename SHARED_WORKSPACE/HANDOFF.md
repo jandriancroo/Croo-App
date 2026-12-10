@@ -36,6 +36,15 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Ship order: apply 0138 BEFORE or WITH the publish. If the frontend ships first nothing breaks: reads treat a missing table (42P01 / PGRST205) as no blocks and the tab says "Temporary availability isn't switched on yet."
 - Undo: `git revert --no-edit <sha>`; DB: SHARED_WORKSPACE/undo/0138_temporary_availability_blocks.down.sql (drops the table and its data; back up first).
 - Do not touch: the 0138 trigger/policies without updating the RLS test; never add an anon policy; keep schedule blocks on the time-off path (no second renderer).
+## [2026-12-09 · Author: Grok Bot, direct edit] Schedule: min/max hours color + hours popover + "Set min max hours" link — STATUS: BUILT on branch feat/schedule-minmax-popout (not published)
+- Jordan asked for the code to be written directly (no Lovable prompt). Branch only; no publish/deploy; no DB writes; no migration.
+- Under each name on the desktop schedule grid, the scheduled-hours figure is colored: green inside min..max (inclusive), red over max, amber under min, gray when neither min nor max is set. The " · $wage" part keeps its muted color.
+- Clicking a name now opens a small hours popover (avatar, name, role, status pill, Min / Max / Scheduled, range bar with min/max ticks and a scheduled marker, note, View profile) instead of jumping straight to /users. View profile keeps the old behavior: navigate('/users', { state: { viewUserId } }).
+- When neither min nor max is set and the viewer can edit another person's availability, the gray placeholder under the name and the popover's empty state show a "Set min max hours" link to /availability. Permission = canApproveRequests (src/hooks/useUserRole.tsx), the same gate that shows Scheduling Preferences on the Availability page (src/pages/Availability.tsx). Roles: manager, admin, org_admin, brand_admin, super_admin. Everyone else sees the gray "0.0 hrs · $x" placeholder and the old explanatory empty-state text.
+- Data: min/max come from profiles.min_weekly_hours / max_weekly_hours, added to the two existing profile selects in useScheduleData (no new query). Both columns are in the safe SELECT grant.
+- Known limits: /availability has no per-person deep link (Scheduling Preferences is a collapsed list that opens a dialog), so the link lands on the Availability page, not on that person's dialog. Compact view hides the hours line, so no color/link there. Mobile schedule view not changed.
+- Files: src/components/schedule/EmployeeRow.tsx, src/hooks/useScheduleData.tsx, new src/components/schedule/EmployeeHoursPopover.tsx, new src/lib/scheduleMinMaxHours.ts (+ tests).
+- Not touched: Availability page, punch clock / PIN / payroll, profile edit sheet.
 
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] Work tab: Hourly Wage block moved under the Role dropdown — STATUS: DONE (commit cb0b5d40e; live build recorded in the final report)
 - Jordan, live call 12:26 AM PT 2026-12-09, named ship. Direct edit, no Lovable prompt.
