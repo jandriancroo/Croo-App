@@ -12,7 +12,7 @@ import {
 import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { must, recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
-import { collapseDuplicateBreaks, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
+import { collapseDuplicateBreaks, applyBreakPatch, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
 
 // Edit Shift Form Component - Full shift editing with clock in/out and breaks
 export function EditShiftForm({ 
@@ -457,7 +457,7 @@ export function EditShiftForm({
           onClockIn={(v) => updateShift(idx, { clockInTime: v })}
           onClockOut={(v) => updateShift(idx, { clockOutTime: v })}
           breaks={shift.breaks.map((b, i) => ({ key: `${b.id || 'new'}-${i}`, ...b, note: duplicateCount(b) > 0 ? `${duplicateCount(b)} duplicate break row${duplicateCount(b) === 1 ? '' : 's'}` : undefined }))}
-          onBreakChange={(bIdx, patch) => updateShift(idx, { breaks: shift.breaks.map((b, i) => i === bIdx ? { ...b, ...patch } : b) })}
+          onBreakChange={(bIdx, patch) => updateShift(idx, { breaks: applyBreakPatch(shift.breaks, bIdx, patch) })}
           onBreakRemove={(bIdx) => updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) })}
           onAddBreak={() => updateShift(idx, { breaks: [...shift.breaks, { startTime: '', endTime: '', type: 'unpaid' }] })}
           addBreakDisabled={!shift.clockInTime}

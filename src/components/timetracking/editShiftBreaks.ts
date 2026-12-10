@@ -14,6 +14,8 @@ export interface EditBreakEntry {
   dupStartIds?: string[];
   /** Hidden duplicate break_end ids carried by this visible line. */
   dupEndIds?: string[];
+  /** The original separate rows this line was collapsed from (only on collapsed lines). */
+  originals?: EditBreakEntry[];
 }
 
 /**
@@ -29,9 +31,10 @@ export function collapseDuplicateBreaks(entries: EditBreakEntry[]): EditBreakEnt
           && (o.endTime === e.endTime || !o.endTime || !e.endTime))
       : undefined;
     if (!twin) {
-      out.push({ ...e });
+      out.push({ ...e, originals: e.id ? [{ ...e }] : undefined });
       continue;
     }
+    twin.originals = [...(twin.originals || []), { ...e }];
     twin.dupStartIds = [...(twin.dupStartIds || []), e.id!];
     if (e.endId) {
       if (!twin.endId) {
@@ -42,7 +45,30 @@ export function collapseDuplicateBreaks(entries: EditBreakEntry[]): EditBreakEnt
       }
     }
   }
-  return out;
+  return out.map((o) => {
+    if (duplicateCount(o) > 0) return o;
+    const { originals: _o, ...rest } = o;
+    return rest;
+  });
+}
+
+/**
+ * Apply a manager's edit to one break line. A time edit on a collapsed line first
+ * expands it back into its original separate rows (each with its own ids and times)
+ * and applies the edit to the first row only, so no duplicate stays hidden.
+ * A type-only edit keeps the collapsed line.
+ */
+export function applyBreakPatch(lines: EditBreakEntry[], index: number, patch: Partial<EditBreakEntry>): EditBreakEntry[] {
+  const line = lines[index];
+  if (!line) return lines;
+  const timeEdit = ('startTime' in patch && patch.startTime !== line.startTime)
+    || ('endTime' in patch && patch.endTime !== line.endTime);
+  if (!timeEdit || duplicateCount(line) === 0 || !line.originals?.length) {
+    return lines.map((b, i) => (i === index ? { ...b, ...patch } : b));
+  }
+  const rows = line.originals.map((o) => ({ ...o }));
+  rows[0] = { ...rows[0], ...patch };
+  return [...lines.slice(0, index), ...rows, ...lines.slice(index + 1)];
 }
 
 export const duplicateCount = (b: EditBreakEntry) => (b.dupStartIds?.length || 0) + (b.dupEndIds?.length || 0);
