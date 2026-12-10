@@ -12,6 +12,7 @@ import {
 import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { must, recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
+import { collapseDuplicateBreaks, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
 
 // Edit Shift Form Component - Full shift editing with clock in/out and breaks
 export function EditShiftForm({ 
@@ -45,13 +46,7 @@ export function EditShiftForm({
   const shiftStartClockIns: any[] = findShiftStartClockIns(sortedPunches);
 
   // Support multiple breaks
-  interface BreakEntry {
-    id?: string;
-    endId?: string;
-    startTime: string;
-    endTime: string;
-    type: 'paid' | 'unpaid';
-  }
+  type BreakEntry = EditBreakEntry;
 
   interface ShiftData {
     clockIn: any;
@@ -142,7 +137,8 @@ export function EditShiftForm({
       shiftBreakStarts.forEach((bs: any) => punchIds.push(bs.id));
       [...usedEndIds].forEach(id => punchIds.push(id));
 
-      shifts.push({ clockIn, clockOut, breaks: breakEntries, punchIds });
+      // Display only: identical duplicate break rows show as one line that carries all their ids.
+      shifts.push({ clockIn, clockOut, breaks: collapseDuplicateBreaks(breakEntries), punchIds });
     }
 
     return shifts;
@@ -427,19 +423,9 @@ export function EditShiftForm({
         }
       }
 
-      // Delete removed breaks
-      const existingBreakStartIds = new Set(shiftStates.flatMap(s => s.breaks.map(b => b.id).filter(Boolean) as string[]));
-      const existingBreakEndIds = new Set(shiftStates.flatMap(s => s.breaks.map(b => b.endId).filter(Boolean) as string[]));
-
-      for (const p of dayPunches.filter((p: any) => p.punch_type === 'break_start')) {
-        if (!existingBreakStartIds.has(p.id)) {
-          must(await supabase.from('time_punches').delete().eq('id', p.id));
-        }
-      }
-      for (const p of dayPunches.filter((p: any) => p.punch_type === 'break_end')) {
-        if (!existingBreakEndIds.has(p.id)) {
-          must(await supabase.from('time_punches').delete().eq('id', p.id));
-        }
+      // Delete removed breaks (a collapsed line keeps all its hidden duplicate ids, so they stay unless the line was removed)
+      for (const id of breakIdsToDelete(dayPunches, shiftStates.flatMap(s => s.breaks))) {
+        must(await supabase.from('time_punches').delete().eq('id', id));
       }
 
       toast.success('Shift updated');
@@ -470,7 +456,7 @@ export function EditShiftForm({
           clockOut={shift.clockOutTime}
           onClockIn={(v) => updateShift(idx, { clockInTime: v })}
           onClockOut={(v) => updateShift(idx, { clockOutTime: v })}
-          breaks={shift.breaks.map((b, i) => ({ key: `${b.id || 'new'}-${i}`, ...b }))}
+          breaks={shift.breaks.map((b, i) => ({ key: `${b.id || 'new'}-${i}`, ...b, note: duplicateCount(b) > 0 ? `${duplicateCount(b)} duplicate break row${duplicateCount(b) === 1 ? '' : 's'}` : undefined }))}
           onBreakChange={(bIdx, patch) => updateShift(idx, { breaks: shift.breaks.map((b, i) => i === bIdx ? { ...b, ...patch } : b) })}
           onBreakRemove={(bIdx) => updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) })}
           onAddBreak={() => updateShift(idx, { breaks: [...shift.breaks, { startTime: '', endTime: '', type: 'unpaid' }] })}

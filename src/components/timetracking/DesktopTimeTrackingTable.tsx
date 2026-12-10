@@ -16,6 +16,7 @@ import {
 import { chipsFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { buildBreaksFromPunches } from '@/lib/timeTracking/punchBreaks';
+import { sumServerHours } from '@/lib/timeTracking/serverHours';
 
 interface DesktopTimeTrackingTableProps {
   filteredCards: any[];
@@ -24,7 +25,10 @@ interface DesktopTimeTrackingTableProps {
   onApproveDay: (dayPunches: any[]) => void;
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
-  calculateDayHours: (dayPunches: any[]) => number;
+  /** Server hours (labor_shifts) for an employee-day; null = dash. */
+  dayHours: (dayPunches: any[]) => number | null;
+  /** e.g. 'period total' when a filter is on. */
+  hoursSuffix?: string | null;
   sortPunches: (punches: any[]) => any[];
   groupPunchesByWeek: (punchesByDay: { [key: string]: any[] }) => [string, { start: Date; end: Date; days: { [day: string]: any[] } }][];
   currentLocationId: string;
@@ -39,7 +43,8 @@ export function DesktopTimeTrackingTable({
   onApproveDay,
   onUnapproveDay,
   onEditShift,
-  calculateDayHours,
+  dayHours,
+  hoursSuffix,
   sortPunches,
   groupPunchesByWeek,
   currentLocationId,
@@ -55,18 +60,17 @@ export function DesktopTimeTrackingTable({
       weekKey: string;
       weekStart: Date;
       weekEnd: Date;
-      weekTotalHours: number;
+      weekTotalHours: number | null;
       days: { day: string; dayPunches: any[] }[];
     }[] = [];
 
     weekGroups.forEach(([weekKey, weekData]) => {
       const sortedDays = Object.entries(weekData.days).sort(([a], [b]) => a.localeCompare(b));
       const filteredDays: { day: string; dayPunches: any[] }[] = [];
-      let weekTotalHours = 0;
+      const weekDayHours: (number | null)[] = [];
       
       sortedDays.forEach(([day, dayPunches]) => {
-        const dayHrs = calculateDayHours(dayPunches) || 0;
-        weekTotalHours += dayHrs;
+        weekDayHours.push(dayHours(dayPunches));
         
         const isApproved = dayPunches.every((p: any) => p.approved_at);
         if (!includeApproved && isApproved) return;
@@ -79,7 +83,7 @@ export function DesktopTimeTrackingTable({
           weekKey,
           weekStart: weekData.start,
           weekEnd: weekData.end,
-          weekTotalHours,
+          weekTotalHours: sumServerHours(weekDayHours),
           days: filteredDays,
         });
       }
@@ -126,7 +130,8 @@ export function DesktopTimeTrackingTable({
               title={card.profile.deleted_at ? displayEmployeeName(card.profile) : getDisplayName(card.profile.full_name, card.profile.nickname)}
               approvedCount={approvedCount}
               totalCount={allDays.length}
-              totalHours={card.totalHours || 0}
+              totalHours={card.totalHours ?? null}
+              totalSuffix={hoursSuffix}
             />
             {weeks.map((week) => (
               <div key={`${card.profile.id}-${week.weekKey}`}>
@@ -159,7 +164,7 @@ export function DesktopTimeTrackingTable({
                   if (currentShift) shifts.push(currentShift);
 
                   const dayDate = parseDateStringInTimezone(day, timezone);
-                  const dayHours = calculateDayHours(dayPunches) || 0;
+                  const rowHours = dayHours(dayPunches);
                   const isApproved = dayPunches.every((p: any) => p.approved_at);
                   const scheduledShift = card.shiftsByDate?.get(day);
 
@@ -184,7 +189,7 @@ export function DesktopTimeTrackingTable({
                       }))}
                       breaks={buildBreaks(dayPunches)}
                       flags={flags}
-                      hours={dayHours}
+                      hours={rowHours}
                       state={dayFlags.hasOpenShift ? 'open' : isApproved ? 'approved' : 'pending'}
                       isApproving={isApproving}
                       onRowClick={() => onEditShift({ dayPunches, userId: card.profile.id, locationId: currentLocationId, shiftDate: day })}

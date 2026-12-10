@@ -7,11 +7,13 @@
  * overtime, overnight-grouping, or shift-pairing logic without explicit approval.
  */
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { hasOpenClockIn, OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/punchBreaks';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePunchViewsRefresh, invalidatePunchViews } from '@/lib/punchEditGuard';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
+import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource } from '@/hooks/useLaborShiftHours';
+import { buildShiftHoursMap, dayServerHours, cardServerHours } from '@/lib/timeTracking/serverHours';
 import { FLAG_META, flagsForDay, hasCode, indexByClockIn, labelFor } from '@/lib/timeTracking/shiftFlags';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { usePayrollHours } from '@/hooks/usePayrollHours';
@@ -79,6 +81,14 @@ export function usePayrollData() {
   const refetchPayrollHours = payrollHoursQuery.refetch;
   const queryClient = useQueryClient();
   const shiftFlagsQuery = useShiftFlags(currentLocation?.id, selectedPeriod?.startDate, selectedPeriod?.endDate);
+  // Time Tracking hours: server only (labor_shifts.paid_hours, same rows as payroll_hours). No browser math.
+  const laborShiftHoursQuery = useLaborShiftHours(currentLocation?.id, selectedPeriod?.startDate, selectedPeriod?.endDate);
+  const laborSourceQuery = useLaborSource(currentLocation?.id);
+  const shiftHoursMap = useMemo(
+    () => (laborShiftHoursQuery.error || !laborShiftHoursQuery.data ? null : buildShiftHoursMap(laborShiftHoursQuery.data)),
+    [laborShiftHoursQuery.data, laborShiftHoursQuery.error],
+  );
+  const dayHours = useCallback((dayPunches: any[]) => dayServerHours(dayPunches, shiftHoursMap), [shiftHoursMap]);
   const flagIndex = useMemo(() => indexByClockIn(shiftFlagsQuery.data), [shiftFlagsQuery.data]);
   useEffect(() => {
     const e: any = shiftFlagsQuery.error;
@@ -707,6 +717,7 @@ export function usePayrollData() {
   const fetchTimeCards = async () => {
     if (!selectedPeriod || !currentLocation || !timezone) return;
     invalidateShiftFlags(queryClient);
+    invalidateLaborShiftHours(queryClient);
 
     const punchQueryStart = new Date(selectedPeriod.start.getTime() - 24 * 60 * 60 * 1000);
     const punchQueryEnd = new Date(selectedPeriod.end.getTime() + 24 * 60 * 60 * 1000);
@@ -854,10 +865,6 @@ export function usePayrollData() {
           });
         });
 
-        const totalHours = Object.values(punchesByDay).reduce((sum: number, dayPunches: any[]) => {
-          return sum + calculateDayHours(dayPunches, false);
-        }, 0);
-
         return {
           profile: {
             ...profile,
@@ -866,7 +873,6 @@ export function usePayrollData() {
           punches: punches || [],
           punchesByDay,
           shiftsByDate,
-          totalHours,
         };
       })
       // Roster visibility rules:
@@ -876,7 +882,7 @@ export function usePayrollData() {
         const p = card.profile || {};
         if (p.appears_on_schedule === false) return false;
         if (p.is_active === false) {
-          return (card.totalHours || 0) > 0 || (card.punches?.length || 0) > 0;
+          return (card.punches?.length || 0) > 0;
         }
         return true;
       });
@@ -1125,10 +1131,16 @@ export function usePayrollData() {
     return dates;
   }, [selectedPeriod, timezone]);
 
+  // Employee header total = server hours over the UNFILTERED card (filters never shrink it).
+  const timeCardsWithHours = useMemo(
+    () => timeCards.map((card: any) => ({ ...card, totalHours: cardServerHours(card.punchesByDay, shiftHoursMap) })),
+    [timeCards, shiftHoursMap],
+  );
+
   const filteredCards = useMemo(() => {
     let cards = filterEmployee === 'all' 
-      ? timeCards 
-      : timeCards.filter(card => card.profile.id === filterEmployee);
+      ? timeCardsWithHours 
+      : timeCardsWithHours.filter(card => card.profile.id === filterEmployee);
     
     if (filterDay !== 'all') {
       cards = cards.map(card => {
@@ -1182,7 +1194,7 @@ export function usePayrollData() {
     }
 
     return cards;
-  }, [timeCards, filterEmployee, filterDay, filterFlag, flagIndex]);
+  }, [timeCardsWithHours, filterEmployee, filterDay, filterFlag, flagIndex]);
 
   const countShiftsAwaitingApproval = (cards: typeof timeCards) => {
     return cards.reduce((sum, card) => {
@@ -1665,7 +1677,7 @@ export function usePayrollData() {
     handleReopenPeriod,
 
     // Time cards & punches
-    timeCards,
+    timeCards: timeCardsWithHours,
     fetchTimeCards,
     editingShift,
     setEditingShift,
@@ -1703,7 +1715,10 @@ export function usePayrollData() {
     filteredPunchesAwaitingApproval,
 
     // Calculations (passed to child components)
-    calculateDayHours,
+    dayHours,
+    hoursLoading: laborShiftHoursQuery.isLoading,
+    hoursError: !!laborShiftHoursQuery.error,
+    laborSource: laborSourceQuery.data ?? null,
     sortPunches,
     getDayFlags,
     shiftFlagsLoading: shiftFlagsQuery.isLoading,

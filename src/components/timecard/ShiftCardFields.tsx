@@ -8,6 +8,8 @@ export type ShiftCardBreak = {
   startTime: string;
   endTime: string;
   type: 'paid' | 'unpaid';
+  /** Optional small note under the break title (e.g. "1 duplicate break row"). */
+  note?: string;
 };
 
 /**
@@ -93,6 +95,7 @@ export function ShiftCardFields({
                   <div className="flex items-center gap-2">
                     <Coffee className="h-4 w-4 text-muted-foreground" />
                     <div className="text-sm font-medium">Break {bIdx + 1}</div>
+                    {brk.note && <div className="text-xs text-muted-foreground">{brk.note}</div>}
                   </div>
                   <Button
                     type="button"

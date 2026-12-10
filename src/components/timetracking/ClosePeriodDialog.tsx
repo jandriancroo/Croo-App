@@ -1,3 +1,4 @@
+import { formatHours } from '@/lib/timeTracking/serverHours';
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
@@ -16,7 +17,7 @@ export interface UnapprovedShift {
   key: string;
   name: string;
   date: string; // yyyy-MM-dd
-  hours: number;
+  hours: number | null;
   punchIds: string[];
   timeRange: string;
   /** Plain-language problems on this shift; empty = clean. */
@@ -152,7 +153,7 @@ export function ClosePeriodDialog({
                   <div className="flex items-start justify-between gap-2">
                     <div className="text-sm">
                       <div><span className="font-medium">{u.name}</span> <span className="text-muted-foreground">{day(u.date)}</span></div>
-                      <div className="text-xs text-muted-foreground">{u.timeRange} · {u.hours.toFixed(2)} h</div>
+                      <div className="text-xs text-muted-foreground">{u.timeRange} · {formatHours(u.hours, 2)} h</div>
                     </div>
                     <Button size="sm" variant="outline" disabled={u.punchIds.some((id) => approvingIds.has(id))} onClick={() => onApprove(u.punchIds)}>Approve</Button>
                   </div>
@@ -179,7 +180,7 @@ export function ClosePeriodDialog({
               <div className="rounded-md border divide-y">
                 {clean.map((u) => (
                   <div key={u.key} className="flex items-center justify-between px-2.5 py-1.5 text-sm">
-                    <span><span className="font-medium">{u.name}</span> <span className="text-muted-foreground">{day(u.date)} · {u.timeRange} · {u.hours.toFixed(2)} h</span></span>
+                    <span><span className="font-medium">{u.name}</span> <span className="text-muted-foreground">{day(u.date)} · {u.timeRange} · {formatHours(u.hours, 2)} h</span></span>
                   </div>
                 ))}
               </div>

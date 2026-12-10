@@ -2,6 +2,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { headerHoursSuffix, posLaborNote } from '@/lib/timeTracking/serverHours';
 import { ChevronLeft, AlertTriangle, Trash2, Clock, CheckCircle2, Lock, AlertCircle, Coffee, Download, FileSpreadsheet, Calendar } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
@@ -77,7 +78,9 @@ export default function PayrollReview() {
     approvePunches,
     totalPunchesAwaitingApproval,
     filteredPunchesAwaitingApproval,
-    calculateDayHours,
+    dayHours,
+    hoursError,
+    laborSource,
     sortPunches,
     getDayFlags,
     groupPunchesByWeek,
@@ -100,7 +103,7 @@ export default function PayrollReview() {
       const ids = dayPunches.filter((p: any) => !p.approved_at).map((p: any) => p.id);
       if (ids.length === 0 || getDayFlags(dayPunches).hasOpenShift) return;
       const f = getDayFlags(dayPunches);
-      const hours = calculateDayHours(dayPunches);
+      const hours = dayHours(dayPunches);
       const sorted = sortPunches(dayPunches);
       const firstIn = sorted.find((p: any) => p.punch_type === 'clock_in');
       const lastOut = [...sorted].reverse().find((p: any) => p.punch_type === 'clock_out');
@@ -335,6 +338,18 @@ export default function PayrollReview() {
               );
             })()}
 
+            {posLaborNote(laborSource) && (
+              <div role="note" className="mb-3 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{posLaborNote(laborSource)}</span>
+              </div>
+            )}
+            {hoursError && (
+              <div role="alert" className="mb-3 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>Hours couldn't load. Refresh to retry.</span>
+              </div>
+            )}
             {shiftFlagsError && (
               <div role="alert" className="mb-3 flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -436,7 +451,8 @@ export default function PayrollReview() {
                        onApproveDay={handleApproveDay}
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
-                       calculateDayHours={calculateDayHours}
+                       dayHours={dayHours}
+                       hoursSuffix={headerHoursSuffix({ employee: filterEmployee, day: filterDay, flag: filterFlag })}
                        sortPunches={sortPunches}
                        groupPunchesByWeek={groupPunchesByWeek}
                        currentLocationId={currentLocation?.id || ''}
@@ -451,7 +467,7 @@ export default function PayrollReview() {
                        onApproveDay={handleApproveDay}
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
-                       calculateDayHours={calculateDayHours}
+                       dayHours={dayHours}
                        sortPunches={sortPunches}
                        currentLocationId={currentLocation?.id || ''}
                        approvingPunchIds={approvingPunchIds}
@@ -471,7 +487,8 @@ export default function PayrollReview() {
                        onApproveDay={handleApproveDay}
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
-                       calculateDayHours={calculateDayHours}
+                       dayHours={dayHours}
+                       hoursSuffix={headerHoursSuffix({ employee: filterEmployee, day: filterDay, flag: filterFlag })}
                        sortPunches={sortPunches}
                        groupPunchesByWeek={groupPunchesByWeek}
                        currentLocationId={currentLocation?.id || ''}
@@ -486,7 +503,7 @@ export default function PayrollReview() {
                        onApproveDay={handleApproveDay}
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
-                       calculateDayHours={calculateDayHours}
+                       dayHours={dayHours}
                        sortPunches={sortPunches}
                        currentLocationId={currentLocation?.id || ''}
                        approvingPunchIds={approvingPunchIds}

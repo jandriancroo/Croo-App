@@ -1,3 +1,4 @@
+import { formatHours } from '@/lib/timeTracking/serverHours';
 import { ReactNode, useState } from 'react';
 import { OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/punchBreaks';
 import { Calendar, Check, Coffee } from 'lucide-react';
@@ -41,6 +42,7 @@ export function PunchGroupHeader({
   approvedCount,
   totalCount,
   totalHours,
+  totalSuffix,
   scheduledHours,
 }: {
   title: string;
@@ -51,7 +53,10 @@ export function PunchGroupHeader({
   shortSubtitle?: string;
   approvedCount: number;
   totalCount: number;
-  totalHours: number;
+  /** Server hours; null shows a dash. */
+  totalHours: number | null;
+  /** e.g. "period total" when a filter is on (total still covers the whole card). */
+  totalSuffix?: string | null;
   /** When set, shows "Sched X · Worked Y" instead of just the worked total. */
   scheduledHours?: number;
 }) {
@@ -83,7 +88,7 @@ export function PunchGroupHeader({
       </span>
       <span
         className="punch-num inline-flex items-baseline text-[17px] font-extrabold leading-tight text-foreground whitespace-nowrap"
-        title={scheduledHours != null ? `Scheduled ${scheduledHours.toFixed(1)} hrs · Worked ${totalHours.toFixed(1)} hrs` : undefined}
+        title={scheduledHours != null ? `Scheduled ${scheduledHours.toFixed(1)} hrs · Worked ${formatHours(totalHours)} hrs` : undefined}
       >
         {scheduledHours != null && (
           <span className="mr-0.5 inline-flex items-center gap-1 text-[13px] font-semibold text-muted-foreground">
@@ -91,10 +96,10 @@ export function PunchGroupHeader({
             {scheduledHours.toFixed(1)}/
           </span>
         )}
-        <span className={scheduledHours != null && totalHours > scheduledHours + 0.25 ? 'text-destructive' : ''}>
-          {totalHours.toFixed(1)}
+        <span className={scheduledHours != null && totalHours != null && totalHours > scheduledHours + 0.25 ? 'text-destructive' : ''}>
+          {formatHours(totalHours)}
         </span>
-        <span className="ml-1 text-[12px] font-semibold text-muted-foreground">hrs</span>
+        <span className="ml-1 text-[12px] font-semibold text-muted-foreground">hrs{totalSuffix ? ` · ${totalSuffix}` : ''}</span>
       </span>
     </div>
   );
@@ -107,7 +112,7 @@ export function PunchWeekBand({
   totalCount,
 }: {
   label: string;
-  hours: number;
+  hours: number | null;
   approvedCount?: number;
   totalCount?: number;
 }) {
@@ -121,7 +126,7 @@ export function PunchWeekBand({
           </span>
         )}
       </span>
-      <span className="punch-num text-[14px] font-extrabold text-foreground">{hours.toFixed(1)} hrs</span>
+      <span className="punch-num text-[14px] font-extrabold text-foreground">{formatHours(hours)} hrs</span>
     </div>
   );
 }
@@ -225,7 +230,7 @@ export interface PunchRowProps {
   shifts: PunchShiftTimes[];
   breaks: PunchBreakInfo[];
   flags: PunchFlag[];
-  hours: number;
+  hours: number | null;
   state: PunchApproveState;
   isApproving?: boolean;
   approvedLabel?: string;
@@ -283,7 +288,7 @@ export function PunchRow({
             <span className="punch-m-primary truncate text-[16px] font-bold text-foreground">{primary}</span>
             {secondary && <span className="punch-num punch-m-secondary shrink-0 text-[13px] font-semibold text-muted-foreground">{secondary}</span>}
           </span>
-          <span className="punch-num punch-m-hours shrink-0 text-[16px] font-bold text-foreground">{hours.toFixed(1)}</span>
+          <span className="punch-num punch-m-hours shrink-0 text-[16px] font-bold text-foreground">{formatHours(hours)}</span>
         </div>
         <div className="mt-1 punch-mobile-badge">
           <div className="flex flex-col items-start gap-1">
@@ -338,7 +343,7 @@ export function PunchRow({
 
       {/* Hours */}
       <div className="punch-cell punch-from-md justify-end">
-        <span className="punch-num text-[16px] font-bold text-foreground">{hours.toFixed(1)}</span>
+        <span className="punch-num text-[16px] font-bold text-foreground">{formatHours(hours)}</span>
       </div>
 
       {/* Approve — full-height last column */}

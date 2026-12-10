@@ -13,6 +13,7 @@ import {
 } from './PunchApprovalRow';
 import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { buildBreaksFromPunches } from '@/lib/timeTracking/punchBreaks';
+import { sumServerHours } from '@/lib/timeTracking/serverHours';
 import { chipsFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { TheoDayLine, useTheoDayInsights } from './TheoDayLine';
 
@@ -23,7 +24,8 @@ interface DayByDayViewProps {
   onApproveDay: (dayPunches: any[]) => void;
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
-  calculateDayHours: (dayPunches: any[]) => number;
+  /** Server hours (labor_shifts) for an employee-day; null = dash. */
+  dayHours: (dayPunches: any[]) => number | null;
   sortPunches: (punches: any[]) => any[];
   currentLocationId: string;
   approvingPunchIds: Set<string>;
@@ -38,7 +40,7 @@ export function DayByDayView({
   onApproveDay,
   onUnapproveDay,
   onEditShift,
-  calculateDayHours,
+  dayHours: serverDayHours,
   sortPunches,
   currentLocationId,
   approvingPunchIds,
@@ -49,7 +51,7 @@ export function DayByDayView({
     profile: any;
     dayPunches: any[];
     shifts: { clockIn: any; clockOut: any | null; breaks: any[] }[];
-    dayHours: number;
+    dayHours: number | null;
     isApproved: boolean;
     hasAutoClockOut: boolean;
     hasBreakViolation: boolean;
@@ -87,7 +89,7 @@ export function DayByDayView({
       });
       if (currentShift) shifts.push(currentShift);
 
-      const dayHours = calculateDayHours(dayPunches) || 0;
+      const dayHours = serverDayHours(dayPunches);
       const flags = getDayFlags(dayPunches);
       const hasAutoClockOut = flags.hasAutoClockOut;
       const hasBreakViolation = flags.hasBreakViolation;
@@ -143,7 +145,7 @@ export function DayByDayView({
 
   // Calculate daily totals
   const getDayTotalHours = (entries: typeof shiftsByDay extends Map<string, infer V> ? V : never) => {
-    return entries.reduce((sum, entry) => sum + (entry.dayHours || 0), 0);
+    return sumServerHours(entries.map((entry) => entry.dayHours));
   };
 
   const buildBreaks = (dayPunches: any[]): PunchBreakInfo[] =>
@@ -216,7 +218,7 @@ export function DayByDayView({
                   }))}
                   breaks={buildBreaks(entry.dayPunches)}
                   flags={flags}
-                  hours={entry.dayHours || 0}
+                  hours={entry.dayHours}
                   state={entry.hasOpenShift ? 'open' : entry.isApproved ? 'approved' : 'pending'}
                   isApproving={isApproving}
                   onRowClick={() => onEditShift({ dayPunches: entry.dayPunches, userId: entry.profile.id, locationId: currentLocationId, shiftDate: day })}
