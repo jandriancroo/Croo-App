@@ -13,6 +13,11 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: schedule min/max fix (prefetch roster cache now includes min/max) — STATUS: DONE (published to croohq.com build 26.12.09.2127)
+- Jordan OK'd the ship 2026-12-09 9:19 PM PT ("just run the fix for min/max"). Main fast-forwarded 96a664fe3 -> b627ab138 (branch fix/minmax-read-save). Lovable latest_commit_sha matched b627ab138 at ~9:26 PM PT; published with Lovable deploy_project (deployment ae828640-7ab3-5563-8f5c-7708398fc7f2). No migration, no data writes.
+- Live check: https://croohq.com/version.json = 26.12.09.2127 (builtAt 2026-12-10T05:27:34Z = 9:27 PM PT). Entry bundle assets/index-DGRYPKtM.js: the dashboard prefetch of ["schedule-stable", locationId] now selects "id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours". Chunk SchedulingPreferencesSection-BhWIJEN1.js: after "Preferences saved" it calls invalidateQueries({queryKey:["schedule-stable"]}).
+- Revert: `git revert b627ab138` on main, then publish via Lovable deploy.
+
 ## [2026-12-09 · Author: Grok Bot (executor), direct edit] Schedule popover "No min/max set" even after saving preferences — STATUS: BUILT on branch fix/minmax-read-save (not published; Jordan to OK the ship)
 - Jordan (super admin) saved Aidan C.'s min/max at the Playa Bowls store; after refreshes the schedule popover still said "No min/max set".
 - DB (read-only SELECT): Aidan C. (profile 1c101ad5…) profiles.min_weekly_hours = 30.0, max_weekly_hours = 50.0, updated_at 2026-12-10 05:13 UTC (9:13 PM PT). The save worked. authenticated has SELECT and UPDATE on both columns.
