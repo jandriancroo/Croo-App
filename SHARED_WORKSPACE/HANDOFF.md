@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: removed standalone "My temporary availability" card from /availability — STATUS: DONE (published to croohq.com build 26.12.09.2159)
+- Jordan named the ship on a voice call 2026-12-09 9:54 PM PT. Main fast-forwarded 826b1eb8e -> 2b7f51fe7. Lovable latest_commit_sha matched 2b7f51fe7; published with Lovable deploy_project (deployment c59e6956-77f6-5712-934a-04aff7b21b7e). No DB or migration change.
+- Change: src/pages/Availability.tsx only (removed the "My temporary availability" card render and its TemporaryAvailabilityPanel import). TemporaryAvailabilityPanel is still used by the Temporary availability tab in EmployeePreferencesDialog, so it stays.
+- Live check: https://croohq.com/version.json = 26.12.09.2159 (builtAt 2026-12-10T06:00:14Z = 10:00 PM PT). No live chunk contains "My temporary availability". Chunk SchedulingPreferencesSection-CyhMX3D_.js still has the tab (value "temporary", aria-label "Temporary availability, N active or upcoming").
+- Note: the card was the only place non-managers could add their own temporary blocks; Scheduling Preferences (with the tab) renders only for canApproveRequests.
+- Revert: `git revert 2b7f51fe7` on main, then publish via Lovable deploy.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: schedule min/max fix (prefetch roster cache now includes min/max) — STATUS: DONE (published to croohq.com build 26.12.09.2127)
 - Jordan OK'd the ship 2026-12-09 9:19 PM PT ("just run the fix for min/max"). Main fast-forwarded 96a664fe3 -> b627ab138 (branch fix/minmax-read-save). Lovable latest_commit_sha matched b627ab138 at ~9:26 PM PT; published with Lovable deploy_project (deployment ae828640-7ab3-5563-8f5c-7708398fc7f2). No migration, no data writes.
 - Live check: https://croohq.com/version.json = 26.12.09.2127 (builtAt 2026-12-10T05:27:34Z = 9:27 PM PT). Entry bundle assets/index-DGRYPKtM.js: the dashboard prefetch of ["schedule-stable", locationId] now selects "id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours". Chunk SchedulingPreferencesSection-BhWIJEN1.js: after "Preferences saved" it calls invalidateQueries({queryKey:["schedule-stable"]}).
