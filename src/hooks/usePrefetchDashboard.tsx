@@ -212,8 +212,10 @@ export function usePrefetchDashboard(userId: string | undefined, locationId: str
         const [allProfilesResult, rolesResult] = scopedIds.length
           ? await Promise.all([
               supabase
+                // Must match the schedule's stable profile select (useScheduleData), including
+                // min/max weekly hours; this prefetch fills the same ['schedule-stable'] cache.
                 .from("profiles")
-                .select(`id, full_name, profile_photo_url, display_order, appears_on_schedule, weekly_availability`)
+                .select(`id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours`)
                 .in("id", scopedIds)
                 .eq("is_active", true)
                 .eq("appears_on_schedule", true),

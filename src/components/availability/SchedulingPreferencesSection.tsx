@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -126,6 +127,8 @@ export function SchedulingPreferencesSection() {
     setDialogOpen(true);
   };
 
+  const queryClient = useQueryClient();
+
   const handleSave = async (
     employeeId: string,
     minHours: number | null,
@@ -153,6 +156,8 @@ export function SchedulingPreferencesSection() {
       toast.success("Preferences saved");
       setDialogOpen(false);
       fetchEmployees();
+      // The schedule reads min/max from the cached ['schedule-stable'] roster (staleTime 5 min).
+      queryClient.invalidateQueries({ queryKey: ["schedule-stable"] });
     } catch (error: any) {
       console.error("Error saving preferences:", error);
       toast.error("Failed to save preferences");

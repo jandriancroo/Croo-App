@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const loc = vi.hoisted(() => ({ currentLocation: { id: 'loc1' } })); // stable, like the real context
 vi.mock('@/hooks/useLocation', () => ({ useLocation: () => loc }));
@@ -34,7 +35,7 @@ import { SchedulingPreferencesSection, preferencesLink } from './SchedulingPrefe
 
 let search = '';
 function LocationProbe() { search = useLocation().search; return null; }
-const renderAt = (url: string) => render(<MemoryRouter initialEntries={[url]}><SchedulingPreferencesSection /><LocationProbe /></MemoryRouter>);
+const renderAt = (url: string) => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[url]}><SchedulingPreferencesSection /><LocationProbe /></MemoryRouter></QueryClientProvider>);
 
 afterEach(() => { cleanup(); search = ''; });
 

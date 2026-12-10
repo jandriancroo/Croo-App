@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-09 · Author: Grok Bot (executor), direct edit] Schedule popover "No min/max set" even after saving preferences — STATUS: BUILT on branch fix/minmax-read-save (not published; Jordan to OK the ship)
+- Jordan (super admin) saved Aidan C.'s min/max at the Playa Bowls store; after refreshes the schedule popover still said "No min/max set".
+- DB (read-only SELECT): Aidan C. (profile 1c101ad5…) profiles.min_weekly_hours = 30.0, max_weekly_hours = 50.0, updated_at 2026-12-10 05:13 UTC (9:13 PM PT). The save worked. authenticated has SELECT and UPDATE on both columns.
+- Root cause: src/hooks/usePrefetchDashboard.tsx (mounted in App for every signed-in page) prefetches ['schedule-stable', locationId], the same cache the schedule roster reads, but its profiles select was missing nickname, min_weekly_hours and max_weekly_hours. The schedule's stable query is disabled while roles load, so on a refresh the prefetch fills the cache first and the schedule reuses it (staleTime 5 min). Saving preferences also did not invalidate ['schedule-stable'].
+- Fix: prefetch select now matches the schedule's stable select (adds nickname, min_weekly_hours, max_weekly_hours). SchedulingPreferencesSection invalidates ['schedule-stable'] after a successful save.
+- Tests: new src/hooks/scheduleStablePrefetchColumns.test.ts (2). SchedulingPreferencesSection.deepLink.test.tsx wrapped in QueryClientProvider (it now uses useQueryClient).
+- Jordan does not need to re-save; the values are already stored. No DB change.
+
 ## [2026-12-09 · Author: Ryan (Grok Bot), direct edit] SHIPPED LIVE: schedule row always shows hour count; "Set min max hours" only in popover — STATUS: DONE (published to croohq.com build 26.12.09.2111)
 - Jordan OK'd the ship 2026-12-09 9:09 PM PT ("yes"). Main fast-forwarded b2a958a9a -> efec0c22c (branch fix/schedule-row-hours). Lovable synced efec0c22c; published with Lovable deploy_project (deployment 2bcd6985-d21e-5c80-aa38-a84527810300). No migration.
 - Live check: https://croohq.com/version.json = 26.12.09.2111 (builtAt 2026-12-10T05:11:33Z = 9:11 PM PT). Bundle assets/Schedule-CZQGhi92.js: "Set min max hours" appears once, only in the popover empty state (permission-gated); the row under the name always renders "{hours} hrs · $wage" with color only when min/max is set.
