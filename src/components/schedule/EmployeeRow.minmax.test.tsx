@@ -1,5 +1,5 @@
 import type React from 'react';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { DndContext } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
@@ -26,7 +26,7 @@ function Where() {
   return <div data-testid="where">{loc.pathname}{JSON.stringify(loc.state ?? null)}</div>;
 }
 
-function renderRow(profile: Record<string, unknown>, shifts: never[] = []) {
+function renderRow(profile: Record<string, unknown>, shifts: never[] = [], onOpenProfile?: (p: unknown) => void) {
   return render(
     <MemoryRouter initialEntries={['/schedule']}>
       <DndContext>
@@ -43,6 +43,7 @@ function renderRow(profile: Record<string, unknown>, shifts: never[] = []) {
                   currentWeekStart={new Date('2026-12-07T12:00:00')}
                   isEditable={false}
                   onUpdate={() => {}}
+                  onOpenProfile={onOpenProfile as React.ComponentProps<typeof EmployeeRow>['onOpenProfile']}
                 />
               }
             />
@@ -84,14 +85,19 @@ describe('EmployeeRow min/max hours', () => {
     expect(screen.getByTestId('row-hours')).toHaveAttribute('data-status', 'green');
   });
 
-  it('clicking the name opens the hours popover; View profile goes to /users with the person', async () => {
+  it('clicking the name opens the hours popover; View profile asks the schedule to open the profile overlay, without navigating', async () => {
     roleState.canApproveRequests = true;
-    renderRow({ ...aubrey, min_weekly_hours: 10, max_weekly_hours: 30 });
+    const onOpenProfile = vi.fn();
+    renderRow({ ...aubrey, min_weekly_hours: 10, max_weekly_hours: 30 }, [], onOpenProfile);
     fireEvent.click(screen.getByText('Aubrey A.'));
-    const pop = await screen.findByTestId('employee-hours-popover');
-    expect(pop).toBeInTheDocument();
+    await screen.findByTestId('employee-hours-popover');
     fireEvent.click(screen.getByTestId('view-profile-link'));
-    expect(await screen.findByTestId('where')).toHaveTextContent('/users{"viewUserId":"u1"}');
+    expect(onOpenProfile).toHaveBeenCalledTimes(1);
+    expect(onOpenProfile.mock.calls[0][0]).toMatchObject({ id: 'u1' });
+    // Still on the schedule route: nothing navigated to /users.
+    expect(screen.queryByTestId('where')).not.toBeInTheDocument();
+    // The hours popover closes.
+    await waitFor(() => expect(screen.queryByTestId('employee-hours-popover')).not.toBeInTheDocument());
   });
 
   it('clicking the "Set min max hours" link under the name goes to /availability without opening the popover', async () => {

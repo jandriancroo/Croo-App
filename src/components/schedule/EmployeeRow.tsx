@@ -10,7 +10,6 @@ import { AvailabilityDetails, TimeOffRequestDetails } from "./BlockedDayDetails"
 import { scheduleBlockedLabel } from "@/lib/temporaryAvailability";
 import { SmartTapPopover } from "./SmartTapPopover";
 import { addDays, format } from "date-fns";
-import { useNavigate } from "react-router-dom";
 import { GripVertical, CakeSlice } from "lucide-react";
 import { getTodayInPST } from "@/utils/dateUtils";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
@@ -60,6 +59,11 @@ interface Profile {
   role?: string;
   min_weekly_hours?: number | string | null;
   max_weekly_hours?: number | string | null;
+  email?: string | null;
+  phone_number?: string | null;
+  birthday?: string | null;
+  is_active?: boolean | null;
+  created_at?: string | null;
 }
 interface Holiday {
   id: string;
@@ -96,6 +100,8 @@ interface EmployeeRowProps {
   stations?: { id: string; name: string; color?: string | null }[];
   /** Station section this row sits in (station mode only; null = Unassigned). Defaults the new shift's station. */
   sectionStationId?: string | null;
+  /** Opens the employee profile dialog as an overlay on the schedule (instead of navigating to /users). */
+  onOpenProfile?: (profile: Profile) => void;
 }
 
 /** Station mode shows one person in several sections, so drag/drop and popup ids carry the section. */
@@ -136,10 +142,10 @@ function EmployeeRowComponent({
   roleBadge,
   stations,
   sectionStationId,
+  onOpenProfile,
 }: EmployeeRowProps) {
   const idSuffix = rowIdSuffix(sectionStationId);
 
-  const navigate = useNavigate();
   const { canApproveRequests } = useUserRole();
   const hoursPopoverKey = `${profile.id}${idSuffix}-hours`;
   const activeGridPopover = useSyncExternalStore(subscribeCellPopover, getActiveCellPopover);
@@ -284,7 +290,7 @@ function EmployeeRowComponent({
             canSetMinMax={canApproveRequests}
             onViewProfile={() => {
               setHoursPopoverOpen(false);
-              navigate('/users', { state: { viewUserId: profile.id } });
+              if (onOpenProfile) onOpenProfile(profile);
             }}
           />
         </PopoverContent>
