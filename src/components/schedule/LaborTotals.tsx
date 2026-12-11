@@ -24,6 +24,13 @@ import { LaborGoalPopover } from '@/components/schedule/LaborGoalPopover';
 import { InsightField } from '@/components/schedule/InsightField';
 import { useLaborGoals, laborGoalTone, dowFromDate } from '@/hooks/useLaborGoals';
 import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
+import {
+  dayPhase,
+  resolveInsightSales,
+  resolveInsightLabor,
+  insightLaborPercent,
+  insightSalesPerLaborHour,
+} from '@/lib/scheduleDayInsights';
 import { DateTime } from 'luxon';
 
 const toneClass = (t: 'good' | 'warn' | 'bad' | 'neutral') => (t === 'neutral' ? 'text-slate-100' : t === 'good' ? 'text-green-400' : t === 'warn' ? 'text-yellow-400' : 'text-red-400');
@@ -184,13 +191,14 @@ export function LaborTotals({
         const newSales: Record<number, number> = Object.fromEntries(weekDays.map((_, i) => [i, 0]));
         const newSources: Record<number, 'manual' | 'historical' | 'ai' | 'override' | 'living' | 'planning' | 'none'> = Object.fromEntries(weekDays.map((_, i) => [i, 'none']));
         
-        // Past days from net_sales
+        // Past days from net_sales (shared rule: src/lib/scheduleDayInsights.ts)
         if (pastResponse.data) {
           pastResponse.data.forEach(row => {
-            if (row.net_sales && row.net_sales > 0) {
+            const picked = resolveInsightSales('completed', row);
+            if (picked.value > 0) {
               const dayIndex = pastDayIndexMap[row.sale_date];
               if (dayIndex !== undefined) {
-                newSales[dayIndex] = Math.round(row.net_sales * 100) / 100;
+                newSales[dayIndex] = picked.value;
                 newSources[dayIndex] = 'historical';
               }
             }
@@ -200,17 +208,12 @@ export function LaborTotals({
         // Future days from projections
         if (futureRows) {
           futureRows.forEach(row => {
-            const resolved = resolveProjection({
-              initial_projection: row.initial_projection,
-              living_projection: row.living_projection,
-              override_projection: row.override_projection,
-            });
-            
-            if (resolved.source !== 'none') {
+            const picked = resolveInsightSales('future', row);
+            if (picked.source !== 'none') {
               const dayIndex = futureDayIndexMap[row.sale_date];
               if (dayIndex !== undefined) {
-                newSales[dayIndex] = Math.round(resolved.value * 100) / 100;
-                newSources[dayIndex] = resolved.source as 'override' | 'living' | 'planning' | 'none';
+                newSales[dayIndex] = picked.value;
+                newSources[dayIndex] = picked.source as 'override' | 'living' | 'planning' | 'none';
               }
             }
           });
@@ -219,11 +222,12 @@ export function LaborTotals({
         // Today: the daily goal / projection, never partial live sales.
         if (todayIndex !== null) {
           const row = todayCacheResponse.data;
-          const goal = resolveProjection(row);
+          const picked = resolveInsightSales('today', row);
+          const goal = picked.goal!;
           setTodayGoal({ date: todayPST, value: goal.value, source: goal.source });
-          if (goal.source !== 'none' && goal.value) {
-            newSales[todayIndex] = Math.round(goal.value * 100) / 100;
-            newSources[todayIndex] = goal.source as 'override' | 'living' | 'planning';
+          if (picked.source !== 'none') {
+            newSales[todayIndex] = picked.value;
+            newSources[todayIndex] = picked.source as 'override' | 'living' | 'planning';
           }
         }
         
@@ -431,19 +435,10 @@ export function LaborTotals({
       const dayStr = format(day, 'yyyy-MM-dd');
       const isPast = dayStr < todayPST;
       
-      // For past days: use actual labor from labor_cache
-      if (isPast && actualLabor[dayStr]) {
-        return {
-          date: format(day, 'EEE'),
-          hours: actualLabor[dayStr].hours,
-          wages: actualLabor[dayStr].cost,
-          isActual: true
-        };
-      }
-      
-      // Today and future: the ONE week-pay calculation (weekly OT, 7th day)
-      const d = dayPay(weekPay, dayStr);
-      return { date: format(day, 'EEE'), hours: d.hours, wages: d.cost, isActual: false };
+      // Shared rule (src/lib/scheduleDayInsights.ts): past days = actual labor when the
+      // server has it; today and future = the ONE week-pay calculation (weekly OT, 7th day).
+      const l = resolveInsightLabor(isPast ? 'completed' : 'today', isPast ? actualLabor[dayStr] : null, dayPay(weekPay, dayStr));
+      return { date: format(day, 'EEE'), hours: l.hours, wages: l.cost, isActual: l.isActual };
     });
   }, [weekDays, actualLabor, weekPay]);
   const weeklyTotals = useMemo(() => {
@@ -463,11 +458,7 @@ export function LaborTotals({
 
   // Day phase helper: completed days get a shaded column, today is in progress, future days stay clean
   const getDayPhase = (index: number): 'completed' | 'today' | 'future' => {
-    const dayStr = format(weekDays[index], 'yyyy-MM-dd');
-    const todayStr = getTodayPST();
-    if (dayStr < todayStr) return 'completed';
-    if (dayStr === todayStr) return 'today';
-    return 'future';
+    return dayPhase(format(weekDays[index], 'yyyy-MM-dd'), getTodayPST());
   };
 
   // Only show labor totals to users who can view sales/labor
@@ -555,7 +546,7 @@ export function LaborTotals({
             {dailyTotals.map((day, index) => {
               const phase = getDayPhase(index);
               const sales = projectedSales[index] || 0;
-              const laborPercent = sales > 0 ? day.wages / sales * 100 : 0;
+              const laborPercent = insightLaborPercent(day.wages, sales);
               const dow = dowFromDate(format(weekDays[index], 'yyyy-MM-dd'));
               const goal = laborGoals.forDow(dow);
               return <div key={index} className={`px-1.5 py-1.5 border-r border-slate-700/30 last:border-r-0 text-center flex items-center justify-center ${phase === 'completed' ? 'bg-white/[0.03]' : phase === 'today' ? 'bg-blue-500/10' : ''}`}>
@@ -584,7 +575,7 @@ export function LaborTotals({
             </div>
             {dailyTotals.map((day, index) => {
               const phase = getDayPhase(index);
-              const salesPerLH = day.hours > 0 ? (projectedSales[index] || 0) / day.hours : 0;
+              const salesPerLH = insightSalesPerLaborHour(projectedSales[index] || 0, day.hours);
               return <div key={index} className={`px-2 py-2 border-r border-slate-700/30 last:border-r-0 text-center flex items-center justify-center ${phase === 'completed' ? 'bg-white/[0.03]' : phase === 'today' ? 'bg-blue-500/10' : ''}`}>
                     {isLoadingSales ? <span className="text-xs text-slate-500">...</span> : day.hours > 0 && salesPerLH > 0 ? <span className={`text-sm font-bold ${phase === 'completed' ? 'text-slate-500' : 'text-slate-100'}`}>
                         ${salesPerLH.toFixed(2)}

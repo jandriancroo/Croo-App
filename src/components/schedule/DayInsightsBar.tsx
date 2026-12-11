@@ -12,14 +12,19 @@ import { canEditDailyGoal } from '@/lib/goalResolver';
 import { DateTime } from 'luxon';
 import { ProjectionTag } from '@/components/ui/projection-tag';
 import { useTeamSalesVisibility } from '@/hooks/useTeamSalesVisibility';
-import { resolveProjection } from '@/hooks/useResolvedProjection';
-import { refreshLiveSalesForToday } from '@/lib/pos/liveSales';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { SalesProjectionDialog } from '@/components/schedule/SalesProjectionDialog';
 import { useLaborGoals, laborGoalTone, dowFromDate } from '@/hooks/useLaborGoals';
 import { LaborGoalPopover } from '@/components/schedule/LaborGoalPopover';
 import { InsightField } from '@/components/schedule/InsightField';
 import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
+import {
+  dayPhase,
+  resolveInsightSales,
+  resolveInsightLabor,
+  insightLaborPercent,
+  insightSalesPerLaborHour,
+} from '@/lib/scheduleDayInsights';
 
 type SalesSource = 'manual' | 'historical' | 'ai' | 'override' | 'living' | 'planning' | 'none';
 
@@ -60,11 +65,11 @@ interface DayInsightsBarProps {
 /**
  * Mobile Day Insights — one column of the desktop Week Insights bar.
  *
- * Uses the exact same resolution the desktop LaborTotals bar uses so the two
- * surfaces can never disagree:
- *   sales  → past: net_sales · today: live POS sales · future: resolved projection
- *   labor  → past: labor_cache (gap-filled from punches) · today: live punch labor
- *            · future: weekLaborCost over the week's scheduled shifts
+ * Uses the exact same rule the desktop LaborTotals (Week Insights) bar uses
+ * (src/lib/scheduleDayInsights.ts) so the two surfaces can never disagree:
+ *   sales  → past: net_sales · today + future: daily goal / projection (never partial live sales)
+ *   labor  → past: actual labor (get_store_labor) · today + future: scheduled labor
+ *            (weekLaborCost over the week's scheduled shifts)
  */
 export function DayInsightsBar({
   locationId,
@@ -86,12 +91,11 @@ export function DayInsightsBar({
   const [dialogOpen, setDialogOpen] = useState(false);
   const laborGoals = useLaborGoals(locationId);
   const [sales, setSales] = useState(0);
-  const [todayGoal, setTodayGoal] = useState<number | null>(null);
-  const [todayGoalSource, setTodayGoalSource] = useState<SalesSource | undefined>();
   const [salesSource, setSalesSource] = useState<SalesSource | undefined>(undefined);
 
-  const phase: 'completed' | 'today' | 'future' =
-    dateStr < todayStr ? 'completed' : dateStr === todayStr ? 'today' : 'future';
+  const phase = dayPhase(dateStr, todayStr);
+  // Today / future with no goal at all shows "—" on the goal button (as before).
+  const [goalMissing, setGoalMissing] = useState(false);
 
   // ---- Scheduled pay: the ONE week calculation over the WEEK's shifts --
   const { pay: weekPay } = useWeekLaborCost(weekShifts ?? shifts, profiles, locationId);
@@ -102,19 +106,20 @@ export function DayInsightsBar({
     queryFn: async () => {
       if (!locationId) return { hours: 0, cost: 0 };
 
-      if (phase === 'today' || phase === 'completed') {
-        // One server number (get_store_labor); today is live.
+      if (phase === 'completed') {
+        // Past days: one server number (get_store_labor), same as Week Insights.
         const { data, error } = await fetchStoreLabor([locationId], dateStr, dateStr);
         if (error) throw error;
         const row = data?.[0];
-        return { hours: row?.labor_hours ?? 0, cost: row?.labor_cost ?? 0 };
+        // Week Insights only treats a day as actual when the server returned a row for it.
+        if (!row || row.labor_date !== dateStr) return null;
+        return { hours: row.labor_hours || 0, cost: row.labor_cost || 0 };
       }
 
-      return null; // future days computed from schedule below
+      return null; // today + future days use scheduled labor below
     },
-    enabled: !!locationId && !!dateStr,
-    staleTime: phase === 'today' ? 60 * 1000 : 5 * 60 * 1000,
-    refetchInterval: phase === 'today' ? 60 * 1000 : false,
+    enabled: !!locationId && !!dateStr && phase === 'completed',
+    staleTime: 5 * 60 * 1000,
   });
 
   // Scheduled labor (today + future) — same weekLaborCost result as the desktop bar
@@ -123,12 +128,11 @@ export function DayInsightsBar({
     return { hours: d.hours, cost: d.cost };
   }, [weekPay, dateStr]);
 
-  const labor = useMemo(() => {
-    if (phase === 'future') return scheduledLabor;
-    if (laborData && laborData.hours > 0) return laborData;
-    if (phase === 'today') return laborData && laborData.hours > 0 ? laborData : scheduledLabor;
-    return laborData || { hours: 0, cost: 0 };
-  }, [phase, laborData, scheduledLabor]);
+  // Same rule as Week Insights: past = actual when the server has it, today + future = scheduled.
+  const labor = useMemo(
+    () => resolveInsightLabor(phase, phase === 'completed' ? laborData : null, scheduledLabor),
+    [phase, laborData, scheduledLabor],
+  );
 
   // ---- Sales for the selected day -----------------------------------------
   useEffect(() => {
@@ -143,57 +147,29 @@ export function DayInsightsBar({
           .eq('sale_date', dateStr)
           .maybeSingle();
 
-        const applyProjection = (r: any): boolean => {
-          const resolved = resolveProjection({
-            initial_projection: r?.initial_projection,
-            living_projection: r?.living_projection,
-            override_projection: r?.override_projection,
-          });
-          if (resolved.source !== 'none') {
-            if (!cancelled) {
-              setSales(Math.round(resolved.value * 100) / 100);
-              setSalesSource(resolved.source as SalesSource);
-            }
-            return true;
-          }
-          if (!cancelled) { setSales(0); setSalesSource('none'); }
-          return false;
+        const apply = (r: any) => {
+          const picked = resolveInsightSales(phase, r);
+          if (cancelled) return picked;
+          setSales(picked.value);
+          setSalesSource(picked.source as SalesSource);
+          setGoalMissing(phase !== 'completed' && picked.source === 'none');
+          return picked;
         };
 
         if (phase === 'completed') {
-          if (!cancelled) {
-            setSales(Math.round((Number(row?.net_sales) || 0) * 100) / 100);
-            setSalesSource('historical');
-          }
+          // Past day: actual net_sales.
+          apply(row);
           return;
         }
 
         if (phase === 'today') {
-          const goal = resolveProjection(row);
-          if (!cancelled) {
-            setTodayGoal(goal.value);
-            setTodayGoalSource(goal.source);
-          }
-          if (Number(row?.net_sales) > 0) {
-            if (!cancelled) {
-              setSales(Math.round(Number(row?.net_sales) * 100) / 100);
-              setSalesSource('living');
-            }
-          } else {
-            applyProjection(row);
-          }
-          // Refresh through the store's own POS in the background
-          refreshLiveSalesForToday(locationId, timezone).then(daily => {
-            if (!cancelled && daily && daily > 0) {
-              setSales(Math.round(daily * 100) / 100);
-              setSalesSource('living');
-            }
-          }).catch(() => {});
+          // Today: the daily goal / projection, never partial live sales (same as Week Insights).
+          apply(row);
           return;
         }
 
-        // Future day
-        if (applyProjection(row)) return;
+        // Future day: goal / projection; seed via the shared service only when missing.
+        if (apply(row).source !== 'none') return;
         // Only a future WEEK may request NULL-only Living from the goal engine.
         await ensureFutureWeekLiving(locationId, weekStart, todayStr, [{ ...row, sale_date: dateStr }]);
         const { data: seeded } = await supabase
@@ -202,7 +178,7 @@ export function DayInsightsBar({
           .eq('location_id', locationId)
           .eq('sale_date', dateStr)
           .maybeSingle();
-        applyProjection(seeded);
+        apply(seeded);
       } catch (e) {
         console.error('[DayInsightsBar] sales load failed:', e);
       }
@@ -216,9 +192,12 @@ export function DayInsightsBar({
       .select('net_sales, initial_projection, living_projection, override_projection')
       .eq('location_id', locationId ?? '').eq('sale_date', dateStr).maybeSingle();
     if (error) throw error;
-    const goal = resolveProjection(data);
-    if (phase === 'today') { setTodayGoal(goal.value); setTodayGoalSource(goal.source); }
-    if (phase === 'future') { setSales(goal.value ?? 0); setSalesSource(goal.source); }
+    if (phase === 'completed') return;
+    // Today and future: reload the goal / projection into the one sales number.
+    const picked = resolveInsightSales(phase, data);
+    setSales(picked.value);
+    setSalesSource(picked.source as SalesSource);
+    setGoalMissing(picked.source === 'none');
   };
   const saveOverride = async (value: number, excludedDates?: string[]) => {
     if (!locationId || !goalEditable) return;
@@ -245,8 +224,8 @@ export function DayInsightsBar({
 
   if (!canSeeSales) return null;
 
-  const laborPct = sales > 0 ? (labor.cost / sales) * 100 : 0;
-  const salesPerLH = labor.hours > 0 ? sales / labor.hours : 0;
+  const laborPct = insightLaborPercent(labor.cost, sales);
+  const salesPerLH = insightSalesPerLaborHour(sales, labor.hours);
   const laborGoal = laborGoals.forDate(dateStr);
   const laborTone = laborGoalTone(laborPct, laborGoal);
   const laborPctColor = laborPct === 0 || laborTone === 'neutral'
@@ -257,8 +236,9 @@ export function DayInsightsBar({
         ? 'text-yellow-400'
         : 'text-red-400';
 
-  const displaySales = phase === 'today' ? todayGoal : sales;
-  const displaySource = phase === 'today' ? todayGoalSource : salesSource;
+  // One sales number drives the Sales / Sales goal cell, Labor % and $/LH (same as Week Insights).
+  const displaySales = goalMissing ? null : sales;
+  const displaySource = salesSource;
 
   const salesButtonClass =
     displaySource === 'override'
@@ -278,7 +258,7 @@ export function DayInsightsBar({
           : displaySource === 'historical' ? CheckCircle2
             : null;
 
-  const phaseLabel = phase === 'completed' ? 'Actual' : phase === 'today' ? 'Live' : 'Planned';
+  const phaseLabel = phase === 'completed' ? 'Actual' : 'Planned';
 
   return (
     <div className="mt-2">
@@ -308,7 +288,7 @@ export function DayInsightsBar({
             <div className="rounded-lg bg-white/[0.04] px-2.5 py-2">
               <p className="text-[10px] uppercase tracking-wide text-slate-400">Hours</p>
               <p className="text-lg font-bold text-slate-100">{labor.hours.toFixed(1)}h</p>
-              {phase !== 'future' && (
+              {phase === 'completed' && (
                 <p className="text-[10px] text-slate-400">Sched {scheduledLabor.hours.toFixed(1)}h</p>
               )}
             </div>
@@ -317,7 +297,7 @@ export function DayInsightsBar({
               <p className="text-lg font-bold text-slate-100">
                 ${labor.cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}
               </p>
-              {phase !== 'future' && (
+              {phase === 'completed' && (
                 <p className="text-[10px] text-slate-400">Sched ${scheduledLabor.cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p>
               )}
             </div>
