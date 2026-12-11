@@ -16,6 +16,8 @@ import { toast } from 'sonner';
 import { compressImage, uploadWithRetry } from '@/utils/imageCompression';
 import { ImageCropDialog } from '@/components/ImageCropDialog';
 import { MyPunchPinCard } from '@/components/users/MyPunchPinCard';
+import { EmployeeRecordsSection } from '@/components/users/EmployeeRecordsSection';
+import { I9DocumentsSection } from '@/components/users/I9DocumentsSection';
 import { PhotoPickerButton } from '@/components/PhotoPickerButton';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
@@ -337,6 +339,25 @@ const MyProfile = () => {
         </Card>
 
         {duo.isDuo && duo.isOpen ? <aside className="duo-tasks-dock duo-profile-dock"><MyPunchPinCard /></aside> : <MyPunchPinCard />}
+
+        {/* RC-120: the employee's own signed documents, write-ups and hiring/I-9 documents, view-only.
+            No employee notes, no manager conversation notes, no delete or retrieve. */}
+        {user?.id && (
+          <Card className={cn('mt-6 hidden has-[div.border-t]:block', duo.isDuo ? 'duo-profile-card' : undefined)}>
+            <CardContent className="[&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
+              <EmployeeRecordsSection
+                userId={user.id}
+                employeeName={fullName || profile?.full_name || profile?.email || ''}
+                selfView
+              />
+              <I9DocumentsSection
+                userId={user.id}
+                employeeName={fullName || profile?.full_name || profile?.email || ''}
+                selfView
+              />
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Crop Dialog */}
