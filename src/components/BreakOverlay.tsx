@@ -3,6 +3,7 @@ import { X, Coffee } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { Button } from '@/components/ui/button';
+import { breakMinutesFromNote } from '@/lib/storeBreakLengths';
 
 export default function BreakOverlay() {
   const { user } = useAuth();
@@ -33,7 +34,7 @@ export default function BreakOverlay() {
         const lastPunch = punches?.[0];
         
         if (lastPunch?.punch_type === 'break_start') {
-          const breakDuration = lastPunch.notes?.includes('30 minute') ? 30 : 10;
+          const breakDuration = breakMinutesFromNote(lastPunch.notes);
           const breakStartTime = new Date(lastPunch.punch_time);
           const breakEndTime = new Date(breakStartTime.getTime() + breakDuration * 60000);
           const now = new Date();

@@ -191,3 +191,44 @@ describe('Fix G (plan): the save carries the exact punches the dialog opened wit
     expect(plan.windowTo).toBe(new Date(new Date(`${DAY}T09:00:17-08:00`).getTime() + 18 * 3600_000).toISOString());
   });
 });
+
+describe('Edit Shift save stamps each store own break lengths (labor_rules)', () => {
+  const noBreak = [p('in', 'clock_in', `${DAY}T09:00:17`), p('out', 'clock_out', `${DAY}T17:00:59`)];
+  const addBreak = (breakRules?: { meal_break_duration?: number | null; rest_break_duration?: number | null } | null, type: 'paid' | 'unpaid' = 'unpaid') => {
+    const st = openForm(noBreak);
+    st[0].breaks = [{ startTime: '12:00', endTime: '12:45', type } as any];
+    return buildShiftSavePlan({ dayPunches: noBreak, shiftStates: st, shiftDate: DAY, timezone: TZ, breakRules });
+  };
+
+  it('no rules / blank / 30-10 store: same legacy notes as before', () => {
+    for (const r of [undefined, null, { meal_break_duration: null, rest_break_duration: null }, { meal_break_duration: 30, rest_break_duration: 10 }]) {
+      expect(addBreak(r).inserts.filter((i) => i.punch_type === 'break_start').map((i) => i.notes)).toEqual(['30 minute unpaid break']);
+      expect(addBreak(r, 'paid').inserts.filter((i) => i.punch_type === 'break_start').map((i) => i.notes)).toEqual(['10 minute paid break']);
+    }
+  });
+
+  it('a 20/15 store stamps 20 minute unpaid / 15 minute paid, on both break taps', () => {
+    const rules = { meal_break_duration: 20, rest_break_duration: 15 };
+    expect(addBreak(rules).inserts.filter((i) => i.punch_type.startsWith('break')).map((i) => i.notes)).toEqual(['20 minute unpaid break', '20 minute unpaid break']);
+    expect(addBreak(rules, 'paid').inserts.filter((i) => i.punch_type.startsWith('break')).map((i) => i.notes)).toEqual(['15 minute paid break', '15 minute paid break']);
+  });
+
+  it('switching an existing break unpaid -> paid on a 45/15 store writes the store rest note', () => {
+    const st = openForm(shift);
+    st[0].breaks = st[0].breaks.map((b) => ({ ...b, type: 'paid' as const }));
+    const plan = buildShiftSavePlan({ dayPunches: shift, shiftStates: st, shiftDate: DAY, timezone: TZ, breakRules: { meal_break_duration: 45, rest_break_duration: 15 } });
+    expect(plan.updates.map((u) => u.notes)).toEqual(['15 minute paid break', '15 minute paid break']);
+  });
+
+  it('a custom-length unpaid note still opens as unpaid in the form (no save, no write)', () => {
+    const custom = [
+      p('in', 'clock_in', `${DAY}T09:00:17`),
+      p('bs', 'break_start', `${DAY}T12:00:41`, '20 minute unpaid break'),
+      p('be', 'break_end', `${DAY}T12:20:05`, '20 minute unpaid break'),
+      p('out', 'clock_out', `${DAY}T17:00:59`),
+    ];
+    const st = openForm(custom);
+    expect(st[0].breaks[0].type).toBe('unpaid');
+    expect(planIsEmpty(buildShiftSavePlan({ dayPunches: custom, shiftStates: st, shiftDate: DAY, timezone: TZ, breakRules: { meal_break_duration: 20 } }))).toBe(true);
+  });
+});

@@ -13,6 +13,7 @@ import { recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
 import { buildEditShifts, sortPunches, formatPunchHHmm } from './editShiftModel';
 import { applyBreakPatch, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
+import { fetchStoreBreakLengths } from '@/lib/fetchStoreBreakLengths';
 import { buildShiftSavePlan, planIsEmpty, indexPunches, resolveIso, rollDate, shiftBaseDate, type ShiftEditState } from './editShiftSavePlan';
 
 // Edit Shift Form Component - Full shift editing with clock in/out and breaks
@@ -187,7 +188,8 @@ export function EditShiftForm({
       }
 
       // Only the punches the manager actually changed, added or removed.
-      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone, locationId });
+      const breakRules = await fetchStoreBreakLengths(locationId); // this store's meal/rest lengths for new/changed break notes
+      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone, locationId, breakRules });
       const LABEL: Record<string, string> = { clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end' };
       const tooLate = [...plan.inserts.map((i) => ({ t: i.punch_time, k: i.punch_type })),
         ...plan.updates.filter((u) => u.punch_time).map((u) => ({ t: u.punch_time!, k: byId.get(u.id)?.punch_type }))]

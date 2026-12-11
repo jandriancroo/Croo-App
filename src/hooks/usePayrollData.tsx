@@ -51,6 +51,7 @@ import {
   calculateCutoffHour,
 } from '@/utils/timezoneUtils';
 import { bucketPunchesByUserAndDay, bucketUserPunchesByDay, findShiftStartClockIns } from '@/utils/payrollDayBucketing';
+import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
 
 export function usePayrollData() {
   const { isAdmin, isManager } = useUserRole();
@@ -660,7 +661,7 @@ export function usePayrollData() {
       const clockOutTime = endTime.getTime();
       const shiftBreaks = sortedPunches.filter(p => 
         p.punch_type === 'break_start' && 
-        p.notes?.includes('30 minute') &&
+        isUnpaidBreakNote(p.notes) &&
         new Date(p.punch_time).getTime() > clockInTime &&
         new Date(p.punch_time).getTime() < clockOutTime
       );
