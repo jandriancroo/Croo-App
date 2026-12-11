@@ -91,19 +91,24 @@ export function LaborTotals({
     [currentWeekStart]
   );
 
-  // Auto-fill from Qu data:
-  // - Past days: use net_sales from sales_cache (fast)
-  // - Today: fetch live from API (slow - done in background)
-  // - Future days: read from stored goal columns (fast)
-  // 
-  // OPTIMIZATION: Load cached data immediately, then fetch today's live data in background
+  // Sales row:
+  // - Past days: actual net_sales from sales_cache
+  // - Today AND future days: the daily goal / projection (override > living > planning).
+  //   Today's partial live sales (e.g. $22 at 11 AM) are NOT a goal and never replace it,
+  //   otherwise full-day labor % blows up (4,290%).
+  // A week switch cancels the previous week's in-flight load so a slow old response can
+  // never paint over the new week's columns.
   useEffect(() => {
+    let cancelled = false;
     const fetchQuSalesData = async () => {
       if (!currentLocation?.id || isLoadingSales) return;
       
       const todayPST = getTodayPST();
       
       setIsLoadingQuSales(true);
+      // Drop the previous week's numbers so they can never show under the new week's dates.
+      setProjectedSales({});
+      setSalesSource({});
       try {
         // Collect past and future dates to batch-fetch from sales_cache
         const pastDates: string[] = [];
@@ -143,6 +148,8 @@ export function LaborTotals({
             : Promise.resolve({ data: null })
         ]);
         
+        if (cancelled) return;
+
         // Any future day still missing a projection is filled by the shared,
         // POS-neutral projection service (works for every brand and POS).
         let futureRows = futureResponse.data;
@@ -170,6 +177,7 @@ export function LaborTotals({
           } catch (seedErr) {
             console.warn('[LaborTotals] shared week projection seed failed:', seedErr);
           }
+          if (cancelled) return;
         }
         
         // Process cached data immediately
@@ -208,59 +216,31 @@ export function LaborTotals({
           });
         }
         
-        // Today's cached data (show immediately while live fetch happens)
-        if (todayCacheResponse.data && todayIndex !== null) {
+        // Today: the daily goal / projection, never partial live sales.
+        if (todayIndex !== null) {
           const row = todayCacheResponse.data;
           const goal = resolveProjection(row);
           setTodayGoal({ date: todayPST, value: goal.value, source: goal.source });
-          // Use net_sales if available (from recent sync), otherwise use projection as placeholder
-          if (row.net_sales && row.net_sales > 0) {
-            newSales[todayIndex] = Math.round(row.net_sales * 100) / 100;
-            newSources[todayIndex] = 'living';
-          } else {
-            const resolved = resolveProjection({
-              initial_projection: row.initial_projection,
-              living_projection: row.living_projection,
-              override_projection: row.override_projection,
-            });
-            if (resolved.source !== 'none') {
-              newSales[todayIndex] = Math.round(resolved.value * 100) / 100;
-              newSources[todayIndex] = 'planning';
-            }
+          if (goal.source !== 'none' && goal.value) {
+            newSales[todayIndex] = Math.round(goal.value * 100) / 100;
+            newSources[todayIndex] = goal.source as 'override' | 'living' | 'planning';
           }
         }
         
-        // Update state immediately with cached data
         setProjectedSales(newSales);
         setSalesSource(newSources);
         setIsLoadingQuSales(false);
         
-        // PHASE 2: Fetch today's LIVE data in background (SLOW - ~10s)
-        // This updates the display when ready without blocking initial render
-        if (todayIndex !== null) {
-          refreshLiveSalesForToday(currentLocation.id).then(daily => {
-            if (daily && daily > 0) {
-              setProjectedSales(prev => ({
-                ...prev,
-                [todayIndex as number]: Math.round(daily * 100) / 100
-              }));
-              setSalesSource(prev => ({
-                ...prev,
-                [todayIndex as number]: 'living'
-              }));
-            }
-          }).catch(err => {
-            console.error('Failed to fetch live sales for today:', err);
-          });
-        }
-        
       } catch (error) {
         console.error('Error fetching sales data:', error);
-        setIsLoadingQuSales(false);
+        if (!cancelled) setIsLoadingQuSales(false);
       }
     };
     
     fetchQuSalesData();
+    return () => {
+      cancelled = true;
+    };
   }, [currentLocation?.id, isLoadingSales, weekDatesKey]);
 
   // Fetch actual labor data from labor_cache for past days
@@ -306,7 +286,7 @@ export function LaborTotals({
     
     if (dateStr === getTodayPST()) {
       setTodayGoal({ date: dateStr, value: numValue, source: 'override' });
-    } else {
+    }
     setProjectedSales(prev => ({
       ...prev,
       [dayIndex]: numValue
@@ -315,8 +295,6 @@ export function LaborTotals({
       ...prev,
       [dayIndex]: 'override'
     }));
-    
-    }
 
     if (!canEditDailyGoal(role, dateStr, getTodayPST())) return;
     const { error } = await supabase.rpc('set_goal_override', {
@@ -380,12 +358,12 @@ export function LaborTotals({
         let salesValue: number;
         let source: 'historical' | 'living' | 'planning' | 'none' | 'ai';
         
-        if (isPast || isTodayDate) {
-          // Use actual sales for past/today
+        if (isPast) {
+          // Past days use actual sales
           salesValue = Math.round((reloadCache.net_sales || 0) * 100) / 100;
           source = 'historical';
         } else {
-          // Use resolved projection for future
+          // Today and future days use the goal / projection (never partial live sales)
           const resolved = resolveProjection({
             initial_projection: reloadCache.initial_projection,
             living_projection: reloadCache.living_projection,
@@ -405,8 +383,8 @@ export function LaborTotals({
         } else {
           toast.info(`No goal available for ${format(day, 'EEE')}`);
         }
-      } else if (isPast || isTodayDate) {
-        // Past/today with no cached row: refresh through the store's own POS.
+      } else if (isPast) {
+        // Past day with no cached row: refresh through the store's own POS.
         const daily = await refreshLiveSalesForToday(currentLocation.id, timezone);
         if (daily && daily > 0) {
           setProjectedSales(prev => ({ ...prev, [dayIndex]: Math.round(daily * 100) / 100 }));
