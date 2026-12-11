@@ -7,6 +7,8 @@ import { ShiftCardFields } from '@/components/timecard/ShiftCardFields';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { punchFingerprint, friendlyPunchError, must, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
+import { useScheduleLaborRules } from '@/hooks/useScheduleLaborRules';
+import { storeBreakMinutes, storeBreakNotes } from '@/lib/storeBreakLengths';
 import { addDays, parseISO } from 'date-fns';
 import { getEndOfDateStringInTimezone, parseDateStringInTimezone, toISOStringInTimezone } from '@/utils/timezoneUtils';
 import { Clock, Trash2, Plus, X } from 'lucide-react';
@@ -72,6 +74,8 @@ export function EditPunchDialog({
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  // This store's labor_rules (meal + rest break lengths). Null/loading = 30 min meal / 10 min rest.
+  const { data: storeLaborRules } = useScheduleLaborRules(locationId);
   // Signature of the punches as loaded; re-checked right before saving.
   const [loadedFingerprint, setLoadedFingerprint] = useState('');
 
@@ -295,7 +299,7 @@ export function EditPunchDialog({
       }
       if (brk.startTime && brk.endTime) {
         const breakDuration = getBreakDurationMinutes(brk.startTime, brk.endTime);
-        const requiredMinutes = brk.type === 'unpaid' ? 30 : 10;
+        const requiredMinutes = storeBreakMinutes(brk.type, storeLaborRules);
         if (breakDuration < requiredMinutes) {
           toast.error(`Break ${i + 1}: ${brk.type === 'unpaid' ? 'Meal' : 'Paid'} break must be at least ${requiredMinutes} minutes`);
           return;
@@ -336,12 +340,11 @@ export function EditPunchDialog({
       }
 
       // Add all breaks to updates
-      // IMPORTANT: Use full format "30 minute unpaid break" or "10 minute paid break"
+      // IMPORTANT: Use full format "<N> minute unpaid|paid break" (N = this store's labor_rules length)
       // to match PunchClock.tsx format - otherwise break enforcement reads wrong duration
       for (const brk of breaks) {
         if (brk.startTime) {
-          const duration = brk.type === 'unpaid' ? 30 : 10;
-          const breakNotes = `${duration} minute ${brk.type} break`;
+          const breakNotes = storeBreakNotes(brk.type, storeLaborRules);
           updates.push({ type: 'break_start', time: brk.startTime, existingId: brk.id, notes: breakNotes });
           if (brk.endTime) {
             updates.push({ type: 'break_end', time: brk.endTime, existingId: brk.endId, notes: breakNotes });

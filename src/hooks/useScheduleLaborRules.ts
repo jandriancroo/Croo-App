@@ -13,6 +13,7 @@ export interface ScheduleLaborRules extends MealRules {
   seventh_day_rule?: boolean | null;
   daily_ot_max_wage?: number | null;
   meal_deadline_hours?: number | null;
+  rest_break_duration?: number | null;
 }
 
 /** The ONE schedule read of a store's labor_rules (meal + OT/DT fields). Null = no row. */
@@ -24,7 +25,7 @@ export function useScheduleLaborRules(locationId: string | null | undefined) {
     queryFn: async (): Promise<ScheduleLaborRules | null> => {
       const { data, error } = await supabase
         .from('labor_rules')
-        .select('state_code, daily_overtime_threshold, daily_double_time_threshold, overtime_multiplier, double_time_multiplier, weekly_overtime_threshold, meal_rule_basis, meal_break_paid, meal_break_hours, meal_break_duration, unpaid_break_min_minutes, second_meal_break_hours, seventh_day_rule, daily_ot_max_wage, meal_deadline_hours, meal_waiver_max_hours, second_meal_waiver_max_hours')
+        .select('state_code, daily_overtime_threshold, daily_double_time_threshold, overtime_multiplier, double_time_multiplier, weekly_overtime_threshold, meal_rule_basis, meal_break_paid, meal_break_hours, meal_break_duration, unpaid_break_min_minutes, second_meal_break_hours, seventh_day_rule, daily_ot_max_wage, meal_deadline_hours, meal_waiver_max_hours, second_meal_waiver_max_hours, rest_break_duration')
         .eq('location_id', locationId!)
         .maybeSingle();
       if (error) { console.warn('labor-rules-schedule', error.code, error.message); return null; }

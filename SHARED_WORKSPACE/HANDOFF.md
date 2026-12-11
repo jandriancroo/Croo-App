@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-10 · Author: Ryan (Grok Bot), direct edit, Jordan's ask on the call (~10:03 PM PT)] Mobile schedule EditPunchDialog uses the store's break lengths — STATUS: BUILT + merged to main; NOT published; no DB change
+- src/components/schedule/EditPunchDialog.tsx: the minimum-length check and the break note no longer use fixed 30 (meal) / 10 (paid rest). They read the store's labor_rules: meal_break_duration (blank = 30) and rest_break_duration (blank = 10), via the existing schedule read useScheduleLaborRules (added rest_break_duration to its select; same query key, no new query).
+- New tiny pure helper src/lib/storeBreakLengths.ts (+ src/lib/storeBreakLengths.test.ts, 5 tests: no row / blank -> 30/10, 30/10 unchanged, custom 20/15, zero/invalid -> fallback).
+- Stores at 30/10 (every active store today) save the exact same notes as before ("30 minute unpaid break" / "10 minute paid break"). Only a store with a custom length gets different notes.
+- Still open (not changed): EditPunchDialog still saves row by row, not through Part 2 save_shift_edits. Quick Punch dialogs (schedule + time clock) and editShiftSavePlan BREAK_NOTES still stamp fixed 30/10. A few legacy browser readers (usePayrollData.calculateDayHours path, usePersonalPayData, useTipDistribution, BreakOverlay) spot a meal by notes containing "30 minute"; server payroll (_labor_pair_shifts) uses punch times, not notes.
+- Do NOT touch: punch save/stale-fingerprint/delete logic in EditPunchDialog.
+
 ## [2026-12-10 · Author: Ryan (Grok Bot), direct edit, Jordan's order on the call (~9:20 PM PT)] Part 3 tablet tap guard + Part 1 per-store meal break — STATUS: BUILT + merged to main; NOT published; migration 0142 NOT applied
 - Spec: PLAN_v6_REMAINING.md sections 1 and 2 (Jordan's go on the call; no Andy piggyback, Jordan excluded him). Offline queue = Part 3b, NOT built. Written in git by Ryan (no Lovable code). Lovable draft drft_01m9gythavfs2sn5013caymb6z is now SUPERSEDED by this build: reject it, do NOT merge it.
 - Part 3 (browser only, NO database change): src/lib/punchTapGuard.ts (+tests), src/pages/PunchClock.tsx, src/components/punchclock/ShiftSummaryCard.tsx.
