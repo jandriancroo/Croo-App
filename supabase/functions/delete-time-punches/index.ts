@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { runDeletePunches } from "./validate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,51 +45,36 @@ serve(async (req: Request): Promise<Response> => {
 
     const userId = userData.user.id;
 
-    const body = await req.json();
-    const locationId = body.location_id;
-    const punchIds = body.punch_ids;
+    const body = await req.json().catch(() => null);
 
-    if (!locationId || !Array.isArray(punchIds) || punchIds.length === 0) {
-      return new Response(JSON.stringify({ error: "location_id and punch_ids are required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Check role
-    const { data: hasRole, error: roleErr } = await supabaseAdmin.rpc("has_role_or_higher", {
-      _user_id: userId,
-      _minimum_role: "manager",
+    // Whole batch is validated first (cap 200, valid ids, every punch exists, caller is a manager with
+    // access to EVERY punch's own store). Any failure rejects the whole batch: nothing is deleted.
+    const result = await runDeletePunches(body, {
+      isManager: async () => {
+        const { data, error } = await supabaseAdmin.rpc("has_role_or_higher", { _user_id: userId, _minimum_role: "manager" });
+        if (error) throw error;
+        return !!data;
+      },
+      hasLocationAccess: async (locationId: string) => {
+        const { data, error } = await supabaseAdmin.rpc("has_location_access", { _user_id: userId, _location_id: locationId });
+        if (error) throw error;
+        return !!data;
+      },
+      lookupPunches: async (ids: string[]) => {
+        const { data, error } = await supabaseAdmin.from("time_punches").select("id, location_id").in("id", ids);
+        if (error) throw error;
+        return (data || []) as { id: string; location_id: string | null }[];
+      },
+      deletePunches: async (ids: string[], locationIds: string[]) => {
+        const { error } = await supabaseAdmin.from("time_punches").delete().in("id", ids).in("location_id", locationIds);
+        if (error) throw error;
+      },
     });
-    if (roleErr) throw roleErr;
 
-    // Check location access
-    const { data: hasLocationAccess, error: accessErr } = await supabaseAdmin.rpc("has_location_access", {
-      _user_id: userId,
-      _location_id: locationId,
+    return new Response(JSON.stringify(result.body), {
+      status: result.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    if (accessErr) throw accessErr;
-
-    if (!hasRole || !hasLocationAccess) {
-      return new Response(JSON.stringify({ error: "Forbidden" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Delete the punches
-    const { error: deleteErr } = await supabaseAdmin
-      .from("time_punches")
-      .delete()
-      .in("id", punchIds)
-      .eq("location_id", locationId);
-
-    if (deleteErr) throw deleteErr;
-
-    return new Response(
-      JSON.stringify({ success: true, deleted: punchIds.length, deleted_ids: punchIds }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
   } catch (error: any) {
     console.error("delete-time-punches error:", error);
     return new Response(
