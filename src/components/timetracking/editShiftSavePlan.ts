@@ -1,0 +1,152 @@
+/**
+ * Edit Shift — pure save planner. Compares the form against the punches it was
+ * opened with and returns ONLY the writes the manager actually asked for.
+ * Untouched punches are never in the plan: they keep their exact tapped time
+ * (seconds included) and get no edited_by / edited_at stamp.
+ */
+import { toISOStringInTimezone } from '@/utils/timezoneUtils';
+import { breakIdsToDelete, type EditBreakEntry } from './editShiftBreaks';
+import { breakTypeFromNotes, formatPunchHHmm } from './editShiftModel';
+
+export interface ShiftEditState {
+  clockInTime: string;
+  clockOutTime: string;
+  breaks: EditBreakEntry[];
+  clockInId?: string;
+  clockOutId?: string;
+  shiftId?: string;
+  punchIds: string[];
+}
+
+export interface PunchUpdate {
+  id: string;
+  punch_time?: string;
+  notes?: string;
+  is_auto_punched_out?: boolean;
+}
+
+export interface PunchInsert {
+  punch_type: 'clock_in' | 'clock_out' | 'break_start' | 'break_end';
+  punch_time: string;
+  notes?: string | null;
+  shift_id?: string | null;
+}
+
+export interface ShiftSavePlan {
+  inserts: PunchInsert[];
+  updates: PunchUpdate[];
+  deleteIds: string[];
+}
+
+export interface ShiftSavePlanInput {
+  dayPunches: any[];
+  shiftStates: ShiftEditState[];
+  shiftDate: string;
+  timezone: string;
+}
+
+export const BREAK_NOTES: Record<'paid' | 'unpaid', string> = {
+  unpaid: '30 minute unpaid break',
+  paid: '10 minute paid break',
+};
+
+/** YYYY-MM-DD + 1 day (calendar math in UTC, so the browser's own zone never shifts it). */
+export function nextDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Midnight rule: a clock-out or break earlier in the clock than the clock-in belongs to the next day. */
+export function rollDate(time: string, clockInTime: string, baseDate: string): string {
+  const [outHour] = time.split(':').map(Number);
+  const [inHour] = clockInTime.split(':').map(Number);
+  if (Number.isNaN(outHour) || Number.isNaN(inHour)) return baseDate;
+  return outHour < inHour ? nextDate(baseDate) : baseDate;
+}
+
+export const indexPunches = (dayPunches: any[]): Map<string, any> =>
+  new Map((dayPunches || []).filter((p: any) => p?.id).map((p: any) => [p.id, p]));
+
+/** True when the manager changed this punch's HH:mm (or it is new). */
+export function timeChanged(id: string | undefined, hhmm: string, byId: Map<string, any>, timezone: string): boolean {
+  const orig = id ? byId.get(id) : undefined;
+  if (!orig) return true;
+  return formatPunchHHmm(orig, timezone) !== hhmm;
+}
+
+/**
+ * The instant a form field stands for: the ORIGINAL timestamp when the manager left
+ * the HH:mm alone (keeps seconds and real date), otherwise HH:mm on `date` in the store zone.
+ */
+export function resolveIso(id: string | undefined, hhmm: string, date: string, byId: Map<string, any>, timezone: string): string {
+  const orig = id ? byId.get(id) : undefined;
+  if (orig && !timeChanged(id, hhmm, byId, timezone)) return new Date(orig.punch_time).toISOString();
+  return toISOStringInTimezone(date, hhmm, timezone);
+}
+
+/** Calendar date the shift's clock-in sits on (base for the midnight rule). */
+export function shiftBaseDate(_shift: ShiftEditState, _byId: Map<string, any>, shiftDate: string, _timezone: string): string {
+  return shiftDate;
+}
+
+export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
+  const { dayPunches, shiftStates, shiftDate, timezone } = input;
+  const byId = indexPunches(dayPunches);
+  const inserts: PunchInsert[] = [];
+  const updates = new Map<string, PunchUpdate>();
+  const upd = (id: string, patch: Omit<PunchUpdate, 'id'>) => updates.set(id, { ...(updates.get(id) || { id }), ...patch });
+
+  for (const shift of shiftStates) {
+    if (!shift.clockInId && !shift.clockInTime) continue;
+    const base = shiftBaseDate(shift, byId, shiftDate, timezone);
+    const at = (id: string | undefined, hhmm: string, date: string) => resolveIso(id, hhmm, date, byId, timezone);
+
+    if (!shift.clockInId) {
+      inserts.push({ punch_type: 'clock_in', punch_time: at(undefined, shift.clockInTime, base) });
+    } else if (shift.clockInTime && timeChanged(shift.clockInId, shift.clockInTime, byId, timezone)) {
+      upd(shift.clockInId, { punch_time: at(shift.clockInId, shift.clockInTime, base) });
+    }
+
+    if (shift.clockOutTime) {
+      const outDate = rollDate(shift.clockOutTime, shift.clockInTime, base);
+      if (shift.clockOutId) {
+        if (timeChanged(shift.clockOutId, shift.clockOutTime, byId, timezone)) {
+          upd(shift.clockOutId, { punch_time: at(shift.clockOutId, shift.clockOutTime, outDate), is_auto_punched_out: false });
+        }
+      } else {
+        inserts.push({ punch_type: 'clock_out', punch_time: at(undefined, shift.clockOutTime, outDate), shift_id: shift.shiftId || null });
+      }
+    }
+
+    for (const brk of shift.breaks) {
+      if (!brk.startTime) continue;
+      const notes = BREAK_NOTES[brk.type];
+      const startDate = rollDate(brk.startTime, shift.clockInTime, base);
+      if (brk.id) {
+        if (timeChanged(brk.id, brk.startTime, byId, timezone)) upd(brk.id, { punch_time: at(brk.id, brk.startTime, startDate) });
+        const origType = breakTypeFromNotes(byId.get(brk.id)?.notes);
+        if (origType !== brk.type) {
+          upd(brk.id, { notes });
+          if (brk.endId && byId.get(brk.endId)?.punch_type === 'break_end') upd(brk.endId, { notes });
+        }
+      } else {
+        inserts.push({ punch_type: 'break_start', punch_time: at(undefined, brk.startTime, startDate), notes, shift_id: shift.shiftId || null });
+      }
+
+      if (brk.endTime) {
+        const endDate = rollDate(brk.endTime, shift.clockInTime, base);
+        if (brk.endId) {
+          if (timeChanged(brk.endId, brk.endTime, byId, timezone)) upd(brk.endId, { punch_time: at(brk.endId, brk.endTime, endDate) });
+        } else {
+          inserts.push({ punch_type: 'break_end', punch_time: at(undefined, brk.endTime, endDate), notes, shift_id: shift.shiftId || null });
+        }
+      }
+    }
+  }
+
+  const deleteIds = breakIdsToDelete(dayPunches, shiftStates.flatMap((s) => s.breaks));
+  return { inserts, updates: [...updates.values()], deleteIds };
+}
+
+export const planIsEmpty = (p: ShiftSavePlan) => p.inserts.length === 0 && p.updates.length === 0 && p.deleteIds.length === 0;
