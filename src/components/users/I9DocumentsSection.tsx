@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Shield, Download, Clock, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { Shield, Download, Clock, CheckCircle2, AlertTriangle, Loader2, Eye } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
@@ -28,20 +28,26 @@ const DOC_TYPE_LABELS: Record<string, string> = {
 interface I9DocumentsSectionProps {
   userId: string;
   employeeName?: string;
+  /** RC-120: the employee's own My Profile. Read-only View; never retrieves (marks/deletes) a file. */
+  selfView?: boolean;
 }
 
-export function I9DocumentsSection({ userId, employeeName = "Employee" }: I9DocumentsSectionProps) {
+export function I9DocumentsSection({ userId, employeeName = "Employee", selfView = false }: I9DocumentsSectionProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [retrieving, setRetrieving] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [confirmRetrieve, setConfirmRetrieve] = useState<{ docId: string; storagePath: string; fileName: string; requestId: string; docType: string } | null>(null);
 
   const { data: requests = [] } = useQuery({
-    queryKey: ["i9-requests", userId],
+    queryKey: ["i9-requests", userId, selfView ? "self" : "manager"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("i9_document_requests")
-        .select(`
+        .select(selfView ? `
+          id, document_types, status, created_at, expires_at,
+          requested_by_profile:profiles!i9_document_requests_requested_by_fkey(full_name)
+        ` : `
           id, document_types, status, notes, created_at, expires_at,
           requested_by_profile:profiles!i9_document_requests_requested_by_fkey(full_name)
         `)
@@ -160,6 +166,31 @@ export function I9DocumentsSection({ userId, employeeName = "Employee" }: I9Docu
     }
   };
 
+  // RC-120: read-only view of the employee's own file. Opens a 60-second link in a new tab.
+  // Never marks retrieved and never deletes from storage, so the manager can still retrieve it.
+  const handleViewOwn = async (docId: string, storagePath: string) => {
+    const tab = window.open("", "_blank");
+    setViewing(docId);
+    try {
+      const { data: urlData, error: urlError } = await supabase.storage
+        .from("i9-documents")
+        .createSignedUrl(storagePath, 60);
+      if (urlError || !urlData?.signedUrl) throw urlError || new Error("No URL");
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = urlData.signedUrl;
+      } else {
+        window.open(urlData.signedUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      tab?.close();
+      console.error("Error opening hiring doc:", err);
+      toast.error("Failed to open document");
+    } finally {
+      setViewing(null);
+    }
+  };
+
   if (requests.length === 0) return null;
 
   return (
@@ -231,6 +262,23 @@ export function I9DocumentsSection({ userId, employeeName = "Employee" }: I9Docu
                         </div>
                         {doc.retrieved_at ? (
                           <Badge variant="secondary" className="text-xs flex-shrink-0">Retrieved</Badge>
+                        ) : selfView ? (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            className="flex-shrink-0"
+                            disabled={viewing === doc.id}
+                            onClick={() => handleViewOwn(doc.id, doc.storage_path)}
+                          >
+                            {viewing === doc.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <>
+                                <Eye className="h-3 w-3 mr-1" />
+                                View
+                              </>
+                            )}
+                          </Button>
                         ) : (
                           <Button
                             size="xs"
@@ -274,7 +322,8 @@ export function I9DocumentsSection({ userId, employeeName = "Employee" }: I9Docu
         </div>
       </div>
 
-      {/* Confirm retrieval dialog */}
+      {/* Confirm retrieval dialog (manager view only) */}
+      {!selfView && (
       <AlertDialog open={!!confirmRetrieve} onOpenChange={(open) => !open && setConfirmRetrieve(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -296,6 +345,7 @@ export function I9DocumentsSection({ userId, employeeName = "Employee" }: I9Docu
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      )}
     </>
   );
 }

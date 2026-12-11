@@ -25,6 +25,8 @@ import type { NoteBullet } from "@/hooks/useConversationRecorder";
 interface EmployeeRecordsSectionProps {
   userId: string;
   employeeName?: string;
+  /** RC-120: the employee's own My Profile. View-only, no manager conversation notes. */
+  selfView?: boolean;
 }
 
 interface WriteUp {
@@ -57,7 +59,7 @@ interface SignedDocument {
   };
 }
 
-export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: EmployeeRecordsSectionProps) {
+export function EmployeeRecordsSection({ userId, employeeName = "Employee", selfView = false }: EmployeeRecordsSectionProps) {
   const [selectedWriteUp, setSelectedWriteUp] = useState<WriteUp | null>(null);
   const [selectedDoc, setSelectedDoc] = useState<SignedDocument | null>(null);
   const [transcriptText, setTranscriptText] = useState<string | null>(null);
@@ -65,7 +67,8 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
   const { user } = useAuth();
   const isSelfView = user?.id === userId;
   // Employee file transcript is admin+ only, and never on your own record.
-  const canViewTranscript = isAdmin && !isSelfView;
+  // RC-120: never on the employee's own My Profile, whatever their role.
+  const canViewTranscript = isAdmin && !isSelfView && !selfView;
 
   const { data: writeUps = [] } = useQuery({
     queryKey: ["employee-writeups", userId],
@@ -146,7 +149,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
       <div className="space-y-3 pt-4 border-t border-border">
         <div className="flex items-center gap-2">
           <FolderOpen className="h-4 w-4 text-muted-foreground" />
-          <span className="text-sm font-medium text-foreground">Employee Records</span>
+          <span className="text-sm font-medium text-foreground">{selfView ? "My Records" : "Employee Records"}</span>
           <Badge variant="secondary" className="text-xs">{totalCount}</Badge>
         </div>
 
@@ -226,7 +229,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
                   createdAt: selectedWriteUp.created_at,
                   createdByName: selectedWriteUp.created_by_profile?.full_name,
                   locationName: selectedWriteUp.location?.name,
-                  notesBullets: selectedWriteUp.notes_bullets,
+                  notesBullets: selfView ? null : selectedWriteUp.notes_bullets,
                   transcriptText: canViewTranscript ? transcriptText : null,
                 })
               }
@@ -269,6 +272,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
                     {selectedWriteUp.next_steps}
                   </p>
                 </div>
+                {!selfView && (
                 <CorrectiveActionNotesPanel
                   writeUpId={selectedWriteUp.id}
                   notesBullets={selectedWriteUp.notes_bullets}
@@ -278,6 +282,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
                   readOnly
                   onTranscriptLoaded={setTranscriptText}
                 />
+                )}
                 {selectedWriteUp.photo_url && (
                   <div className="space-y-1">
                     <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Photo</span>
@@ -306,11 +311,13 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee" }: Em
                     </div>
                   )}
                 </div>
+                {!selfView && (
                 <DeleteCorrectiveActionButton
                   writeUp={selectedWriteUp}
                   employeeName={employeeName}
                   onDeleted={() => { setSelectedWriteUp(null); setTranscriptText(null); }}
                 />
+                )}
               </div>
             )}
           </div>
