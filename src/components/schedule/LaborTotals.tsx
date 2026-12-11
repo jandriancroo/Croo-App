@@ -1,5 +1,6 @@
 import { useWeekLaborCost } from '@/hooks/useWeekLaborCost';
 import { dayPay } from '@/utils/laborCost';
+import { formatLaborPercent, NO_LABOR_PERCENT } from '@/lib/storeClosures';
 import { useMemo, useEffect, useState } from 'react';
 import { format, addDays } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
@@ -584,8 +585,8 @@ export function LaborTotals({
                       <InsightField
                         plain={!laborGoals.available}
                         value={isLoadingSales ? <span className="text-xs text-slate-500">...</span> : sales > 0 ? <span className={`text-sm font-bold ${laborPercent > 0 ? toneClass(laborGoalTone(laborPercent, goal)) : 'text-slate-100'}`}>
-                            {laborPercent.toFixed(1)}%
-                          </span> : <span className="text-xs text-slate-500">-</span>}
+                            {formatLaborPercent(laborPercent, sales)}
+                          </span> : <span className="text-xs text-slate-500">{NO_LABOR_PERCENT}</span>}
                         suffix={goal != null ? <>/ <span className="text-slate-300">{goal}%</span></> : undefined}
                         tooltip={<><p>Edit {format(weekDays[index], 'EEE')} labor goal</p>{goal != null && <p className="text-xs opacity-70">Currently {goal}%</p>}</>}
                       />

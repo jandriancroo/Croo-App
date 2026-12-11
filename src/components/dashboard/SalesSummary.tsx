@@ -19,6 +19,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { computePace, laborPct, storeNow } from '../../../supabase/functions/_shared/cubeMetrics';
+import { formatLaborPercent } from '@/lib/storeClosures';
 import { periodGoal, periodPace, paceStatus, scaleLastYear } from '../../../supabase/functions/_shared/periodMetrics';
 import { toast } from 'sonner';
 import { resolveProjection, ProjectionSource } from '@/hooks/useResolvedProjection';
@@ -1602,7 +1603,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     const total = activeTab === 'week' ? salesData?.weekly : activeTab === 'month' ? salesData?.monthly : salesData?.daily;
     const ticket = activeTab === 'today' ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--') : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
     const duoStats = [
-      [{ label: 'Labor %', value: lab ? `${lab.laborPercent.toFixed(1)}%` : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
+      [{ label: 'Labor %', value: lab ? formatLaborPercent(lab.laborPercent, total) : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
       [{ label: 'Pizzas', value: pizzas }, { label: 'Ticket', value: ticket }, { label: 'Guests', value: guests ? String(guests) : '--' }],
     ];
     return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} period={period} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
@@ -1808,7 +1809,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                       onClick={() => setExpandedToday(true)}
                     >
                       <p className="text-sm font-bold text-white">
-                        {salesData?.labor ? `${salesData.labor.laborPercent.toFixed(1)}%` : '--'}
+                        {salesData?.labor ? formatLaborPercent(salesData.labor.laborPercent, salesData.daily) : '--'}
                       </p>
                       <p className="text-xs text-white/60">Labor %</p>
                       <ChevronDown className="h-3.5 w-3.5 text-white/60" />
@@ -1832,7 +1833,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                     <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
                       <div className="flex items-center divide-x divide-white/20">
                         {[
-                          { label: "Labor %", value: salesData?.labor ? `${salesData.labor.laborPercent.toFixed(1)}%` : '--' },
+                          { label: "Labor %", value: salesData?.labor ? formatLaborPercent(salesData.labor.laborPercent, salesData.daily) : '--' },
                           { label: "Labor $", value: salesData?.labor ? formatCurrency(salesData.labor.laborCost) : '--' },
                           { label: "Hours", value: salesData?.labor ? `${salesData.labor.hoursWorked.toFixed(1)}h` : '--' },
                         ].map((t) => (

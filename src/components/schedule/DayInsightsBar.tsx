@@ -1,5 +1,6 @@
 import { useWeekLaborCost } from '@/hooks/useWeekLaborCost';
 import { dayPay } from '@/utils/laborCost';
+import { formatLaborPercent } from '@/lib/storeClosures';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -322,7 +323,7 @@ export function DayInsightsBar({
             </div>
             <div className="rounded-lg bg-white/[0.04] px-2.5 py-2">
               <p className="text-[10px] uppercase tracking-wide text-slate-400">Labor %</p>
-              <p className={`text-lg font-bold ${laborPctColor}`}>{laborPct.toFixed(1)}%</p>
+              <p className={`text-lg font-bold ${laborPctColor}`}>{formatLaborPercent(laborPct, sales)}</p>
               {laborGoals.available && laborGoal != null && (
                 <div className="mt-1">
                   <LaborGoalPopover dow={dowFromDate(dateStr)} projectedSales={sales} canEdit={canEdit}>

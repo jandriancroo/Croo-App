@@ -36,6 +36,8 @@ import { useAuth } from '@/lib/auth';
 import { formatTime12Hour } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { useLocation } from '@/hooks/useLocation';
+import { useStoreClosures } from '@/hooks/useStoreClosures';
+import { closureReason, STORE_CLOSED_LABEL } from '@/lib/storeClosures';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { AvailabilityRequest } from '@/hooks/useScheduleData';
 
@@ -201,6 +203,8 @@ export function MobileScheduleView({
   const { canSeeFullSchedule, loading: scheduleVisibilityLoading } = useTeamScheduleVisibility();
   const { user } = useAuth();
   const { currentLocation } = useLocation();
+  // Store Closures (RC-110): closed days are grayed and labeled only; shifts still work there.
+  const { closures: storeClosures } = useStoreClosures(currentLocation?.id);
   const { timezone, closeTime } = useLocationTimezone();
   const queryClient = useQueryClient();
 
@@ -867,6 +871,7 @@ export function MobileScheduleView({
   const uniqueEmployeesScheduled = new Set(shiftsWithProfiles.map(s => s.user_id)).size;
 
   // Content for Schedule tab
+  const selectedClosedReason = closureReason(format(selectedDate, 'yyyy-MM-dd'), storeClosures);
   const renderScheduleContent = () => (
     <div>
       <PageTitle color="teal" duoSlot="right">Schedule</PageTitle>
@@ -887,17 +892,22 @@ export function MobileScheduleView({
         {weekDays.map((day, index) => {
           const isSelected = isSameDay(day, selectedDate);
           const isToday = isSameDay(day, new Date());
+          const closedReason = closureReason(format(day, 'yyyy-MM-dd'), storeClosures);
           
           return (
             <button
               key={index}
               onClick={() => setSelectedDate(day)}
+              title={closedReason ? `Closed · ${closedReason}` : undefined}
+              data-closed={closedReason ? 'true' : undefined}
               className={`flex flex-col items-center flex-1 py-0.5 rounded-lg transition-all ${
                 isSelected
                   ? 'bg-primary text-primary-foreground shadow-md'
                   : isToday
                     ? 'bg-primary/20 text-primary font-medium'
-                    : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
+                    : closedReason
+                      ? 'bg-background/40 text-muted-foreground/50'
+                      : 'text-muted-foreground hover:bg-background/80 hover:text-foreground'
               }`}
             >
               <span className="text-[10px] font-semibold uppercase tracking-wide">
@@ -910,6 +920,12 @@ export function MobileScheduleView({
           );
         })}
       </div>
+
+      {selectedClosedReason && (
+        <div className="mt-2 rounded-lg bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground" data-testid="mobile-closed-day">
+          Store closed{selectedClosedReason !== STORE_CLOSED_LABEL ? ` · ${selectedClosedReason}` : ''} — you can still add shifts and punches.
+        </div>
+      )}
 
       {/* Events for selected day — collapsible teal section.
           mt-2 keeps the teal bar off the week strip above it. */}

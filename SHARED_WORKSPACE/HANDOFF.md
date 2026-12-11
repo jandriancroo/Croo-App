@@ -13,6 +13,24 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go ([t3759u] scope, [t3765u] holiday list)] Store Closures (RC-110) — STATUS: BUILT + merged to main; NOT published; migration 0143 NOT APPLIED; ready for review. Salary stays on hold until this ships.
+- Branch ryan/store-closures (merged to main with --no-ff). Written in git by Ryan; Lovable not touched.
+- DB (NOT APPLIED): drizzle/migrations/0143_store_closures.sql, undo SHARED_WORKSPACE/undo/0143_store_closures.down.sql. Additive only, idempotent.
+  - New public.location_closures (one-off full-day date per store, optional note <= 60 chars, unique store+date) and public.location_holiday_closures (row present = holiday ticked; holiday_key CHECK = the 8 keys; unique store+key). Both start empty. FK to locations ON DELETE CASCADE.
+  - RLS: read = has_location_access; insert/delete (and update on one-offs) = has_role_or_higher manager AND has_location_access. anon: no access.
+  - Functions: _store_holiday_date(key, year) (Easter = Gregorian computus), _store_closure_label(location, date) (one-off note / 'Store Closed' first, else holiday name, else NULL), _is_store_closed(location, date) = the single server answer for the Salary build. SECURITY INVOKER; EXECUTE to authenticated + service_role. Nothing calls them yet.
+  - 8 holidays (all unticked by default): new_years_day, easter_sunday, memorial_day (last Mon May), independence_day, labor_day (first Mon Sep), thanksgiving (4th Thu Nov), christmas_eve, christmas_day. Exact date only, no "observed" Friday/Monday shift.
+- App:
+  - src/lib/storeClosures.ts: same holiday math as the SQL (test compares both for 2026-2040), closureReason / isDateClosed, formatLaborPercent (no sales -> "—").
+  - src/hooks/useStoreClosures.ts: reads both tables; before 0143 is applied any read error = no closures (tableMissing) so nothing crashes.
+  - Store Settings (src/pages/LocationProfile.tsx): new src/components/settings/StoreClosuresSection.tsx right under Blackout Dates. Holiday checkboxes (rule + this/next year's date) and one-off dates with optional note; saves each change immediately to its own tables (not part of the page Save). Before 0143: shows "Closures aren't turned on yet". Blackout Dates code untouched.
+  - Schedule desktop (src/pages/Schedule.tsx header "Closed · <holiday/note>" + gray; EmployeeRow day cells gray via new optional storeClosures prop, data-closed-day). Mobile (MobileScheduleView week strip dimmed + "Store closed … you can still add shifts and punches" note). Gray only: no click, drag, Smart Tap, add-shift or punch path checks closures.
+  - Labor % dash when there are no sales (any day, closed or not): DayInsightsBar (was "0.0%"), LaborTotals daily row ("-" -> "—"), Dashboard today strip + Duo strip (was "0.0%" when labor but no sales). Display text only; no number changed.
+- Not touched: location_settings.blackout_dates, time_punches, punch clock, payroll_hours, labor_shifts, exports, pay math, labor_rules, salary.
+- Tests: src/lib/storeClosuresMigration.test.ts (PGlite, 8; added to vitest.database.config.ts and excluded from jsdom config): idempotent x3, SQL = TS dates 2026-2040, known Easter/Thanksgiving/Memorial/Labor dates, ticked holidays across 2026-2028, one-off + unique + key check, RLS (manager own store only, team member read only, other store invisible, anon denied, service role sees all), blackout/payroll_hours/labor_shifts/time_punches data + columns unchanged, undo removes all and re-apply works. src/lib/storeClosures.test.ts (35), StoreClosuresSection.test.tsx (3), EmployeeRow.closedDay.test.tsx (2: grayed day still tappable).
+- Still open: (1) Jordan's go to apply 0143 (via Lovable query_database, exact file). (2) Publish after review + Jordan's approval. (3) Salary build calls _is_store_closed.
+- Undo: app = git revert the merge commit; DB = the undo SQL (closure rows are lost with the tables).
+
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's ask (Joey Tapia timecard) — "Edited by" fix + clickable edit history] STATUS: BUILT + merged to main; NOT published; ready for Claude's review; no DB change, no pay math, no punch touched
 - Branch ryan/edited-by-badge-and-history (merged to main with --no-ff). Display only.
 - (1) src/hooks/usePayrollData.tsx: edited_by_name is now filled whenever edited_by is set, including when someone edits their own card (was blanked when edited_by === profile.id, so Joey's self-edits showed a bare "Edited").

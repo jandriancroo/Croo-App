@@ -57,6 +57,8 @@ import { setDuoPageActions, clearDuoPageActions } from '@/lib/duoPageActions';
 import { DuoPage } from '@/components/duo/DuoPage';
 import { ScheduleProfileOverlay } from "@/components/schedule/ScheduleProfileOverlay";
 import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
+import { useStoreClosures } from "@/hooks/useStoreClosures";
+import { closureReason, STORE_CLOSED_LABEL } from "@/lib/storeClosures";
 export default function Schedule() {
   const navigate = useNavigate();
   const phoneLayout = useIsMobile();
@@ -76,6 +78,8 @@ export default function Schedule() {
     getWeekLabel, isCurrentWeek, queryClient, scheduleQueryKey, getTodayInTimezone,
     lastStatusChangedAt,
   } = data;
+  // Store Closures (RC-110): gray + label only; scheduling and punches still work on a closed day.
+  const { closures: storeClosures } = useStoreClosures(currentLocation?.id);
 
   // Deep link (?location=&week=): read once per link, switch store if needed, then jump to the week.
   const [searchParams] = useSearchParams();
@@ -539,6 +543,7 @@ export default function Schedule() {
                 const dayString = format(day, "yyyy-MM-dd");
                 const dayHolidays = holidays.filter(h => h.holiday_date === dayString);
                 const isBlackout = blackoutDates.includes(dayString);
+                const closedReason = closureReason(dayString, storeClosures);
                 const isToday = dayString === getTodayInTimezone();
 
                 return (
@@ -547,7 +552,8 @@ export default function Schedule() {
                     className={`relative text-left ${isCompactMode ? 'px-2 py-1' : 'px-3 py-2.5'} border-r last:border-r-0 ${canEditSchedule ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
                     style={{
                       borderColor: 'hsl(var(--border)/0.45)',
-                      ...(isToday ? { background: 'linear-gradient(180deg, hsl(var(--primary)/0.16), hsl(var(--primary)/0.06))' } : {}),
+                      ...(isToday ? { background: 'linear-gradient(180deg, hsl(var(--primary)/0.16), hsl(var(--primary)/0.06))' }
+                        : closedReason ? { background: 'hsl(var(--muted)/0.75)' } : {}),
                     }}
                     onClick={() => {
                       if (canEditSchedule) {
@@ -570,6 +576,11 @@ export default function Schedule() {
                               : holiday.holiday_name}
                           </div>
                         ))}
+                      </div>
+                    )}
+                    {closedReason && (
+                      <div className={`mt-1 ${isCompactMode ? 'text-[9px]' : 'text-[10px]'} text-muted-foreground font-semibold leading-tight text-left truncate`} title={`Closed · ${closedReason}`} data-testid="schedule-closed-day">
+                        Closed{closedReason !== STORE_CLOSED_LABEL ? ` · ${closedReason}` : ''}
                       </div>
                     )}
                     {!isCompactMode && isBlackout && (
@@ -621,6 +632,7 @@ export default function Schedule() {
                        canViewAllWages={canViewAllWages}
                        isCompactMode={isCompactMode}
                        holidays={holidays}
+                       storeClosures={storeClosures}
                      onOpenProfile={openProfileOverlay}
                      />
                   ))
@@ -684,6 +696,7 @@ export default function Schedule() {
                                         canViewAllWages={canViewAllWages}
                                         isCompactMode={isCompactMode}
                                         holidays={holidays}
+                                        storeClosures={storeClosures}
                                         allShifts={lastWeekShifts}
                                         onSmartTap={onSmartTap}
                                         onNewShift={onNewShiftFromCell}
@@ -749,6 +762,7 @@ export default function Schedule() {
                                     canViewAllWages={canViewAllWages}
                                     isCompactMode={isCompactMode}
                                     holidays={holidays}
+                                    storeClosures={storeClosures}
                                     allShifts={lastWeekShifts}
                                     onSmartTap={onSmartTap}
                                         onNewShift={onNewShiftFromCell}

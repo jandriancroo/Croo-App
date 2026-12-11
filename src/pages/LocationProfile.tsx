@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { MapPin, ArrowLeft, Save, Shield, CalendarIcon, X } from 'lucide-react';
 import { LocationMap } from '@/components/settings/LocationMap';
 import { LaborRulesSection } from '@/components/settings/LaborRulesSection';
+import { StoreClosuresSection } from '@/components/settings/StoreClosuresSection';
 
 import { IntegrationsSection } from '@/components/settings/IntegrationsSection';
 import { InitiateBillingCard } from '@/components/billing/InitiateBillingCard';
@@ -613,6 +614,9 @@ export default function LocationProfile() {
                       </div>
                     )}
                   </div>
+
+                  {/* Closures (RC-110) — separate from Blackout Dates; saves on its own */}
+                  {!isNew && locationId && <StoreClosuresSection locationId={locationId} />}
 
                   {/* Time-Off Request Cutoff */}
                   <div className="border-t pt-6 space-y-3">
