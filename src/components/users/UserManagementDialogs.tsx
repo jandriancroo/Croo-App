@@ -329,6 +329,11 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
               </ul>
               <p className="text-xs text-muted-foreground">Share this password with the employee so they can log in.</p>
             </div>
+            {data.tempPasswordError && (
+              <p role="alert" data-testid="temp-password-error" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+                Couldn't set password: {data.tempPasswordError}
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => data.setIsTempPasswordDialogOpen(false)}>Cancel</Button>

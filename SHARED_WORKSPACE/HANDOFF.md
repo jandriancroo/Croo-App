@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3779u] "whatever you think is best"] Set Temporary Password shows the server's real error (RC-114) — STATUS: merged to main; publish to croohq.com requested; no DB change, edge function unchanged
+- Bug: Alyssa's Set Temporary Password failed with only "Edge Function returned a non-2xx status code". handleSetTempPassword threw the raw invoke error (other buttons in the file already used readInvokeError), and the dialog had no place to show an error, so the toast was easy to miss.
+- Fix: handleSetTempPassword (src/hooks/useUserManagementData.tsx) now throws readInvokeError(error). readInvokeError also reads { message } bodies, plain-text bodies (+ HTTP status), and falls back to "The server refused the request (HTTP nnn)" instead of the bare non-2xx text (shared by Resend / Reset Password / Invite; their { error } handling is unchanged). New tempPasswordError state, cleared on open/close/edit/Generate/success; UserManagementDialogs shows it in red (role=alert) under the checklist, above the buttons. A 2xx reply carrying { error } is no longer treated as success.
+- Tests: src/hooks/useUserManagementData.tempPasswordError.test.tsx (6). All fail without the fix.
+- Note: this only makes the rejection visible; the underlying reason Alyssa's password is refused will show on the next attempt.
+- Not touched: user-service edge function, password rules, punch clock. Migration 0143 still NOT applied.
+- Undo: git revert the RC-114 commit.
+
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3776s12795]] Deep Clean reference photo "From Library" (RC-112) + RC-113 shipped together — STATUS: merged to main; publish to croohq.com requested; no DB change
 - RC-112 bug: in the Deep Clean edit sheet (and mobile ChecklistEditor, TemporaryTaskDetailsDialog), tapping the PhotoPickerButton menu's "From Library" did nothing and the menu closed. Radix modal Sheets/Dialogs set pointer-events: none on <body>; the menu is portaled to <body> and inherited it, so taps fell through to the sheet.
 - RC-112 fix: src/components/PhotoPickerButton.tsx portaled menu container gets pointerEvents: "auto" (one line). No other behavior change.
