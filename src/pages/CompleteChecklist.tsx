@@ -37,7 +37,8 @@ import { setChecklistLock } from '@/utils/deferrableReload';
 import { checklistDraftKeys, saveChecklistDraftValue, clearChecklistDraftValue, loadChecklistDraft, pruneOldChecklistDrafts } from '@/utils/checklistDraft';
 import { useUserShiftContext } from '@/hooks/useUserShiftContext';
 import { useScheduleStations } from '@/hooks/useLocationStations';
-import { sharedCopyWindow } from '@/lib/checklistSharedCopy';
+import { sharedCopyWindow, pickSharedCopy } from '@/lib/checklistSharedCopy';
+import { parseDateStringInTimezone, getEndOfDateStringInTimezone } from '@/utils/timezoneUtils';
 import { checklistScorePeriodKind } from '@/lib/taskHistory/schedule';
 import { useLocationPeople } from '@/components/tasks/TaskAssigneePicker';
 import { ROLE_DISPLAY_NAMES, type AppRole } from '@/hooks/useUserRole';
@@ -125,6 +126,7 @@ export default function CompleteChecklist() {
     return new Date(year, month - 1, day);
   }, [dateParam]);
   const [checklist, setChecklist] = useState<Checklist | null>(null);
+  const creatingSubmissionRef = useRef(false);
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [responses, setResponses] = useState<Record<string, any>>({});
   const [responsesWithCompleters, setResponsesWithCompleters] = useState<Record<string, ResponseWithCompleter>>({});
@@ -195,7 +197,17 @@ export default function CompleteChecklist() {
   );
   const draftKeysRef = useRef<string[]>(draftKeys);
   draftKeysRef.current = draftKeys;
-  const { timezone: locationTimezone } = useLocationTimezone();
+  // Store clock for the shared copy lookup (same source the Dash uses). Pass the
+  // checklist's own store so it resolves even before the location switcher loads.
+  const {
+    timezone: locationTimezone,
+    closeTime: locationCloseTime,
+    timezoneLoading: locationTimezoneLoading,
+    loading: locationHoursLoading,
+    getBusinessDateInTimezone: getStoreBusinessDate,
+    getBusinessDayRangeInTimezone: getStoreBusinessDayRange,
+  } = useLocationTimezone(currentLocation?.id || checklist?.location_id || undefined);
+  const storeClockReady = !locationTimezoneLoading && !locationHoursLoading;
   const { position: userPosition, station: userStation, role: userRole } = useUserShiftContext(user?.id, currentLocation?.id);
   const { stations: locationStations, enabled: stationMode } = useScheduleStations(currentLocation?.id);
   const { data: locationPeople = [] } = useLocationPeople(currentLocation?.id);
@@ -408,38 +420,51 @@ export default function CompleteChecklist() {
     const locationId = currentLocation?.id || checklist?.location_id;
     
     console.log('Submission effect triggered:', { id, userId: user?.id, locationId, checklistLocationId: checklist?.location_id, submissionId, frequency: checklist?.frequency });
-    if (!id || !user?.id || !locationId || submissionId || !checklist) return;
+    if (!id || !user?.id || !locationId || submissionId || !checklist || !storeClockReady) return;
     
     const createDraftSubmission = async () => {
+      // One lookup/create at a time: a re-run while this is in flight must not insert a second blank copy.
+      if (creatingSubmissionRef.current) return;
+      creatingSubmissionRef.current = true;
       try {
-        // For monthly checklists, use start of month; for daily/weekly use start of day
-        let periodStart: Date;
-        let periodEnd: Date;
-        
         // Lists scored over a whole week / month / quarter share one copy for
         // that period (same rule the Dash and scores use); others: one per day.
-        const viewDateStr = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, '0')}-${String(viewDate.getDate()).padStart(2, '0')}`;
+        // Everything is on the STORE's clock (not this device's): a Pacific viewer
+        // opening an East Coast store must land on the copy the store already started.
+        const viewDateStr = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+          ? dateParam
+          : getStoreBusinessDate();
         const copyWin = sharedCopyWindow(checklist as any, viewDateStr);
-        const [sy, sm, sd] = copyWin.start.split('-').map(Number);
-        const [ey, em, ed] = copyWin.end.split('-').map(Number);
-        periodStart = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
-        periodEnd = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+        const daily = copyWin.start === copyWin.end;
+        const tz = locationTimezone;
+        const calendarDayStart = parseDateStringInTimezone(copyWin.start, tz);
+        let windowStart: Date;
+        let windowEnd: Date;
+        if (daily) {
+          ({ start: windowStart, end: windowEnd } = getStoreBusinessDayRange(viewDateStr));
+        } else {
+          windowStart = calendarDayStart;
+          windowEnd = getEndOfDateStringInTimezone(copyWin.end, tz);
+        }
 
         console.log('Querying for existing submission:', { 
           checklistId: id, 
           locationId,
-          periodStart: periodStart.toISOString(),
-          periodEnd: periodEnd.toISOString(),
+          timezone: tz,
+          windowStart: windowStart.toISOString(),
+          windowEnd: windowEnd.toISOString(),
           periodKind: checklistScorePeriodKind(checklist as any)
         });
 
-        // Check if there's already ANY submission for this period (shared by all users)
-        // Get the submission with responses, or the most recent one if there are duplicates from race conditions
+        // Check if there's already ANY submission for this period (shared by all users).
+        // Pull from the store's midnight (a 12:03 AM copy is stamped before an overnight
+        // store's business day starts) and decide by response times below.
         let submissionQuery = supabase
           .from('checklist_submissions')
           .select(`
             id,
-            checklist_responses(count)
+            submitted_at,
+            checklist_responses(created_at)
           `)
           .eq('checklist_id', id)
           .eq('location_id', locationId);
@@ -454,8 +479,8 @@ export default function CompleteChecklist() {
           data: submissions,
           error: submissionsError,
         } = await submissionQuery
-          .gte('submitted_at', periodStart.toISOString())
-          .lte('submitted_at', periodEnd.toISOString())
+          .gte('submitted_at', calendarDayStart.toISOString())
+          .lte('submitted_at', windowEnd.toISOString())
           .order('submitted_at', { ascending: false });
 
 
@@ -463,12 +488,15 @@ export default function CompleteChecklist() {
 
         if (submissionsError) throw submissionsError;
 
-        // Find the submission with the most responses (handles race condition duplicates)
-        const existingSubmission = submissions?.reduce((best: any, current: any) => {
-          const currentCount = current.checklist_responses?.[0]?.count || 0;
-          const bestCount = best?.checklist_responses?.[0]?.count || 0;
-          return currentCount > bestCount ? current : best;
-        }, submissions[0]);
+        // Reuse the copy with the most responses (handles race condition duplicates);
+        // a blank copy made later never beats the one the store already filled in.
+        const existingId = pickSharedCopy((submissions || []) as any[], {
+          windowStart,
+          windowEnd,
+          calendarDayStart,
+          daily,
+        });
+        const existingSubmission = existingId ? { id: existingId } : null;
         
         if (existingSubmission) {
           // Use the existing shared submission for this day
@@ -493,10 +521,12 @@ export default function CompleteChecklist() {
         }
       } catch (error) {
         console.error('Error creating draft submission:', error);
+      } finally {
+        creatingSubmissionRef.current = false;
       }
     };
     createDraftSubmission();
-  }, [id, user, submissionId, viewDate, currentLocation?.id, checklist, assignmentId]);
+  }, [id, user, submissionId, viewDate, currentLocation?.id, checklist, assignmentId, storeClockReady, locationTimezone, locationCloseTime]);
 
   // Load existing responses (and completer info) whenever we have a submissionId
   useEffect(() => {

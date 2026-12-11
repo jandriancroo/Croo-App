@@ -23,7 +23,7 @@ export const useLocationTimezone = (locationIdOverride?: string) => {
   const locationId = locationIdOverride || currentLocation?.id;
 
   // Cached timezone query — shared across all consumers via queryKey
-  const { data: timezone = DEFAULT_TIMEZONE } = useQuery({
+  const { data: timezone = DEFAULT_TIMEZONE, isLoading: timezoneLoading } = useQuery({
     queryKey: ['location-timezone', locationId],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -83,6 +83,7 @@ export const useLocationTimezone = (locationIdOverride?: string) => {
     timezone,
     closeTime,
     loading,
+    timezoneLoading,
     ...utils,
   };
 };
