@@ -160,6 +160,7 @@ export function WriteUpSignatureView({ writeUp, onComplete, onCancel }: WriteUpS
         disabled={isSigning}
         details={details}
         rotateMessage="Rotate your device to review and sign this corrective action."
+        requireStroke
       />
 
       {isSigning && (

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Check, Clock, User, Users, Camera, Image, Loader2, ExternalLink } from "lucide-react";
+import { Check, Clock, User, Users, Camera, Image, Loader2, ExternalLink, AlertTriangle } from "lucide-react";
 import opusLogo from "@/assets/opus-logo.png";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -50,7 +50,12 @@ export function TemporaryTaskDetailsDialog({
   const [showWriteUpSignature, setShowWriteUpSignature] = useState(false);
 
   // Fetch write-up data if this task has a write_up_id
-  const { data: writeUpData } = useQuery({
+  const {
+    data: writeUpData,
+    isError: writeUpError,
+    isFetching: writeUpFetching,
+    refetch: refetchWriteUp,
+  } = useQuery({
     queryKey: ['write-up-for-task', task?.write_up_id],
     queryFn: async () => {
       if (!task?.write_up_id) return null;
@@ -132,6 +137,8 @@ export function TemporaryTaskDetailsDialog({
   };
 
   const autoCompleteTask = async () => {
+    // RC-121: a corrective action task only closes through the signature flow.
+    if (task?.write_up_id) return;
     try {
       const { error } = await supabase
         .from('temporary_tasks')
@@ -210,6 +217,8 @@ export function TemporaryTaskDetailsDialog({
   };
 
   const handleCompleteTask = async () => {
+    // RC-121: a corrective action task only closes through the signature flow.
+    if (task?.write_up_id) return;
     // Check if all subtasks are complete
     const incompleteSubtasks = subtasks.filter((s: any) => !s.completed_at);
     if (incompleteSubtasks.length > 0) {
@@ -352,14 +361,56 @@ export function TemporaryTaskDetailsDialog({
   };
 
 
-  // If this is a write-up task, go straight to the single read-and-sign surface.
-  if (task?.write_up_id && writeUpData) {
+  // RC-121: a write-up (corrective action) task NEVER falls through to the generic
+  // Quick Task dialog. Previously the signature view only rendered once writeUpData
+  // resolved, so while it loaded (or if the fetch failed) the generic dialog with
+  // its complete button showed and the task could be closed without signing.
+  if (task?.write_up_id) {
+    if (writeUpData) {
+      return (
+        <WriteUpSignatureView
+          writeUp={writeUpData}
+          onComplete={handleWriteUpComplete}
+          onCancel={() => onOpenChange(false)}
+        />
+      );
+    }
+
+    const showError = writeUpError && !writeUpFetching;
     return (
-      <WriteUpSignatureView
-        writeUp={writeUpData}
-        onComplete={handleWriteUpComplete}
-        onCancel={() => onOpenChange(false)}
-      />
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="duo-slide max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-destructive" />
+              Corrective Action
+            </DialogTitle>
+          </DialogHeader>
+          {showError ? (
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">
+                Couldn't load this corrective action. It stays open until you sign it. Please try again.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+                  Close
+                </Button>
+                <Button className="flex-1" onClick={() => refetchWriteUp()}>
+                  Retry
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3 py-6">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm text-muted-foreground">Loading corrective action...</p>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     );
   }
 

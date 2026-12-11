@@ -13,7 +13,14 @@ interface LandscapeSignatureOverlayProps {
   details?: ReactNode;
   /** One-line portrait prompt. */
   rotateMessage?: string;
+  /**
+   * RC-121: when true, a tap alone (no movement) does not count as a signature;
+   * the signer must draw a stroke before Confirm is enabled.
+   */
+  requireStroke?: boolean;
 }
+
+const MIN_STROKE_LENGTH_PX = 20;
 
 export function LandscapeSignatureOverlay({
   open,
@@ -23,12 +30,15 @@ export function LandscapeSignatureOverlay({
   disabled = false,
   details,
   rotateMessage = "Rotate your device to landscape to continue.",
+  requireStroke = false,
 }: LandscapeSignatureOverlayProps) {
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(false);
+  const strokeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const strokeLengthRef = useRef(0);
   const [isLandscape, setIsLandscape] = useState(false);
 
   // Check orientation
@@ -87,6 +97,8 @@ export function LandscapeSignatureOverlay({
   useEffect(() => {
     if (open) {
       setHasDrawn(false);
+      strokeStartRef.current = null;
+      strokeLengthRef.current = 0;
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (ctx && canvas) {
@@ -127,7 +139,11 @@ export function LandscapeSignatureOverlay({
     ctx.beginPath();
     ctx.moveTo(x, y);
     setIsDrawing(true);
-    setHasDrawn(true);
+    if (requireStroke) {
+      strokeStartRef.current = { x, y };
+    } else {
+      setHasDrawn(true);
+    }
   };
 
   const draw = (e: React.TouchEvent | React.MouseEvent) => {
@@ -138,6 +154,13 @@ export function LandscapeSignatureOverlay({
     if (!ctx) return;
 
     const { x, y } = getCoordinates(e);
+    if (requireStroke && strokeStartRef.current) {
+      const prev = strokeStartRef.current;
+      strokeLengthRef.current += Math.hypot(x - prev.x, y - prev.y);
+      strokeStartRef.current = { x, y };
+      // Require a real drawn stroke (more than a dot) before enabling Confirm.
+      if (strokeLengthRef.current >= MIN_STROKE_LENGTH_PX) setHasDrawn(true);
+    }
     ctx.lineTo(x, y);
     ctx.stroke();
   };
@@ -154,6 +177,7 @@ export function LandscapeSignatureOverlay({
     const dpr = window.devicePixelRatio || 1;
     ctx.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
     setHasDrawn(false);
+    strokeLengthRef.current = 0;
   };
 
   const handleConfirm = () => {
