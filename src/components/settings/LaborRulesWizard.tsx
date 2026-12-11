@@ -17,6 +17,8 @@ import {
 } from '@/lib/laborRules/schema';
 import { labelFor } from '@/lib/timeTracking/shiftFlags';
 import { LaborRulesDiff } from './LaborRulesDiff';
+import { payrollMealRuleText } from '@/lib/laborRules/mealPayRule';
+import { getTodayInTimezone } from '@/utils/timezoneUtils';
 
 const EARLY_CLOCK_IN_PRESETS = [5, 10, 15, 30];
 const STEPS = ['Start', 'Breaks', 'Shifts & overtime', 'Minors', 'Review & save'];
@@ -283,7 +285,10 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
                 <p className="text-xs text-muted-foreground">{FIELD_META.long_break_grace_minutes.help}</p>
               </div>
               <p className="text-xs text-muted-foreground rounded-lg bg-muted/50 p-2">
-                Breaks of {rules?.unpaid_break_min_minutes ?? 30}+ min are unpaid.
+                {payrollMealRuleText(
+                  { ...(rules || {}), meal_break_duration: form.meal_break_duration, meal_break_paid: form.meal_break_paid },
+                  getTodayInTimezone(tzQ.data || 'America/Los_Angeles'),
+                )}
               </p>
             </>
           )}
