@@ -58,3 +58,73 @@ describe('Fix A: Save writes only what the manager changed', () => {
     ]);
   });
 });
+
+describe('Fix B: Save never deletes a break tap the manager did not remove', () => {
+  // Extra End Break tap 20 minutes after the real one: no start of its own -> "Other punches".
+  const withStray = [
+    p('in', 'clock_in', `${DAY}T09:00:17`),
+    p('bs', 'break_start', `${DAY}T12:00:41`, '30 minute unpaid break'),
+    p('be', 'break_end', `${DAY}T12:30:05`, '30 minute unpaid break'),
+    p('be-stray', 'break_end', `${DAY}T12:50:11`, '30 minute unpaid break'),
+    p('out', 'clock_out', `${DAY}T17:00:59`),
+  ];
+  // Double-tapped End Break: two break_end taps in the same minute.
+  const doubleEnd = [
+    p('in', 'clock_in', `${DAY}T09:00:17`),
+    p('bs', 'break_start', `${DAY}T12:00:41`, '30 minute unpaid break'),
+    p('be1', 'break_end', `${DAY}T12:30:05`, '30 minute unpaid break'),
+    p('be2', 'break_end', `${DAY}T12:30:48`, '30 minute unpaid break'),
+    p('out', 'clock_out', `${DAY}T17:00:59`),
+  ];
+
+  it('an extra End Break under Other punches is kept on a clock-out-only edit', () => {
+    const st = openForm(withStray);
+    expect(st[0].punchIds).not.toContain('be-stray'); // shows under Other punches
+    st[0].clockOutTime = '17:15';
+    const plan = buildShiftSavePlan({ dayPunches: withStray, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.deleteIds).toEqual([]);
+    expect(plan.updates.map((u) => u.id)).toEqual(['out']);
+  });
+
+  it('a duplicate End Break in the same minute rides along hidden on the break line and is kept', () => {
+    const st = openForm(doubleEnd);
+    expect(st[0].breaks).toHaveLength(1);
+    expect(st[0].breaks[0]).toMatchObject({ id: 'bs', endId: 'be1', dupEndIds: ['be2'] });
+    expect(st[0].punchIds).toContain('be2'); // not stranded under Other punches
+    st[0].clockOutTime = '17:15';
+    const plan = buildShiftSavePlan({ dayPunches: doubleEnd, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.deleteIds).toEqual([]);
+    expect(plan.updates.find((u) => u.id === 'be2')).toBeUndefined();
+  });
+
+  it('editing that line\'s end moves only the visible end; the hidden duplicate stays as tapped', () => {
+    const st = openForm(doubleEnd);
+    st[0].breaks = st[0].breaks.map((b) => ({ ...b, endTime: '12:35' }));
+    const plan = buildShiftSavePlan({ dayPunches: doubleEnd, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.updates).toEqual([{ id: 'be1', punch_time: new Date(`${DAY}T12:35:00-08:00`).toISOString() }]);
+    expect(plan.deleteIds).toEqual([]);
+  });
+
+  it('removing a break line deletes exactly that line\'s break ids (incl. its hidden duplicate end)', () => {
+    const st = openForm(doubleEnd);
+    const removed = st[0].breaks;
+    st[0].breaks = [];
+    const plan = buildShiftSavePlan({ dayPunches: doubleEnd, shiftStates: st, removedBreaks: removed, shiftDate: DAY, timezone: TZ });
+    expect(plan.deleteIds.sort()).toEqual(['be1', 'be2', 'bs']);
+  });
+
+  it('a clock-in used as a break end is never deleted, even when its line is removed', () => {
+    const clockInEnd = [
+      p('in', 'clock_in', `${DAY}T09:00:17`),
+      p('bs', 'break_start', `${DAY}T12:00:41`),
+      p('back', 'clock_in', `${DAY}T12:10:02`),
+      p('out', 'clock_out', `${DAY}T17:00:59`),
+    ];
+    const st = openForm(clockInEnd);
+    expect(st[0].breaks[0]).toMatchObject({ id: 'bs', endId: 'back' });
+    const removed = st[0].breaks;
+    st[0].breaks = [];
+    const plan = buildShiftSavePlan({ dayPunches: clockInEnd, shiftStates: st, removedBreaks: removed, shiftDate: DAY, timezone: TZ });
+    expect(plan.deleteIds).toEqual(['bs']);
+  });
+});

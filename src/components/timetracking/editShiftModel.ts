@@ -82,12 +82,28 @@ export function buildEditShifts(dayPunches: any[], timezone: string): EditShiftD
 
       if (matchingEnd) usedEndIds.add(matchingEnd.id);
 
+      // Duplicate End Break tap (same minute as this break's end, inside this break's window):
+      // rides along hidden on this line, mirroring the duplicate Start Break rule.
+      const dupEndIds: string[] = [];
+      if (matchingEnd?.punch_type === 'break_end') {
+        const endHHmm = fmt(matchingEnd);
+        allBreakEnds.forEach((end: any) => {
+          if (usedEndIds.has(end.id)) return;
+          const endMs = new Date(end.punch_time).getTime();
+          if (endMs > startMs && endMs < nextBreakMs && fmt(end) === endHHmm) {
+            usedEndIds.add(end.id);
+            dupEndIds.push(end.id);
+          }
+        });
+      }
+
       breakEntries.push({
         id: start.id,
         endId: matchingEnd?.id,
         startTime: fmt(start) || '12:00',
         endTime: matchingEnd ? fmt(matchingEnd) : '',
         type: breakTypeFromNotes(start.notes),
+        ...(dupEndIds.length ? { dupEndIds } : {}),
       });
     }
 

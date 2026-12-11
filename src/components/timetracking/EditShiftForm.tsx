@@ -63,6 +63,8 @@ export function EditShiftForm({
     }))
   );
   const [saving, setSaving] = useState(false);
+  // Break lines the manager removed: the ONLY break punches Save may delete.
+  const [removedBreaks, setRemovedBreaks] = useState<EditBreakEntry[]>([]);
   const [deletingShiftIdx, setDeletingShiftIdx] = useState<number | null>(null);
 
   const updateShift = (idx: number, update: Partial<ShiftEditState>) => {
@@ -184,7 +186,7 @@ export function EditShiftForm({
       }
 
       // Only the punches the manager actually changed, added or removed.
-      const plan = buildShiftSavePlan({ dayPunches, shiftStates, shiftDate, timezone });
+      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone });
       const LABEL: Record<string, string> = { clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end' };
       const tooLate = [...plan.inserts.map((i) => ({ t: i.punch_time, k: i.punch_type })),
         ...plan.updates.filter((u) => u.punch_time).map((u) => ({ t: u.punch_time!, k: byId.get(u.id)?.punch_type }))]
@@ -252,7 +254,11 @@ export function EditShiftForm({
           onClockOut={(v) => updateShift(idx, { clockOutTime: v })}
           breaks={shift.breaks.map((b, i) => ({ key: `${b.id || 'new'}-${i}`, ...b, note: duplicateCount(b) > 0 ? `${duplicateCount(b)} duplicate break row${duplicateCount(b) === 1 ? '' : 's'}` : undefined }))}
           onBreakChange={(bIdx, patch) => updateShift(idx, { breaks: applyBreakPatch(shift.breaks, bIdx, patch) })}
-          onBreakRemove={(bIdx) => updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) })}
+          onBreakRemove={(bIdx) => {
+            const gone = shift.breaks[bIdx];
+            if (gone && (gone.id || gone.endId || duplicateCount(gone) > 0)) setRemovedBreaks((prev) => [...prev, gone]);
+            updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) });
+          }}
           onAddBreak={() => updateShift(idx, { breaks: [...shift.breaks, { startTime: '', endTime: '', type: 'unpaid' }] })}
           addBreakDisabled={!shift.clockInTime}
           headerAction={

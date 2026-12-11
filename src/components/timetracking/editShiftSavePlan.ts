@@ -5,7 +5,7 @@
  * (seconds included) and get no edited_by / edited_at stamp.
  */
 import { toISOStringInTimezone } from '@/utils/timezoneUtils';
-import { breakIdsToDelete, type EditBreakEntry } from './editShiftBreaks';
+import { removedLineBreakIds, type EditBreakEntry } from './editShiftBreaks';
 import { breakTypeFromNotes, formatPunchHHmm } from './editShiftModel';
 
 export interface ShiftEditState {
@@ -41,6 +41,8 @@ export interface ShiftSavePlan {
 export interface ShiftSavePlanInput {
   dayPunches: any[];
   shiftStates: ShiftEditState[];
+  /** Break lines the manager removed with the trash button (their ids are the only ones Save deletes). */
+  removedBreaks?: EditBreakEntry[];
   shiftDate: string;
   timezone: string;
 }
@@ -91,7 +93,7 @@ export function shiftBaseDate(_shift: ShiftEditState, _byId: Map<string, any>, s
 }
 
 export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
-  const { dayPunches, shiftStates, shiftDate, timezone } = input;
+  const { dayPunches, shiftStates, removedBreaks = [], shiftDate, timezone } = input;
   const byId = indexPunches(dayPunches);
   const inserts: PunchInsert[] = [];
   const updates = new Map<string, PunchUpdate>();
@@ -145,7 +147,7 @@ export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
     }
   }
 
-  const deleteIds = breakIdsToDelete(dayPunches, shiftStates.flatMap((s) => s.breaks));
+  const deleteIds = removedLineBreakIds(dayPunches, removedBreaks);
   return { inserts, updates: [...updates.values()], deleteIds };
 }
 

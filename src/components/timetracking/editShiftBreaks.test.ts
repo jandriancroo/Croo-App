@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { collapseDuplicateBreaks, applyBreakPatch, breakIdsToDelete, duplicateCount } from './editShiftBreaks';
+import { collapseDuplicateBreaks, applyBreakPatch, removedLineBreakIds, keptBreakIds, duplicateCount } from './editShiftBreaks';
 
 // Denise-style double tap: two break_starts in the same minute; pairing gives the end to the last one.
 const punches = [
@@ -22,12 +22,12 @@ describe('Edit Shift duplicate break collapse', () => {
     expect(duplicateCount(lines[0])).toBe(1);
   });
 
-  it('saving with no changes deletes nothing', () => {
-    expect(breakIdsToDelete(punches, collapseDuplicateBreaks(entries))).toEqual([]);
+  it('saving with no removed lines deletes nothing', () => {
+    expect(removedLineBreakIds(punches, [])).toEqual([]);
   });
 
   it('removing the collapsed line deletes all its ids', () => {
-    expect(breakIdsToDelete(punches, []).sort()).toEqual(['e1', 's1', 's2']);
+    expect(removedLineBreakIds(punches, collapseDuplicateBreaks(entries)).sort()).toEqual(['e1', 's1', 's2']);
   });
 
   it('identical rows (same start, end, type) collapse; different breaks do not', () => {
@@ -47,7 +47,9 @@ describe('Edit Shift duplicate break collapse', () => {
     expect(out[0].endId).toBeUndefined();
     expect(out[1]).toMatchObject({ id: 's2', endId: 'e1', startTime: '13:30', endTime: '14:02' });
     expect(out.every((b) => duplicateCount(b) === 0)).toBe(true);
-    expect(breakIdsToDelete(punches, out)).toEqual([]);
+    const kept = keptBreakIds(out);
+    expect([...kept.startIds].sort()).toEqual(['s1', 's2']);
+    expect([...kept.endIds]).toEqual(['e1']);
   });
 
   it('editing a collapsed line end also expands', () => {
