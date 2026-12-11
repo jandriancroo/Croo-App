@@ -45,6 +45,10 @@ interface ShiftSummaryCardProps {
   isDayMode: boolean;
   userRole?: string | null;
   onExitPunchClock?: () => void;
+  /** Part 3 tap guard: true from the first tap until the screen returns to the PIN pad. Disables the punch buttons. */
+  isSaving?: boolean;
+  /** Shown under the buttons while a punch request is in flight. */
+  savingLabel?: string | null;
 }
 
 interface BreakRecord {
@@ -74,6 +78,8 @@ export function ShiftSummaryCard({
   isDayMode,
   userRole,
   onExitPunchClock,
+  isSaving = false,
+  savingLabel = null,
 }: ShiftSummaryCardProps) {
   const canExitPunchClock = !!onExitPunchClock && !!userRole &&
     ['manager', 'admin', 'org_admin', 'brand_admin', 'super_admin'].includes(userRole);
@@ -308,7 +314,7 @@ export function ShiftSummaryCard({
                 <Button
                   className="w-full h-18 text-2xl py-6"
                   onClick={onClockIn}
-                  disabled={!canClockIn}
+                  disabled={!canClockIn || isSaving}
                 >
                   <Play className="mr-3 h-7 w-7" />
                   Clock In
@@ -318,7 +324,7 @@ export function ShiftSummaryCard({
                   className="w-full h-18 text-2xl py-6"
                   variant={breakStatus?.canEnd ? 'default' : 'outline'}
                   onClick={onEndBreak}
-                  disabled={!breakStatus?.canEnd}
+                  disabled={!breakStatus?.canEnd || isSaving}
                 >
                   <Coffee className="mr-3 h-7 w-7" />
                   {breakStatus?.canEnd 
@@ -333,6 +339,7 @@ export function ShiftSummaryCard({
                       variant="secondary"
                       className="flex-1 h-16 text-lg font-semibold bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-500/50 text-amber-700 dark:text-amber-300"
                       onClick={() => onBreak('break_start', 30)}
+                      disabled={isSaving}
                     >
                       <Coffee className="mr-2 h-6 w-6" />
                       30m Meal
@@ -341,6 +348,7 @@ export function ShiftSummaryCard({
                       variant="secondary"
                       className="flex-1 h-16 text-lg font-semibold bg-blue-500/20 hover:bg-blue-500/30 border-2 border-blue-500/50 text-blue-700 dark:text-blue-300"
                       onClick={() => onBreak('break_start', 10)}
+                      disabled={isSaving}
                     >
                       <Coffee className="mr-2 h-6 w-6" />
                       10m Rest
@@ -350,6 +358,7 @@ export function ShiftSummaryCard({
                     variant="destructive"
                     className="w-full h-16 text-lg"
                     onClick={onClockOut}
+                    disabled={isSaving}
                   >
                     <LogOut className="mr-2 h-6 w-6" />
                     End Shift
@@ -357,6 +366,10 @@ export function ShiftSummaryCard({
                 </div>
               )}
             </div>
+
+            {savingLabel && (
+              <p className="text-center text-base text-muted-foreground" role="status" aria-live="polite">{savingLabel}</p>
+            )}
 
             {/* Manager-only: Exit Punch Clock */}
             {canExitPunchClock && (

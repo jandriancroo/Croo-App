@@ -7881,6 +7881,7 @@ export type Database = {
           meal_break_duration: number | null
           meal_break_hours: number | null
           meal_break_paid: boolean
+          meal_rule_pay_from: string | null
           meal_deadline_hours: number | null
           meal_rule_basis: string
           meal_waiver_max_hours: number | null
@@ -7935,6 +7936,7 @@ export type Database = {
           meal_break_duration?: number | null
           meal_break_hours?: number | null
           meal_break_paid?: boolean
+          meal_rule_pay_from?: string | null
           meal_deadline_hours?: number | null
           meal_rule_basis?: string
           meal_waiver_max_hours?: number | null
@@ -7987,6 +7989,7 @@ export type Database = {
           meal_break_duration?: number | null
           meal_break_hours?: number | null
           meal_break_paid?: boolean
+          meal_rule_pay_from?: string | null
           meal_deadline_hours?: number | null
           meal_rule_basis?: string
           meal_waiver_max_hours?: number | null

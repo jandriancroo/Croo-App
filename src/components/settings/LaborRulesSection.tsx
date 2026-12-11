@@ -11,6 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Plus, Edit, Trash2, Scale, Settings2, History, RotateCcw, Loader2, Search } from 'lucide-react';
 import { format } from 'date-fns';
+import { payrollMealRuleText } from '@/lib/laborRules/mealPayRule';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -582,6 +583,9 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                   ? 'No meal rule'
                   : `${rules.meal_break_duration ?? 30} min after ${rules.meal_break_hours}h${rules.meal_rule_basis === 'company' ? ' (policy)' : ''}`}
                 {rules.second_meal_break_hours != null && ` · 2nd after ${rules.second_meal_break_hours}h`}
+              </div>
+              <div className="col-span-2 text-xs text-muted-foreground">
+                {payrollMealRuleText(rules, format(new Date(), 'yyyy-MM-dd'))}
               </div>
               {rules.rest_break_hours != null && (
                 <div><span className="text-muted-foreground">Rest:</span> {rules.rest_break_duration} min every {rules.rest_break_hours}h</div>
