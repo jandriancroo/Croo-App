@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { FEATURE_FLAGS } from '@/config/featureFlags';
 import { Layout } from '@/components/Layout';
+import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -50,8 +51,8 @@ import { DuoDash } from '@/components/duo/DuoDash';
 
 
 // Lazy-loaded components (only needed conditionally)
-const CrowSplashAnimation = lazy(() => import('@/components/CrowSplashAnimation'));
-const EditDashboardDialog = lazy(() => import('@/components/dashboard/EditDashboardDialog').then(m => ({ default: m.EditDashboardDialog })));
+const CrowSplashAnimation = lazyWithRetry(() => import('@/components/CrowSplashAnimation'));
+const EditDashboardDialog = lazyWithRetry(() => import('@/components/dashboard/EditDashboardDialog').then(m => ({ default: m.EditDashboardDialog })));
 
 
 interface CateringOrder {
