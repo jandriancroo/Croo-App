@@ -15,6 +15,8 @@ import { Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { ShiftCardFields } from '@/components/timecard/ShiftCardFields';
+import { useScheduleLaborRules } from '@/hooks/useScheduleLaborRules';
+import { storeBreakMinutes, storeBreakNotes } from '@/lib/storeBreakLengths';
 
 interface Profile {
   id: string;
@@ -39,6 +41,8 @@ export function QuickPunchDialog({
 }: QuickPunchDialogProps) {
   const { currentLocation } = useLocation();
   const { timezone, toISO, getTodayInTimezone } = useLocationTimezone();
+  // This store's labor_rules (meal + rest lengths). Null/loading = 30 min meal / 10 min rest.
+  const { data: storeLaborRules } = useScheduleLaborRules(currentLocation?.id);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [punchDate, setPunchDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -203,7 +207,7 @@ export function QuickPunchDialog({
     // Validate break duration if break is included
     if (includeBreak && breakStartTime && breakEndTime) {
       const breakDuration = getBreakDurationMinutes();
-      const requiredMinutes = breakType === 'unpaid' ? 30 : 10;
+      const requiredMinutes = storeBreakMinutes(breakType, storeLaborRules);
       
       if (breakDuration < requiredMinutes) {
         toast.error(`${breakType === 'unpaid' ? 'Meal' : 'Paid'} break must be at least ${requiredMinutes} minutes`);
@@ -225,12 +229,11 @@ export function QuickPunchDialog({
         });
 
       // If break included, create break punches
-      // IMPORTANT: Use full format "30 minute unpaid break" or "10 minute paid break"
+      // IMPORTANT: Use full format "<N> minute unpaid break" / "<N> minute paid break" (store lengths, default 30/10)
       // to match PunchClock.tsx format - otherwise break enforcement reads wrong duration
       if (includeBreak && breakStartTime) {
         const breakStartISO = toISO(punchDate, breakStartTime);
-        const duration = breakType === 'unpaid' ? 30 : 10;
-        const breakNotes = `${duration} minute ${breakType} break`;
+        const breakNotes = storeBreakNotes(breakType, storeLaborRules);
         
         await savePunches({
             user_id: selectedUserId,

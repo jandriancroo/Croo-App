@@ -14,6 +14,7 @@ import {
   type TimePunch as SharedTimePunch,
   type LaborRules 
 } from '@/utils/payrollCalculations';
+import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
 
 export interface ShiftEntry {
   date: string;
@@ -220,7 +221,7 @@ export function usePersonalPayData(periodOffset: number = 0) {
             const clockOutTime = shiftEnd.getTime();
             const shiftBreakStarts = dayPunches.filter(p => 
               p.punch_type === 'break_start' && 
-              p.notes?.includes('30 minute') &&
+              isUnpaidBreakNote(p.notes) &&
               new Date(p.punch_time).getTime() > clockInTime &&
               new Date(p.punch_time).getTime() < clockOutTime
             );

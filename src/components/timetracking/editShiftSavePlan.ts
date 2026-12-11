@@ -7,6 +7,7 @@
 import { toISOStringInTimezone, getDateInTimezone } from '@/utils/timezoneUtils';
 import { removedLineBreakIds, type EditBreakEntry } from './editShiftBreaks';
 import { breakTypeFromNotes, formatPunchHHmm } from './editShiftModel';
+import { storeBreakNoteMap, type StoreBreakLengths } from '@/lib/storeBreakLengths';
 
 export interface ShiftEditState {
   clockInTime: string;
@@ -59,8 +60,11 @@ export interface ShiftSavePlanInput {
   timezone: string;
   /** Store being edited: only its punches are compared. */
   locationId?: string;
+  /** Store's labor_rules break lengths; missing/blank = 30 meal / 10 rest (the old fixed notes). */
+  breakRules?: StoreBreakLengths | null;
 }
 
+/** Default notes (store with no custom lengths). A store's own notes come from storeBreakNoteMap(breakRules). */
 export const BREAK_NOTES: Record<'paid' | 'unpaid', string> = {
   unpaid: '30 minute unpaid break',
   paid: '10 minute paid break',
@@ -113,7 +117,8 @@ export function shiftBaseDate(shift: ShiftEditState, byId: Map<string, any>, shi
 }
 
 export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
-  const { dayPunches, shiftStates, removedBreaks = [], shiftDate, timezone, locationId } = input;
+  const { dayPunches, shiftStates, removedBreaks = [], shiftDate, timezone, locationId, breakRules } = input;
+  const breakNotesByType = storeBreakNoteMap(breakRules);
   const byId = indexPunches(dayPunches);
   const inserts: PunchInsert[] = [];
   const updates = new Map<string, PunchUpdate>();
@@ -143,7 +148,7 @@ export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
 
     for (const brk of shift.breaks) {
       if (!brk.startTime) continue;
-      const notes = BREAK_NOTES[brk.type];
+      const notes = breakNotesByType[brk.type];
       const startDate = rollDate(brk.startTime, shift.clockInTime, base);
       if (brk.id) {
         if (timeChanged(brk.id, brk.startTime, byId, timezone)) upd(brk.id, { punch_time: at(brk.id, brk.startTime, startDate) });

@@ -19,6 +19,8 @@ import { ShiftCardFields } from '@/components/timecard/ShiftCardFields';
 import { getDisplayName } from '@/utils/displayName';
 import { useLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
+import { useScheduleLaborRules } from '@/hooks/useScheduleLaborRules';
+import { storeBreakMinutes, storeBreakNotes } from '@/lib/storeBreakLengths';
 
 interface QuickPunchDialogProps {
   open: boolean;
@@ -41,6 +43,8 @@ interface BreakEntry {
 export function QuickPunchDialog({ open, onOpenChange, onSuccess }: QuickPunchDialogProps) {
   const { currentLocation } = useLocation();
   const { timezone, toISO } = useLocationTimezone();
+  // This store's labor_rules (meal + rest lengths). Null/loading = 30 min meal / 10 min rest.
+  const { data: storeLaborRules } = useScheduleLaborRules(currentLocation?.id);
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState('');
   const [date, setDate] = useState('');
@@ -274,7 +278,7 @@ export function QuickPunchDialog({ open, onOpenChange, onSuccess }: QuickPunchDi
       }
       if (brk.startTime && brk.endTime) {
         const breakDuration = getBreakDurationMinutes(brk.startTime, brk.endTime);
-        const requiredMinutes = brk.type === 'unpaid' ? 30 : 10;
+        const requiredMinutes = storeBreakMinutes(brk.type, storeLaborRules);
         if (breakDuration < requiredMinutes) {
           toast.error(`Break ${i + 1}: ${brk.type === 'unpaid' ? 'Meal' : 'Paid'} break must be at least ${requiredMinutes} minutes`);
           return;
@@ -301,8 +305,7 @@ export function QuickPunchDialog({ open, onOpenChange, onSuccess }: QuickPunchDi
       // Add breaks
       for (const brk of breaks) {
         if (!brk.startTime) continue;
-        const duration = brk.type === 'unpaid' ? 30 : 10;
-        const breakNotes = `${duration} minute ${brk.type} break`;
+        const breakNotes = storeBreakNotes(brk.type, storeLaborRules);
         
         punches.push({
           user_id: selectedEmployee,

@@ -3,6 +3,7 @@
  * Used by both PayrollReview (Time Tracking) and usePersonalPayData (My Wallet)
  * This is the SINGLE SOURCE OF TRUTH for all hours/pay calculations
  */
+import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
 
 export interface TimePunch {
   id: string;
@@ -159,7 +160,7 @@ export const calculateDayHours = (dayPunches: TimePunch[], showLive = false): nu
     const clockOutTime = endTime.getTime();
     const shiftBreaks = sortedPunches.filter(p =>
       p.punch_type === 'break_start' &&
-      p.notes?.includes('30 minute') &&
+      isUnpaidBreakNote(p.notes) &&
       new Date(p.punch_time).getTime() > clockInTime &&
       new Date(p.punch_time).getTime() < clockOutTime
     );

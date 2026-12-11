@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
 
 
 interface DailyTipData {
@@ -115,10 +116,10 @@ export function useTipDistribution(
         if (!clockIn || !clockOut) return;
         
         const mealBreakStart = dayPunches.find((p: any) => 
-          p.punch_type === 'break_start' && p.notes?.includes('30 minute')
+          p.punch_type === 'break_start' && isUnpaidBreakNote(p.notes)
         );
         const mealBreakEnd = dayPunches.find((p: any) => 
-          p.punch_type === 'break_end' && p.notes?.includes('30 minute')
+          p.punch_type === 'break_end' && isUnpaidBreakNote(p.notes)
         );
         
         let hours = (new Date(clockOut.punch_time).getTime() - new Date(clockIn.punch_time).getTime()) / 3600000;
@@ -142,10 +143,10 @@ export function useTipDistribution(
               new Date(otherClockIn.punch_time).getTime()) / 3600000;
             
             const otherBreakStart = otherDayPunches.find((p: any) => 
-              p.punch_type === 'break_start' && p.notes?.includes('30 minute')
+              p.punch_type === 'break_start' && isUnpaidBreakNote(p.notes)
             );
             const otherBreakEnd = otherDayPunches.find((p: any) => 
-              p.punch_type === 'break_end' && p.notes?.includes('30 minute')
+              p.punch_type === 'break_end' && isUnpaidBreakNote(p.notes)
             );
             
             if (otherBreakStart && otherBreakEnd) {
