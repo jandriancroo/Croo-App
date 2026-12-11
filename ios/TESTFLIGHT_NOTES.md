@@ -6,6 +6,10 @@ Croo Builder's Ship button shows this for editing, posts it to TestFlight, then 
 
 ## Next build
 
+## Build 33 · Dec 11, 2026
+
+Bug fixes and improvements.
+
 ## Build 30 · Dec 6, 2026
 
 What's new:
