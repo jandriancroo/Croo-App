@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -8,7 +9,7 @@ import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from '@/utils/timezoneUtils';
-import { must, recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
+import { recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
 import { buildEditShifts, sortPunches, formatPunchHHmm } from './editShiftModel';
 import { applyBreakPatch, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
@@ -213,24 +214,25 @@ export function EditShiftForm({
         }
       }
 
-      for (const u of plan.updates) {
-        const { id, ...patch } = u;
-        must(await supabase.from('time_punches').update({ ...patch, edited_by: currentUserId, edited_at: now }).eq('id', id));
-      }
-      for (const ins of plan.inserts) {
-        must(await supabase.from('time_punches').insert({ ...ins, user_id: userId, location_id: locationId, created_by: currentUserId }));
-      }
-      for (const id of plan.deleteIds) {
-        must(await supabase.from('time_punches').delete().eq('id', id));
-      }
+      // One database call: every insert, update and delete commits together or not at all.
+      const { error: saveError } = await supabase.rpc('save_shift_edits', {
+        p_location_id: locationId,
+        p_user_id: userId,
+        p_expected: [],
+        p_window_from: null as unknown as string,
+        p_window_to: null as unknown as string,
+        p_inserts: plan.inserts as unknown as Json,
+        p_updates: plan.updates as unknown as Json,
+        p_delete_ids: plan.deleteIds,
+      });
+      if (saveError) throw saveError;
 
       toast.success('Shift updated');
       onSave();
     } catch (error) {
       console.error('[EditShiftForm] save failed', error);
-      toast.error(friendlyPunchError(error));
-      // Some rows may have saved before the failure — reload so the screen shows the truth.
-      onSave();
+      // Nothing was saved (the save is all-or-nothing): keep the dialog open with the manager's edits.
+      toast.error(friendlyPunchError(error), { duration: 8000 });
     } finally {
       setSaving(false);
     }

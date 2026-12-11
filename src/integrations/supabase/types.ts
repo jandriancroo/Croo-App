@@ -19790,6 +19790,19 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      save_shift_edits: {
+        Args: {
+          p_delete_ids: string[]
+          p_expected: Json
+          p_inserts: Json
+          p_location_id: string
+          p_updates: Json
+          p_user_id: string
+          p_window_from: string
+          p_window_to: string
+        }
+        Returns: Json
+      }
       save_promo_tracker: {
         Args: {
           _brand_id: string
