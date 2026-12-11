@@ -2,6 +2,7 @@ import { formatHours } from '@/lib/timeTracking/serverHours';
 import { ReactNode, useState } from 'react';
 import { OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/punchBreaks';
 import { Calendar, Check, Coffee } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 /* ── Shared visual primitives for the Time / punch approval screen ─────────
    Presentation only. All data shaping stays in the calling views.        */
@@ -24,6 +25,8 @@ export type PunchFlagTone = 'warning' | 'danger' | 'info';
 export interface PunchFlag {
   label: string;
   tone: PunchFlagTone;
+  /** When set the chip is a button that opens this content in a popover (e.g. the edit history). */
+  detail?: ReactNode;
 }
 
 export type PunchApproveState = 'approved' | 'pending' | 'open';
@@ -219,11 +222,36 @@ function FlagChips({ flags }: { flags: PunchFlag[] }) {
   if (flags.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {flags.map((f, i) => (
-        <span key={i} className={`punch-flag punch-flag--${f.tone}`}>
-          {f.label}
-        </span>
-      ))}
+      {flags.map((f, i) =>
+        f.detail ? (
+          <Popover key={i}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={`punch-flag punch-flag--${f.tone} cursor-pointer underline decoration-dotted underline-offset-2`}
+                aria-label={`${f.label} — tap to see the edits`}
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                {f.label}
+              </button>
+            </PopoverTrigger>
+            {/* The popover renders in a portal but React events still bubble to the row: stop them. */}
+            <PopoverContent
+              align="start"
+              className="w-80 max-h-80 overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              {f.detail}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <span key={i} className={`punch-flag punch-flag--${f.tone}`}>
+            {f.label}
+          </span>
+        ),
+      )}
     </div>
   );
 }

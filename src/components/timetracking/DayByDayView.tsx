@@ -16,6 +16,7 @@ import { buildBreaksFromPunches } from '@/lib/timeTracking/punchBreaks';
 import { sumServerHours } from '@/lib/timeTracking/serverHours';
 import { chipsFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { TheoDayLine, useTheoDayInsights } from './TheoDayLine';
+import { editedFlagFor } from './editedFlag';
 
 interface DayByDayViewProps {
   filteredCards: any[];
@@ -60,8 +61,6 @@ export function DayByDayView({
     hasBreakViolation: boolean;
     hasOpenShift: boolean;
     flagRows: ShiftFlagRow[];
-    hasManualEdit: boolean;
-    editedByName: string | null;
     scheduledShift: any;
   }[]> = new Map();
 
@@ -98,10 +97,6 @@ export function DayByDayView({
       const hasBreakViolation = flags.hasBreakViolation;
       const hasOpenShift = flags.hasOpenShift;
       
-      // Check if any punch was manually edited (use edited_by_name already attached by PayrollReview)
-      const editedPunch = dayPunches.find((p: any) => p.edited_by);
-      const hasManualEdit = !!editedPunch;
-      const editedByName = editedPunch?.edited_by_name?.split(' ')[0] || null;
       
       const scheduledShift = card.shiftsByDate?.get(day);
 
@@ -118,8 +113,6 @@ export function DayByDayView({
         hasBreakViolation,
         hasOpenShift,
         flagRows: flags.flags,
-        hasManualEdit,
-        editedByName,
         scheduledShift,
       });
     });
@@ -204,7 +197,8 @@ export function DayByDayView({
             {sortedEntries.map((entry) => {
               const isApproving = entry.dayPunches.some((p: any) => approvingPunchIds.has(p.id));
               const flags: PunchFlag[] = chipsFor(entry.flagRows);
-              if (entry.hasManualEdit) flags.push({ label: `Edited${entry.editedByName ? ` by ${entry.editedByName}` : ''}`, tone: 'info' });
+              const editedFlag = editedFlagFor(entry.dayPunches, timezone, entry.profile.id, currentLocationId);
+              if (editedFlag) flags.push(editedFlag);
 
               return (
                 <PunchRow

@@ -873,7 +873,8 @@ export function usePayrollData() {
           const createdByName = punch.created_by && punch.created_by !== profile.id
             ? creatorMap.get(punch.created_by) || null
             : null;
-          const editedByName = punch.edited_by && punch.edited_by !== profile.id
+          // Always name the editor, including when someone edits their own card (Joey, Nov 25).
+          const editedByName = punch.edited_by
             ? creatorMap.get(punch.edited_by) || null
             : null;
           punchesByDay[day].push({ ...punch, created_by_name: createdByName, edited_by_name: editedByName });

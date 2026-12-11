@@ -17,6 +17,7 @@ import { chipsFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { buildBreaksFromPunches } from '@/lib/timeTracking/punchBreaks';
 import { sumServerHours } from '@/lib/timeTracking/serverHours';
+import { editedFlagFor } from './editedFlag';
 
 interface DesktopTimeTrackingTableProps {
   filteredCards: any[];
@@ -175,6 +176,8 @@ export function DesktopTimeTrackingTable({
                   const isApproving = dayPunches.some((p: any) => approvingPunchIds.has(p.id));
 
                   const flags: PunchFlag[] = chipsFor(dayFlags.flags);
+                  const editedFlag = editedFlagFor(dayPunches, timezone, card.profile.id, currentLocationId);
+                  if (editedFlag) flags.push(editedFlag);
 
                   return (
                     <PunchRow
