@@ -1,6 +1,6 @@
 import { preferencesLink } from "@/components/availability/SchedulingPreferencesSection";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, EyeOff } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   HOURS_STATUS_LABEL,
@@ -58,6 +58,8 @@ interface EmployeeHoursPopoverProps {
   /** Same rule as access to /users (manager/admin and up). Hides the View profile footer otherwise. */
   canViewProfile: boolean;
   onViewProfile: () => void;
+  /** RC-115: hide this employee's row on the grid for the current store + week (this browser only). Omit to hide the button. */
+  onHideThisWeek?: () => void;
 }
 
 const hrs = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -89,6 +91,7 @@ export function EmployeeHoursPopover({
   canSetMinMax,
   canViewProfile,
   onViewProfile,
+  onHideThisWeek,
 }: EmployeeHoursPopoverProps) {
   const status = hoursStatus(scheduled, min, max);
   const geo = rangeBarGeometry(scheduled, min, max);
@@ -209,12 +212,28 @@ export function EmployeeHoursPopover({
         </>
       )}
 
-      {canViewProfile && (
-        <div className="-mx-4 mt-3 border-t px-4 pt-3 flex items-center">
-          <button type="button" onClick={onViewProfile} className={`${LINK_CLASS} text-sm`} data-testid="view-profile-link">
-            View profile
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </button>
+      {(canViewProfile || onHideThisWeek) && (
+        <div className="-mx-4 mt-3 border-t px-4 pt-3 flex items-center justify-between gap-3">
+          {onHideThisWeek ? (
+            <button
+              type="button"
+              onClick={onHideThisWeek}
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline underline-offset-2 whitespace-nowrap"
+              title="Hide this row from your view for this week only. Shifts and labor totals stay the same."
+              data-testid="hide-this-week-button"
+            >
+              <EyeOff className="h-4 w-4" aria-hidden />
+              Hide this week
+            </button>
+          ) : (
+            <span />
+          )}
+          {canViewProfile && (
+            <button type="button" onClick={onViewProfile} className={`${LINK_CLASS} text-sm whitespace-nowrap`} data-testid="view-profile-link">
+              View profile
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </button>
+          )}
         </div>
       )}
     </div>
