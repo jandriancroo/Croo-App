@@ -13,8 +13,8 @@ export interface DeletePunchesDeps {
   hasLocationAccess: (locationId: string) => Promise<boolean>;
   /** Each punch's OWN location_id, read with the service client. */
   lookupPunches: (ids: string[]) => Promise<{ id: string; location_id: string | null }[]>;
-  /** Delete exactly these ids (only called after every check passed). */
-  deletePunches: (ids: string[], locationIds: string[]) => Promise<void>;
+  /** Delete exactly these ids (only called after every check passed). Returns how many rows went. */
+  deletePunches: (ids: string[], locationIds: string[]) => Promise<number | void>;
 }
 
 export interface DeletePunchesResult {
@@ -56,6 +56,15 @@ export async function runDeletePunches(body: any, deps: DeletePunchesDeps): Prom
     if (!(await deps.hasLocationAccess(loc))) return { status: 403, body: { error: "Forbidden" } };
   }
 
-  await deps.deletePunches(ids, locations as string[]);
-  return { status: 200, body: { success: true, deleted: ids.length, deleted_ids: ids } };
+  const n = await deps.deletePunches(ids, locations as string[]);
+  return { status: 200, body: { success: true, deleted: typeof n === "number" ? n : ids.length, deleted_ids: ids } };
+}
+
+/**
+ * Arguments for public.delete_time_punches_as (migration 0141). The database function stamps
+ * _actor_id (the signed-in manager who asked) on every punch-history row the delete writes.
+ */
+export function deletePunchesRpcArgs(actorId: string, ids: string[], locationIds: string[]) {
+  if (!isUuid(actorId)) throw new Error("actor id must be a valid id");
+  return { _actor_id: actorId, _location_ids: locationIds, _punch_ids: ids };
 }
