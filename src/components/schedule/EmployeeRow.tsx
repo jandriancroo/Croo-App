@@ -100,6 +100,8 @@ interface EmployeeRowProps {
   sectionStationId?: string | null;
   /** Opens the employee profile dialog as an overlay on the schedule (instead of navigating to /users). */
   onOpenProfile?: (profile: Profile) => void;
+  /** RC-115: when given, the hours popover shows "Hide this week" for this employee. */
+  onHideThisWeek?: (profileId: string) => void;
 }
 
 /** Station mode shows one person in several sections, so drag/drop and popup ids carry the section. */
@@ -142,6 +144,7 @@ function EmployeeRowComponent({
   stations,
   sectionStationId,
   onOpenProfile,
+  onHideThisWeek,
 }: EmployeeRowProps) {
   const idSuffix = rowIdSuffix(sectionStationId);
 
@@ -285,6 +288,10 @@ function EmployeeRowComponent({
               setHoursPopoverOpen(false);
               if (onOpenProfile) onOpenProfile(profile);
             }}
+            onHideThisWeek={onHideThisWeek ? () => {
+              setHoursPopoverOpen(false);
+              onHideThisWeek(profile.id);
+            } : undefined}
           />
         </PopoverContent>
         </Popover> : <span className="text-sm font-medium text-muted-foreground">Unassigned</span>}

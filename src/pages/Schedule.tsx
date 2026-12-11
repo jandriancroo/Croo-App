@@ -59,6 +59,9 @@ import { ScheduleProfileOverlay } from "@/components/schedule/ScheduleProfileOve
 import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
 import { useStoreClosures } from "@/hooks/useStoreClosures";
 import { closureReason, STORE_CLOSED_LABEL } from "@/lib/storeClosures";
+import { useScheduleHiddenEmployees } from "@/lib/scheduleHiddenEmployees";
+import { HiddenEmployeesPill } from "@/components/schedule/HiddenEmployeesPill";
+import { getDisplayName } from "@/utils/displayName";
 export default function Schedule() {
   const navigate = useNavigate();
   const phoneLayout = useIsMobile();
@@ -80,6 +83,10 @@ export default function Schedule() {
   } = data;
   // Store Closures (RC-110): gray + label only; scheduling and punches still work on a closed day.
   const { closures: storeClosures } = useStoreClosures(currentLocation?.id);
+  // RC-115 "Hide employee this week": browser-local view preference per store + week. Only hides rows on
+  // this grid; profiles/shifts (labor totals, hours, labor %, copy week) are never filtered by it.
+  const hiddenWeekKey = format(currentWeekStart, "yyyy-MM-dd");
+  const { hiddenIds, hideEmployee, showEmployee, showAll: showAllHidden } = useScheduleHiddenEmployees(currentLocation?.id, hiddenWeekKey);
 
   // Deep link (?location=&week=): read once per link, switch store if needed, then jump to the week.
   const [searchParams] = useSearchParams();
@@ -433,6 +440,15 @@ export default function Schedule() {
                 <Badge variant="outline" className="whitespace-nowrap hidden lg:flex text-xs font-bold uppercase tracking-[0.09em] text-muted-foreground">
                   {getWeekLabel().label}
                 </Badge>
+                {canEditSchedule && !isTeamMemberDesktopView && (
+                  <HiddenEmployeesPill
+                    employees={profiles
+                      .filter((p) => hiddenIds.has(p.id))
+                      .map((p) => ({ id: p.id, name: getDisplayName(p.full_name, p.nickname) }))}
+                    onShow={showEmployee}
+                    onShowAll={showAllHidden}
+                  />
+                )}
               </div>
               {canEditSchedule && (
                 <div className="flex items-start gap-1.5 flex-shrink-0">
@@ -655,6 +671,9 @@ export default function Schedule() {
                       {ROLE_ORDER.map((roleFilter) => {
                         const roleProfiles = scopedProfiles.filter(p => p.role === roleFilter);
                         if (roleProfiles.length === 0) return null;
+                        // RC-115: hide rows visually only; counts + hours below still use roleProfiles / shifts.
+                        const visibleRoleProfiles = roleProfiles.filter(p => !hiddenIds.has(p.id));
+                        if (visibleRoleProfiles.length === 0) return null;
                         const roleColorClass = ['super_admin', 'org_admin', 'admin'].includes(roleFilter)
                           ? 'bg-role-admin/5'
                           : ['shift_manager', 'shift_manager_in_training', 'manager'].includes(roleFilter)
@@ -676,8 +695,8 @@ export default function Schedule() {
                                 </button>
                               </CollapsibleTrigger>
                               <CollapsibleContent>
-                                <SortableContext items={roleProfiles.map(p => p.id)} strategy={verticalListSortingStrategy}>
-                                  {roleProfiles.map((profile) => (
+                                <SortableContext items={visibleRoleProfiles.map(p => p.id)} strategy={verticalListSortingStrategy}>
+                                  {visibleRoleProfiles.map((profile) => (
                                     <div key={profile.id} className="relative">
                                       <EmployeeRow
                                         profile={profile}
@@ -701,6 +720,7 @@ export default function Schedule() {
                                         onSmartTap={onSmartTap}
                                         onNewShift={onNewShiftFromCell}
                                       onOpenProfile={openProfileOverlay}
+                                      onHideThisWeek={hideEmployee}
                                       />
                                     </div>
                                   ))}
@@ -733,7 +753,10 @@ export default function Schedule() {
                     <>
                       {stationSections.map(({ station, rows, shifts: sectionShifts }) => {
                         const profilesIn = rows.map(r => r.person);
+                        // RC-115: visual only; employeeCount / totalHours keep the full section.
+                        const visibleProfilesIn = profilesIn.filter((p) => !hiddenIds.has(p.id));
                         const shiftsByPerson = new Map(rows.map(r => [r.person.id, r.shifts]));
+                        if (visibleProfilesIn.length === 0 && profilesIn.length > 0) return null;
                         return (
                           <StationGroupSection
                             key={station?.id ?? 'unassigned'}
@@ -741,8 +764,8 @@ export default function Schedule() {
                             employeeCount={profilesIn.length}
                             totalHours={calcHours(sectionShifts)}
                           >
-                            <SortableContext items={profilesIn.map(p => p.id + rowIdSuffix(station?.id ?? null))} strategy={verticalListSortingStrategy}>
-                              {profilesIn.map((profile: any) => (
+                            <SortableContext items={visibleProfilesIn.map((p) => p.id + rowIdSuffix(station?.id ?? null))} strategy={verticalListSortingStrategy}>
+                              {visibleProfilesIn.map((profile: any) => (
                                 <div key={profile.id} className="relative">
                                   <EmployeeRow
                                     profile={profile}
@@ -769,6 +792,7 @@ export default function Schedule() {
                                     stations={stations}
                                     sectionStationId={station?.id ?? null}
                                   onOpenProfile={openProfileOverlay}
+                                  onHideThisWeek={hideEmployee}
                                   />
                                 </div>
                               ))}
