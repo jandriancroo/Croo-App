@@ -7881,9 +7881,9 @@ export type Database = {
           meal_break_duration: number | null
           meal_break_hours: number | null
           meal_break_paid: boolean
-          meal_rule_pay_from: string | null
           meal_deadline_hours: number | null
           meal_rule_basis: string
+          meal_rule_pay_from: string | null
           meal_waiver_max_hours: number | null
           min_hours_between_shifts: number | null
           minor_rules: Json | null
@@ -7936,9 +7936,9 @@ export type Database = {
           meal_break_duration?: number | null
           meal_break_hours?: number | null
           meal_break_paid?: boolean
-          meal_rule_pay_from?: string | null
           meal_deadline_hours?: number | null
           meal_rule_basis?: string
+          meal_rule_pay_from?: string | null
           meal_waiver_max_hours?: number | null
           min_hours_between_shifts?: number | null
           minor_rules?: Json | null
@@ -7989,9 +7989,9 @@ export type Database = {
           meal_break_duration?: number | null
           meal_break_hours?: number | null
           meal_break_paid?: boolean
-          meal_rule_pay_from?: string | null
           meal_deadline_hours?: number | null
           meal_rule_basis?: string
+          meal_rule_pay_from?: string | null
           meal_waiver_max_hours?: number | null
           min_hours_between_shifts?: number | null
           minor_rules?: Json | null
@@ -9048,6 +9048,42 @@ export type Database = {
           },
         ]
       }
+      location_closures: {
+        Row: {
+          closure_date: string
+          created_at: string
+          created_by: string | null
+          id: string
+          label: string | null
+          location_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          closure_date: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string | null
+          location_id: string
+        }
+        Update: {
+          closure_date?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string | null
+          location_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_closures_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       location_google_review_items: {
         Row: {
           created_at: string
@@ -9133,6 +9169,39 @@ export type Database = {
             foreignKeyName: "location_google_reviews_location_id_fkey"
             columns: ["location_id"]
             isOneToOne: true
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      location_holiday_closures: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          holiday_key: string
+          id: string
+          location_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          holiday_key: string
+          id?: string
+          location_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          holiday_key?: string
+          id?: string
+          location_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "location_holiday_closures_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
             referencedRelation: "locations"
             referencedColumns: ["id"]
           },
@@ -15830,6 +15899,100 @@ export type Database = {
           },
         ]
       }
+      time_punch_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          actor_source: string
+          event_at: string
+          id: string
+          location_id: string | null
+          new_break_type: string | null
+          new_created_by: string | null
+          new_is_auto_punched_out: boolean | null
+          new_location_id: string | null
+          new_notes: string | null
+          new_punch_time: string | null
+          new_punch_type: string | null
+          new_shift_id: string | null
+          new_user_id: string | null
+          old_break_type: string | null
+          old_created_at: string | null
+          old_created_by: string | null
+          old_edited_at: string | null
+          old_edited_by: string | null
+          old_is_auto_punched_out: boolean | null
+          old_notes: string | null
+          old_punch_time: string | null
+          old_punch_type: string | null
+          old_shift_id: string | null
+          punch_id: string
+          txid: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          actor_source: string
+          event_at?: string
+          id?: string
+          location_id?: string | null
+          new_break_type?: string | null
+          new_created_by?: string | null
+          new_is_auto_punched_out?: boolean | null
+          new_location_id?: string | null
+          new_notes?: string | null
+          new_punch_time?: string | null
+          new_punch_type?: string | null
+          new_shift_id?: string | null
+          new_user_id?: string | null
+          old_break_type?: string | null
+          old_created_at?: string | null
+          old_created_by?: string | null
+          old_edited_at?: string | null
+          old_edited_by?: string | null
+          old_is_auto_punched_out?: boolean | null
+          old_notes?: string | null
+          old_punch_time?: string | null
+          old_punch_type?: string | null
+          old_shift_id?: string | null
+          punch_id: string
+          txid?: number
+          user_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          actor_source?: string
+          event_at?: string
+          id?: string
+          location_id?: string | null
+          new_break_type?: string | null
+          new_created_by?: string | null
+          new_is_auto_punched_out?: boolean | null
+          new_location_id?: string | null
+          new_notes?: string | null
+          new_punch_time?: string | null
+          new_punch_type?: string | null
+          new_shift_id?: string | null
+          new_user_id?: string | null
+          old_break_type?: string | null
+          old_created_at?: string | null
+          old_created_by?: string | null
+          old_edited_at?: string | null
+          old_edited_by?: string | null
+          old_is_auto_punched_out?: boolean | null
+          old_notes?: string | null
+          old_punch_time?: string | null
+          old_punch_type?: string | null
+          old_shift_id?: string | null
+          punch_id?: string
+          txid?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       time_punches: {
         Row: {
           approved_at: string | null
@@ -17719,6 +17882,10 @@ export type Database = {
         Returns: Json
       }
       _is_shift_manager_plus: { Args: { _user_id: string }; Returns: boolean }
+      _is_store_closed: {
+        Args: { _date: string; _location_id: string }
+        Returns: boolean
+      }
       _labor_cache_refresh_from: {
         Args: { _from: string; _location_id: string }
         Returns: undefined
@@ -17890,6 +18057,7 @@ export type Database = {
           _date: string
           _live: boolean
           _location_id: string
+          _meal_rule_override?: boolean
           _new_rule?: boolean
         }
         Returns: {
@@ -18213,6 +18381,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      _store_closure_label: {
+        Args: { _date: string; _location_id: string }
+        Returns: string
+      }
+      _store_holiday_date: {
+        Args: { _holiday_key: string; _year: number }
+        Returns: string
+      }
       _store_labor: {
         Args: { _date: string; _live: boolean; _location_id: string }
         Returns: {
@@ -18350,6 +18526,7 @@ export type Database = {
           meal_break_paid: boolean
           meal_deadline_hours: number | null
           meal_rule_basis: string
+          meal_rule_pay_from: string | null
           meal_waiver_max_hours: number | null
           min_hours_between_shifts: number | null
           minor_rules: Json | null
@@ -18712,6 +18889,14 @@ export type Database = {
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
+      }
+      delete_time_punches_as: {
+        Args: {
+          _actor_id: string
+          _location_ids: string[]
+          _punch_ids: string[]
+        }
+        Returns: number
       }
       deny_shift_offer_claim: {
         Args: { _claimer_id: string; _offer_id: string }
@@ -19760,6 +19945,7 @@ export type Database = {
           meal_break_paid: boolean
           meal_deadline_hours: number | null
           meal_rule_basis: string
+          meal_rule_pay_from: string | null
           meal_waiver_max_hours: number | null
           min_hours_between_shifts: number | null
           minor_rules: Json | null
@@ -19877,6 +20063,7 @@ export type Database = {
           meal_break_paid: boolean
           meal_deadline_hours: number | null
           meal_rule_basis: string
+          meal_rule_pay_from: string | null
           meal_waiver_max_hours: number | null
           min_hours_between_shifts: number | null
           minor_rules: Json | null
