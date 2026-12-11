@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildShiftHoursMap, dayServerHours, cardServerHours, sumServerHours, headerHoursSuffix, posLaborNote, formatHours, buildEstimatedSet, dayHasEstimatedEnd } from './serverHours';
+import { buildShiftHoursMap, dayServerHours, cardServerHours, sumServerHours, headerHoursSuffix, posLaborNote, formatHours, buildEstimatedSet, dayHasEstimatedEnd, approvalTallyByDate } from './serverHours';
 
 let clock = Date.parse('2026-12-08T16:00:00Z');
 const at = () => new Date((clock += 3600_000)).toISOString();
@@ -89,5 +89,24 @@ describe('Fix C: Estimated label (display only)', () => {
     expect(dayHasEstimatedEnd([ci('z')], est)).toBe(false);
     expect(dayHasEstimatedEnd([ci('a')], null)).toBe(false);
     expect(dayServerHours([ci('a')], buildShiftHoursMap(rows))).toBe(6);
+  });
+});
+
+describe('Fix I: approval counts come from the server shift list', () => {
+  it('one count per server shift (zero-hour included), approved only when the whole day is approved', () => {
+    const a = { ...ci('a'), approved_at: 'x' };
+    const aOut = { ...co('ao'), approved_at: 'x' };
+    const b = { ...ci('b'), approved_at: 'x' };
+    const bOut = co('bo'); // not approved
+    const tally = approvalTallyByDate(
+      [
+        { clock_in_punch_id: 'a', business_date: '2026-12-08' },
+        { clock_in_punch_id: 'b', business_date: '2026-12-08' },
+        { clock_in_punch_id: 'zero', business_date: '2026-12-09' }, // 0 h shift still counts
+      ],
+      [[a, aOut], [b, bOut], [ci('zero')]],
+    );
+    expect(tally.get('2026-12-08')).toEqual({ total: 2, approved: 1 });
+    expect(tally.get('2026-12-09')).toEqual({ total: 1, approved: 0 });
   });
 });

@@ -86,6 +86,30 @@ export function cardServerHours(punchesByDay: Record<string, any[]> | null | und
   return sumServerHours(Object.values(punchesByDay || {}).map((d) => dayServerHours(d, map)));
 }
 
+/**
+ * Approval counts per business date from the SERVER shift list (labor_shifts rows): one per shift,
+ * zero-hour shifts included; approved when every punch of the day bucket holding its clock-in is approved.
+ */
+export function approvalTallyByDate(
+  serverRows: { clock_in_punch_id?: string | null; business_date?: string | null }[] | null | undefined,
+  dayBuckets: any[][],
+): Map<string, { total: number; approved: number }> {
+  const dayByClockIn = new Map<string, any[]>();
+  dayBuckets.forEach((dayPunches) => (dayPunches || []).forEach((p: any) => {
+    if (p?.punch_type === 'clock_in' && p.id) dayByClockIn.set(p.id, dayPunches);
+  }));
+  const out = new Map<string, { total: number; approved: number }>();
+  (serverRows || []).forEach((row) => {
+    if (!row?.clock_in_punch_id || !row.business_date) return;
+    const dayPunches = dayByClockIn.get(row.clock_in_punch_id);
+    const tally = out.get(row.business_date) || { total: 0, approved: 0 };
+    tally.total += 1;
+    if (dayPunches && dayPunches.every((p: any) => !!p.approved_at)) tally.approved += 1;
+    out.set(row.business_date, tally);
+  });
+  return out;
+}
+
 export const formatHours = (h: number | null | undefined, digits = 1): string => (h == null ? '—' : h.toFixed(digits));
 
 /** Suffix for the employee header total when any day/employee/flag filter is on. */
