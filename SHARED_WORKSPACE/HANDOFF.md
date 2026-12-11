@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's urgent ask (Joey Tapia My Timecard pay period, RC-113)] My Timecard now uses Time Tracking's store pay period — STATUS: BUILT on branch ryan/fix-my-timecard-pay-period; NOT merged, NOT published; no DB change, no punch touched
+- Bug: My Timecard (src/hooks/usePersonalPayData.tsx) had its own hardcoded biweekly anchor Nov 3, 2025, ignoring labor_rules.pay_period_start_date / pay_period_type. Palm Springs + Palm Desert anchor 2025-12-08 -> showed Nov 30 - Dec 13 instead of Dec 7 - Dec 20. Georgetown anchor 2026-07-19 -> would show Nov 30 - Dec 13 instead of Dec 6 - Dec 19. Stores with blank anchor were already right.
+- Fix: Time Tracking's generatePayPeriods math moved verbatim into src/lib/payPeriods/payPeriods.ts (buildPayPeriods); usePayrollData.generatePayPeriods now calls it (same list, same order). New getStorePayPeriod(laborRules, timezone, periodOffset) picks current/previous from that list. usePersonalPayData reads pay_period_type + pay_period_start_date from the same labor_rules row it already read, and calls getStorePayPeriod. Dashboard personal pay-period widgets (personal_hours_payroll / personal_pay_payroll, also Apple Watch metrics) use the same hook, so they are fixed too.
+- Tests: src/lib/payPeriods/payPeriods.test.ts (11).
+- Not touched: punch clock, time_punches writes, hours/OT/pay math, DB.
+- Undo: git revert the commit once merged; display/read only.
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go ([t3759u] scope, [t3765u] holiday list)] Store Closures (RC-110) — STATUS: BUILT + merged to main; NOT published; migration 0143 NOT APPLIED; ready for review. Salary stays on hold until this ships.
 - Branch ryan/store-closures (merged to main with --no-ff). Written in git by Ryan; Lovable not touched.
 - DB (NOT APPLIED): drizzle/migrations/0143_store_closures.sql, undo SHARED_WORKSPACE/undo/0143_store_closures.down.sql. Additive only, idempotent.

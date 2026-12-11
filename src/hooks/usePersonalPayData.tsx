@@ -15,6 +15,7 @@ import {
   type LaborRules 
 } from '@/utils/payrollCalculations';
 import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
+import { getStorePayPeriod } from '@/lib/payPeriods/payPeriods';
 
 export interface ShiftEntry {
   date: string;
@@ -46,41 +47,13 @@ interface TimePunch {
   notes: string | null;
 }
 
-// Baseline for pay periods: Nov 3, 2025 (Monday)
-const PAY_PERIOD_BASELINE = new Date(2025, 10, 3);
-
-export function getPayPeriodDates(periodOffset: number = 0, timezone: string = 'America/Los_Angeles'): { start: Date; end: Date; startStr: string; endStr: string } {
-  const now = new Date();
-  const zonedNow = toZonedTime(now, timezone);
-  
-  // Calculate days since baseline
-  const daysSinceBaseline = Math.floor((zonedNow.getTime() - PAY_PERIOD_BASELINE.getTime()) / (1000 * 60 * 60 * 24));
-  
-  // Each pay period is 14 days
-  const periodsElapsed = Math.floor(daysSinceBaseline / 14) + periodOffset;
-  
-  // Calculate period start
-  const periodStart = new Date(PAY_PERIOD_BASELINE);
-  periodStart.setDate(PAY_PERIOD_BASELINE.getDate() + (periodsElapsed * 14));
-  
-  const periodEnd = new Date(periodStart);
-  periodEnd.setDate(periodStart.getDate() + 13);
-  
-  return {
-    start: periodStart,
-    end: periodEnd,
-    startStr: formatTZ(periodStart, 'yyyy-MM-dd', { timeZone: timezone }),
-    endStr: formatTZ(periodEnd, 'yyyy-MM-dd', { timeZone: timezone }),
-  };
-}
-
 export function usePersonalPayData(periodOffset: number = 0) {
   const { user } = useAuth();
   const { currentLocation } = useLocation();
   const { timezone } = useLocationTimezone();
 
   return useQuery({
-    queryKey: ['personal-pay-data', user?.id, currentLocation?.id, periodOffset],
+    queryKey: ['personal-pay-data', user?.id, currentLocation?.id, periodOffset, timezone],
     queryFn: async (): Promise<PersonalPayData | null> => {
       if (!user?.id || !currentLocation?.id) return null;
 
@@ -96,12 +69,19 @@ export function usePersonalPayData(periodOffset: number = 0) {
 
       const hourlyWage = Number(wageValue) || 0;
 
-      // Fetch labor rules for OT thresholds (passed to shared utility)
-      const { data: laborRules } = await supabase
+      // Fetch labor rules for OT thresholds (passed to shared utility) and the store's
+      // pay period setting (same labor_rules columns Time Tracking reads).
+      const { data: laborRules, error: laborRulesError } = await supabase
         .from('labor_rules')
-        .select('daily_overtime_threshold, daily_double_time_threshold, weekly_overtime_threshold, overtime_multiplier, double_time_multiplier')
+        .select('daily_overtime_threshold, daily_double_time_threshold, weekly_overtime_threshold, overtime_multiplier, double_time_multiplier, pay_period_type, pay_period_start_date')
         .eq('location_id', currentLocation.id)
         .maybeSingle();
+
+      if (laborRulesError) {
+        // Without the store's pay period setting we cannot show the right period; don't guess.
+        console.error('[usePersonalPayData] Error fetching labor rules:', laborRulesError);
+        return null;
+      }
 
       // Fetch location hours for dynamic cutoff calculation
       const { data: locationHours } = await supabase
@@ -125,8 +105,9 @@ export function usePersonalPayData(periodOffset: number = 0) {
       const weekStartStr = formatTZ(weekStart, 'yyyy-MM-dd', { timeZone: timezone });
       const weekEndStr = formatTZ(addDays(weekEnd, 1), 'yyyy-MM-dd', { timeZone: timezone }); // Include full Sunday
       
-      // Calculate pay period dates using shared function
-      const payPeriod = getPayPeriodDates(periodOffset, timezone);
+      // Pay period dates from the same source of truth Time Tracking uses
+      // (store's pay_period_type + pay_period_start_date).
+      const payPeriod = getStorePayPeriod(laborRules, timezone, periodOffset);
       const payPeriodStartStr = payPeriod.startStr;
       const payPeriodEndStr = formatTZ(addDays(payPeriod.end, 1), 'yyyy-MM-dd', { timeZone: timezone }); // day after end for < comparison
 

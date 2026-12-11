@@ -27,6 +27,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
 import { toast } from 'sonner';
 import { displayEmployeeName } from '@/utils/displayName';
+import { buildPayPeriods } from '@/lib/payPeriods/payPeriods';
 
 /** Export-row name map from timeCards profiles (deleted people → "Former employee, <name>"). */
 export function buildPayrollNameById(timeCards: any[] | null | undefined): Record<string, string> {
@@ -44,7 +45,6 @@ export function payrollExportName(r: { user_id: string; full_name?: string | nul
 import {
   toISOStringInTimezone,
   formatDateTimeInTimezone,
-  getStartOfTodayInTimezone,
   getDateInTimezone,
   parseDateStringInTimezone,
   getEndOfDateStringInTimezone,
@@ -420,135 +420,10 @@ export function usePayrollData() {
   }, [visiblePeriodCount]);
 
   const generatePayPeriods = async () => {
-    const today = getStartOfTodayInTimezone(timezone);
-    const periods: any[] = [];
+    // Period dates come from the shared pay-period source of truth
+    // (src/lib/payPeriods/payPeriods.ts), also used by My Timecard.
+    const periods = buildPayPeriods(laborRules, timezone);
 
-    const payPeriodType = laborRules?.pay_period_type || 'biweekly';
-    const baseStartDateStr = laborRules?.pay_period_start_date || '2025-11-03';
-    const baseStart = parseDateStringInTimezone(baseStartDateStr, timezone);
-
-    // DST-safe: add days using pure calendar arithmetic on date strings
-    // This avoids addDays/addWeeks which use 24h ms increments and break on DST boundaries
-    const addCalendarDays = (dateStr: string, days: number): string => {
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const result = new Date(Date.UTC(y, m - 1, d + days));
-      return `${result.getUTCFullYear()}-${String(result.getUTCMonth() + 1).padStart(2, '0')}-${String(result.getUTCDate()).padStart(2, '0')}`;
-    };
-
-    const makeLabel = (startDateStr: string, endDateStr: string) => {
-      const startLabel = formatDateTimeInTimezone(
-        parseDateStringInTimezone(startDateStr, timezone),
-        timezone,
-        { weekday: 'short', month: 'short', day: 'numeric' }
-      );
-      const endLabel = formatDateTimeInTimezone(
-        parseDateStringInTimezone(endDateStr, timezone),
-        timezone,
-        { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }
-      );
-      return `${startLabel} - ${endLabel}`;
-    };
-
-    // Dynamically calculate how many periods exist between base date and today
-    const daysSinceBase = Math.max(0, Math.floor((today.getTime() - baseStart.getTime()) / 86400000));
-
-    if (payPeriodType === 'weekly') {
-      const maxPeriods = Math.floor(daysSinceBase / 7) + 1;
-      for (let i = 0; i <= maxPeriods; i++) {
-        const startDateStr = addCalendarDays(baseStartDateStr, i * 7);
-        const endDateStr = addCalendarDays(startDateStr, 6);
-        const start = parseDateStringInTimezone(startDateStr, timezone);
-        const end = getEndOfDateStringInTimezone(endDateStr, timezone);
-
-        if (start <= today) {
-          periods.push({
-            start, end, startDate: startDateStr, endDate: endDateStr,
-            label: makeLabel(startDateStr, endDateStr),
-          });
-        }
-      }
-    } else if (payPeriodType === 'biweekly') {
-      const maxPeriods = Math.floor(daysSinceBase / 14) + 1;
-      for (let i = 0; i <= maxPeriods; i++) {
-        const startDateStr = addCalendarDays(baseStartDateStr, i * 14);
-        const endDateStr = addCalendarDays(startDateStr, 13);
-        const start = parseDateStringInTimezone(startDateStr, timezone);
-        const end = getEndOfDateStringInTimezone(endDateStr, timezone);
-
-        if (start <= today) {
-          periods.push({
-            start, end, startDate: startDateStr, endDate: endDateStr,
-            label: makeLabel(startDateStr, endDateStr),
-          });
-        }
-      }
-    } else if (payPeriodType === 'semimonthly') {
-      const currentYear = Number(getDateInTimezone(today, timezone).slice(0, 4));
-      const currentMonth = today.getMonth();
-
-      for (let monthOffset = -3; monthOffset <= 0; monthOffset++) {
-        const month = currentMonth + monthOffset;
-        const year = currentYear + Math.floor(month / 12);
-        const actualMonth = ((month % 12) + 12) % 12;
-        const mm = String(actualMonth + 1).padStart(2, '0');
-
-        const firstStartStr = `${year}-${mm}-01`;
-        const firstEndStr = `${year}-${mm}-15`;
-        const firstStart = parseDateStringInTimezone(firstStartStr, timezone);
-        const firstEnd = getEndOfDateStringInTimezone(firstEndStr, timezone);
-
-        if (firstStart <= today) {
-          periods.push({
-            start: firstStart, end: firstEnd,
-            startDate: firstStartStr, endDate: firstEndStr,
-            label: makeLabel(firstStartStr, firstEndStr),
-          });
-        }
-
-        const secondStartStr = `${year}-${mm}-16`;
-        const secondStart = parseDateStringInTimezone(secondStartStr, timezone);
-
-        const nextMonth = new Date(Date.UTC(year, actualMonth + 1, 1));
-        const lastDay = new Date(Date.UTC(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth(), 0));
-        const lastDayStr = `${lastDay.getUTCFullYear()}-${String(lastDay.getUTCMonth() + 1).padStart(2, '0')}-${String(lastDay.getUTCDate()).padStart(2, '0')}`;
-        const secondEnd = getEndOfDateStringInTimezone(lastDayStr, timezone);
-
-        if (secondStart <= today) {
-          periods.push({
-            start: secondStart, end: secondEnd,
-            startDate: secondStartStr, endDate: lastDayStr,
-            label: makeLabel(secondStartStr, lastDayStr),
-          });
-        }
-      }
-    } else if (payPeriodType === 'monthly') {
-      const currentYear = Number(getDateInTimezone(today, timezone).slice(0, 4));
-      const currentMonth = today.getMonth();
-
-      for (let monthOffset = -3; monthOffset <= 0; monthOffset++) {
-        const month = currentMonth + monthOffset;
-        const year = currentYear + Math.floor(month / 12);
-        const actualMonth = ((month % 12) + 12) % 12;
-        const mm = String(actualMonth + 1).padStart(2, '0');
-
-        const startDateStr = `${year}-${mm}-01`;
-        const start = parseDateStringInTimezone(startDateStr, timezone);
-
-        const nextMonth = new Date(Date.UTC(year, actualMonth + 1, 1));
-        const lastDay = new Date(Date.UTC(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth(), 0));
-        const endDateStr = `${lastDay.getUTCFullYear()}-${String(lastDay.getUTCMonth() + 1).padStart(2, '0')}-${String(lastDay.getUTCDate()).padStart(2, '0')}`;
-        const end = getEndOfDateStringInTimezone(endDateStr, timezone);
-
-        if (start <= today) {
-          periods.push({
-            start, end, startDate: startDateStr, endDate: endDateStr,
-            label: makeLabel(startDateStr, endDateStr),
-          });
-        }
-      }
-    }
-
-    periods.reverse();
     setPayPeriods(periods);
     await fetchPeriodSummaries(periods.slice(0, visiblePeriodCount + 1));
 
