@@ -128,3 +128,23 @@ describe('Fix B: Save never deletes a break tap the manager did not remove', () 
     expect(plan.deleteIds).toEqual(['bs']);
   });
 });
+
+describe('Fix F: paid/unpaid on a doubled break changes every copy', () => {
+  it('collapsed double-tapped break switched unpaid -> paid updates notes on every start and end copy', () => {
+    const doubled = [
+      p('in', 'clock_in', `${DAY}T09:00:17`),
+      p('s1', 'break_start', `${DAY}T12:00:10`, '30 minute unpaid break'),
+      p('s2', 'break_start', `${DAY}T12:00:40`, '30 minute unpaid break'),
+      p('e1', 'break_end', `${DAY}T12:30:05`, '30 minute unpaid break'),
+      p('e2', 'break_end', `${DAY}T12:30:33`, '30 minute unpaid break'),
+      p('out', 'clock_out', `${DAY}T17:00:59`),
+    ];
+    const st = openForm(doubled);
+    expect(st[0].breaks).toHaveLength(1); // one visible line carrying all four taps
+    st[0].breaks = st[0].breaks.map((b) => ({ ...b, type: 'paid' as const }));
+    const plan = buildShiftSavePlan({ dayPunches: doubled, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.updates.map((u) => u.id).sort()).toEqual(['e1', 'e2', 's1', 's2']);
+    expect(plan.updates.every((u) => u.notes === '10 minute paid break' && u.punch_time === undefined)).toBe(true);
+    expect(plan.deleteIds).toEqual([]);
+  });
+});

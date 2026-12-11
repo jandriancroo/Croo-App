@@ -129,8 +129,9 @@ export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
         if (timeChanged(brk.id, brk.startTime, byId, timezone)) upd(brk.id, { punch_time: at(brk.id, brk.startTime, startDate) });
         const origType = breakTypeFromNotes(byId.get(brk.id)?.notes);
         if (origType !== brk.type) {
-          upd(brk.id, { notes });
-          if (brk.endId && byId.get(brk.endId)?.punch_type === 'break_end') upd(brk.endId, { notes });
+          // Paid/unpaid applies to the whole line: the visible taps AND every hidden duplicate copy.
+          [brk.id, ...(brk.dupStartIds || [])].forEach((id) => { if (byId.get(id)?.punch_type === 'break_start') upd(id, { notes }); });
+          [brk.endId, ...(brk.dupEndIds || [])].forEach((id) => { if (id && byId.get(id)?.punch_type === 'break_end') upd(id, { notes }); });
         }
       } else {
         inserts.push({ punch_type: 'break_start', punch_time: at(undefined, brk.startTime, startDate), notes, shift_id: shift.shiftId || null });
