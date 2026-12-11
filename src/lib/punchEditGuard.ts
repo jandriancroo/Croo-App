@@ -70,17 +70,19 @@ export function must<T extends { error: any }>(res: T): T {
 }
 
 /** Friendly text for the database duplicate guard and other save errors. */
-export function friendlyPunchError(err: any, fallback = 'Something went wrong saving punches. Nothing was marked as updated — please refresh and check.'): string {
+export function friendlyPunchError(err: any, fallback = 'Something went wrong saving punches. Nothing was saved — your edits are still here, try again.'): string {
   const msg = String(err?.message || err || '');
   if (msg.includes('DUPLICATE_CLOCK_OUT')) return 'This shift already has a clock-out. Edit that one instead of adding another.';
   if (msg.includes('DUPLICATE_BREAK')) return 'That break overlaps one already on this shift. Edit the existing break instead.';
-  if (/permission|row-level security|42501/i.test(msg)) return "You don't have permission to change these punches.";
+  if (/FORBIDDEN|permission|row-level security|42501/i.test(msg)) return "You don't have permission to change these punches.";
+  if (msg.includes('STALE_SHIFT')) return STALE_SHIFT_MESSAGE;
+  if (msg.includes('INVALID_PUNCH')) return 'Some of these punches no longer belong to this shift. Nothing was saved — please reopen the shift and try again.';
   return msg ? `${fallback} (${msg})` : fallback;
 }
 
-/** Tell every manager punch view to reload (schedule clocked-in status, shift flags, payroll hours). */
+/** Tell every manager punch view to reload (schedule clocked-in status, shift flags, payroll hours, Time Tracking server hours). */
 export function invalidatePunchViews(queryClient: QueryClient) {
-  for (const key of ['schedule-punches', 'shift-flags', 'payroll-hours', 'labor-cache-today', 'active-punches']) {
+  for (const key of ['schedule-punches', 'shift-flags', 'payroll-hours', 'labor-cache-today', 'active-punches', 'labor-shift-hours']) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
 }

@@ -133,6 +133,18 @@ export function PunchWeekBand({
 
 /* ── Small pieces ───────────────────────────────────────────────────────── */
 
+/** Shown next to hours when the shift's end time is a server estimate (no clock-out). */
+export function EstimatedBadge() {
+  return (
+    <span
+      title="End time is estimated (no clock-out)"
+      className="ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+    >
+      Estimated
+    </span>
+  );
+}
+
 function ScheduledBadge({
   start,
   end,
@@ -231,6 +243,8 @@ export interface PunchRowProps {
   breaks: PunchBreakInfo[];
   flags: PunchFlag[];
   hours: number | null;
+  /** Server estimated this shift's end (forgotten clock-out): show an "Estimated" label. Display only. */
+  estimated?: boolean;
   state: PunchApproveState;
   isApproving?: boolean;
   approvedLabel?: string;
@@ -251,6 +265,7 @@ export function PunchRow({
   breaks,
   flags,
   hours,
+  estimated,
   state,
   isApproving,
   approvedLabel = 'Approved',
@@ -288,7 +303,7 @@ export function PunchRow({
             <span className="punch-m-primary truncate text-[16px] font-bold text-foreground">{primary}</span>
             {secondary && <span className="punch-num punch-m-secondary shrink-0 text-[13px] font-semibold text-muted-foreground">{secondary}</span>}
           </span>
-          <span className="punch-num punch-m-hours shrink-0 text-[16px] font-bold text-foreground">{formatHours(hours)}</span>
+          <span className="punch-num punch-m-hours shrink-0 text-[16px] font-bold text-foreground">{formatHours(hours)}{estimated && <EstimatedBadge />}</span>
         </div>
         <div className="mt-1 punch-mobile-badge">
           <div className="flex flex-col items-start gap-1">
@@ -343,7 +358,7 @@ export function PunchRow({
 
       {/* Hours */}
       <div className="punch-cell punch-from-md justify-end">
-        <span className="punch-num text-[16px] font-bold text-foreground">{formatHours(hours)}</span>
+        <span className="punch-num text-[16px] font-bold text-foreground">{formatHours(hours)}{estimated && <EstimatedBadge />}</span>
       </div>
 
       {/* Approve — full-height last column */}

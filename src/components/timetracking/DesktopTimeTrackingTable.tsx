@@ -26,7 +26,9 @@ interface DesktopTimeTrackingTableProps {
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
   /** Server hours (labor_shifts) for an employee-day; null = dash. */
-  dayHours: (dayPunches: any[]) => number | null;
+  dayHours: (dayPunches: any[]) => number | null | undefined;
+  /** Display only: true when a shift that day has a server-estimated end (forgotten clock-out). */
+  dayEstimated?: (dayPunches: any[]) => boolean;
   /** e.g. 'period total' when a filter is on. */
   hoursSuffix?: string | null;
   sortPunches: (punches: any[]) => any[];
@@ -44,6 +46,7 @@ export function DesktopTimeTrackingTable({
   onUnapproveDay,
   onEditShift,
   dayHours,
+  dayEstimated,
   hoursSuffix,
   sortPunches,
   groupPunchesByWeek,
@@ -67,7 +70,7 @@ export function DesktopTimeTrackingTable({
     weekGroups.forEach(([weekKey, weekData]) => {
       const sortedDays = Object.entries(weekData.days).sort(([a], [b]) => a.localeCompare(b));
       const filteredDays: { day: string; dayPunches: any[] }[] = [];
-      const weekDayHours: (number | null)[] = [];
+      const weekDayHours: (number | null | undefined)[] = [];
       
       sortedDays.forEach(([day, dayPunches]) => {
         weekDayHours.push(dayHours(dayPunches));
@@ -190,6 +193,7 @@ export function DesktopTimeTrackingTable({
                       breaks={buildBreaks(dayPunches)}
                       flags={flags}
                       hours={rowHours}
+                      estimated={!!dayEstimated?.(dayPunches)}
                       state={dayFlags.hasOpenShift ? 'open' : isApproved ? 'approved' : 'pending'}
                       isApproving={isApproving}
                       onRowClick={() => onEditShift({ dayPunches, userId: card.profile.id, locationId: currentLocationId, shiftDate: day })}

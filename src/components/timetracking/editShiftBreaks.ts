@@ -1,8 +1,9 @@
 /**
- * Edit Shift — DISPLAY-ONLY collapse of duplicate break rows (e.g. a double-tapped
- * Start Break). The collapsed line keeps every underlying punch id so a save with
- * no changes deletes nothing; removing the line deletes all of them. Edits apply
- * to the line's first id only; hidden duplicates are never touched. No auto-clean.
+ * Edit Shift — DISPLAY-ONLY collapse of duplicate break rows (a double-tapped
+ * Start Break or a double-tapped End Break). The collapsed line keeps every
+ * underlying punch id; Save deletes only ids from lines the manager removed.
+ * Time edits apply to the line's first id only; hidden duplicates are never
+ * moved. No auto-clean.
  */
 export interface EditBreakEntry {
   id?: string;
@@ -36,6 +37,7 @@ export function collapseDuplicateBreaks(entries: EditBreakEntry[]): EditBreakEnt
     }
     twin.originals = [...(twin.originals || []), { ...e }];
     twin.dupStartIds = [...(twin.dupStartIds || []), e.id!];
+    if (e.dupEndIds?.length) twin.dupEndIds = [...(twin.dupEndIds || []), ...e.dupEndIds];
     if (e.endId) {
       if (!twin.endId) {
         twin.endId = e.endId;
@@ -68,6 +70,10 @@ export function applyBreakPatch(lines: EditBreakEntry[], index: number, patch: P
   }
   const rows = line.originals.map((o) => ({ ...o }));
   rows[0] = { ...rows[0], ...patch };
+  // Duplicate End Break taps the originals don't cover keep riding on the first row (never dropped).
+  const covered = new Set(rows.flatMap((r) => [r.endId, ...(r.dupEndIds || [])].filter(Boolean) as string[]));
+  const loose = (line.dupEndIds || []).filter((id) => !covered.has(id) && id !== line.endId);
+  if (loose.length) rows[0].dupEndIds = [...(rows[0].dupEndIds || []), ...loose];
   return [...lines.slice(0, index), ...rows, ...lines.slice(index + 1)];
 }
 
@@ -86,10 +92,17 @@ export function keptBreakIds(lines: EditBreakEntry[]): { startIds: Set<string>; 
   return { startIds, endIds };
 }
 
-/** Break punch ids the save step deletes: existing break rows the form no longer holds. */
-export function breakIdsToDelete(dayPunches: any[], lines: EditBreakEntry[]): string[] {
-  const { startIds, endIds } = keptBreakIds(lines);
-  return (dayPunches || [])
-    .filter((p: any) => (p.punch_type === 'break_start' && !startIds.has(p.id)) || (p.punch_type === 'break_end' && !endIds.has(p.id)))
-    .map((p: any) => p.id);
+/**
+ * Break punch ids Save deletes for lines the manager REMOVED: the line's own start/end
+ * and its hidden duplicates, and only real break_start / break_end punches (a clock-in
+ * used as a break's end is never deleted). Nothing else is ever deleted by Save.
+ */
+export function removedLineBreakIds(dayPunches: any[], removed: EditBreakEntry[]): string[] {
+  const types = new Map((dayPunches || []).map((p: any) => [p.id, p.punch_type]));
+  const ids = new Set<string>();
+  removed.forEach((b) => {
+    [b.id, ...(b.dupStartIds || [])].forEach((id) => { if (id && types.get(id) === 'break_start') ids.add(id); });
+    [b.endId, ...(b.dupEndIds || [])].forEach((id) => { if (id && types.get(id) === 'break_end') ids.add(id); });
+  });
+  return [...ids];
 }

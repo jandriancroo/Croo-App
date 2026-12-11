@@ -25,7 +25,9 @@ interface DayByDayViewProps {
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
   /** Server hours (labor_shifts) for an employee-day; null = dash. */
-  dayHours: (dayPunches: any[]) => number | null;
+  dayHours: (dayPunches: any[]) => number | null | undefined;
+  /** Display only: true when a shift that day has a server-estimated end (forgotten clock-out). */
+  dayEstimated?: (dayPunches: any[]) => boolean;
   sortPunches: (punches: any[]) => any[];
   currentLocationId: string;
   approvingPunchIds: Set<string>;
@@ -41,6 +43,7 @@ export function DayByDayView({
   onUnapproveDay,
   onEditShift,
   dayHours: serverDayHours,
+  dayEstimated,
   sortPunches,
   currentLocationId,
   approvingPunchIds,
@@ -51,7 +54,7 @@ export function DayByDayView({
     profile: any;
     dayPunches: any[];
     shifts: { clockIn: any; clockOut: any | null; breaks: any[] }[];
-    dayHours: number | null;
+    dayHours: number | null | undefined;
     isApproved: boolean;
     hasAutoClockOut: boolean;
     hasBreakViolation: boolean;
@@ -219,6 +222,7 @@ export function DayByDayView({
                   breaks={buildBreaks(entry.dayPunches)}
                   flags={flags}
                   hours={entry.dayHours}
+                  estimated={!!dayEstimated?.(entry.dayPunches)}
                   state={entry.hasOpenShift ? 'open' : entry.isApproved ? 'approved' : 'pending'}
                   isApproving={isApproving}
                   onRowClick={() => onEditShift({ dayPunches: entry.dayPunches, userId: entry.profile.id, locationId: currentLocationId, shiftDate: day })}

@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { ShiftCardFields } from '@/components/timecard/ShiftCardFields';
 import {
-  toISOStringInTimezone,
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from '@/utils/timezoneUtils';
-import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
-import { must, recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
+import { recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
-import { collapseDuplicateBreaks, applyBreakPatch, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
+import { buildEditShifts, sortPunches, formatPunchHHmm } from './editShiftModel';
+import { applyBreakPatch, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
+import { buildShiftSavePlan, planIsEmpty, indexPunches, resolveIso, rollDate, shiftBaseDate, type ShiftEditState } from './editShiftSavePlan';
 
 // Edit Shift Form Component - Full shift editing with clock in/out and breaks
 export function EditShiftForm({ 
@@ -37,130 +38,19 @@ export function EditShiftForm({
   /** Called with the latest punches when someone else changed this shift while the form was open. */
   onStale?: (freshPunches: any[]) => void;
 }) {
-  // Sort punches chronologically
-  const sortedPunches = [...dayPunches].sort((a: any, b: any) => 
-    new Date(a.punch_time).getTime() - new Date(b.punch_time).getTime()
-  );
-  
-  // Identify SHIFT-STARTING clock_ins (not return-from-break clock_ins)
-  const shiftStartClockIns: any[] = findShiftStartClockIns(sortedPunches);
+  const sortedPunches = sortPunches(dayPunches);
 
   // Support multiple breaks
   type BreakEntry = EditBreakEntry;
 
-  interface ShiftData {
-    clockIn: any;
-    clockOut: any | null;
-    breaks: BreakEntry[];
-    punchIds: string[]; // all punch IDs belonging to this shift
-  }
+  const formatTimeForEdit = (punch: any): string => formatPunchHHmm(punch, timezone);
 
-  const formatTimeForEdit = (punch: any): string => {
-    if (!punch) return '';
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).format(new Date(punch.punch_time));
-  };
-
-  // Build shifts array - each shift has its own clock_in, clock_out, breaks
-  const buildShifts = (): ShiftData[] => {
-    const allClockOuts = sortedPunches.filter((p: any) => p.punch_type === 'clock_out');
-    const allBreakStarts = sortedPunches.filter((p: any) => p.punch_type === 'break_start');
-    const allBreakEnds = sortedPunches.filter((p: any) => p.punch_type === 'break_end');
-    const allClockIns = sortedPunches.filter((p: any) => p.punch_type === 'clock_in');
-
-    const shifts: ShiftData[] = [];
-
-    for (let s = 0; s < shiftStartClockIns.length; s++) {
-      const clockIn = shiftStartClockIns[s];
-      const clockInMs = new Date(clockIn.punch_time).getTime();
-      const nextShiftStart = shiftStartClockIns[s + 1];
-      const nextShiftMs = nextShiftStart ? new Date(nextShiftStart.punch_time).getTime() : Infinity;
-
-      // Find clock_out for this shift
-      const clockOut = allClockOuts.find((co: any) => {
-        const coMs = new Date(co.punch_time).getTime();
-        return coMs > clockInMs && coMs <= nextShiftMs;
-      }) || null;
-
-      // Find break_starts within this shift's time window
-      const shiftBreakStarts = allBreakStarts.filter((bs: any) => {
-        const bsMs = new Date(bs.punch_time).getTime();
-        return bsMs > clockInMs && bsMs < nextShiftMs;
-      });
-
-      // Build break entries
-      const usedEndIds = new Set<string>();
-      const breakEntries: BreakEntry[] = [];
-
-      for (let i = 0; i < shiftBreakStarts.length; i++) {
-        const start = shiftBreakStarts[i];
-        const startMs = new Date(start.punch_time).getTime();
-        const nextBreakStart = shiftBreakStarts[i + 1];
-        const nextBreakMs = nextBreakStart ? new Date(nextBreakStart.punch_time).getTime() : nextShiftMs;
-
-        let matchingEnd = allBreakEnds.find((end: any) => {
-          if (usedEndIds.has(end.id)) return false;
-          const endMs = new Date(end.punch_time).getTime();
-          return endMs > startMs && endMs < nextBreakMs;
-        });
-
-        if (!matchingEnd) {
-          matchingEnd = allClockIns.find((ci: any) => {
-            if (usedEndIds.has(ci.id)) return false;
-            if (shiftStartClockIns.includes(ci)) return false;
-            const endMs = new Date(ci.punch_time).getTime();
-            return endMs > startMs && endMs < nextBreakMs;
-          });
-        }
-
-        if (matchingEnd) usedEndIds.add(matchingEnd.id);
-
-        const notes = (start.notes || '').toLowerCase();
-        const breakType: BreakEntry['type'] = notes.includes('30 minute') || notes.includes('meal') || notes.includes('unpaid') ? 'unpaid' : 'paid';
-
-        breakEntries.push({
-          id: start.id,
-          endId: matchingEnd?.id,
-          startTime: formatTimeForEdit(start) || '12:00',
-          endTime: matchingEnd ? formatTimeForEdit(matchingEnd) : '',
-          type: breakType,
-        });
-      }
-
-      // Collect all punch IDs for this shift
-      const punchIds = [clockIn.id];
-      if (clockOut) punchIds.push(clockOut.id);
-      shiftBreakStarts.forEach((bs: any) => punchIds.push(bs.id));
-      [...usedEndIds].forEach(id => punchIds.push(id));
-
-      // Display only: identical duplicate break rows show as one line that carries all their ids.
-      shifts.push({ clockIn, clockOut, breaks: collapseDuplicateBreaks(breakEntries), punchIds });
-    }
-
-    return shifts;
-  };
-
-  const initialShifts = buildShifts();
+  const initialShifts = buildEditShifts(dayPunches, timezone);
   const pairedIds = new Set(initialShifts.flatMap(s => s.punchIds));
   const unpairedPunches = sortedPunches.filter((p: any) => !pairedIds.has(p.id));
   const PUNCH_LABEL: Record<string, string> = {
     clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end',
   };
-
-  // State: array of shift edit states
-  interface ShiftEditState {
-    clockInTime: string;
-    clockOutTime: string;
-    breaks: BreakEntry[];
-    clockInId?: string;
-    clockOutId?: string;
-    shiftId?: string;
-    punchIds: string[];
-  }
 
   const [shiftStates, setShiftStates] = useState<ShiftEditState[]>(
     initialShifts.map(s => ({
@@ -174,28 +64,13 @@ export function EditShiftForm({
     }))
   );
   const [saving, setSaving] = useState(false);
+  // Break lines the manager removed: the ONLY break punches Save may delete.
+  const [removedBreaks, setRemovedBreaks] = useState<EditBreakEntry[]>([]);
   const [deletingShiftIdx, setDeletingShiftIdx] = useState<number | null>(null);
 
   const updateShift = (idx: number, update: Partial<ShiftEditState>) => {
     setShiftStates(prev => prev.map((s, i) => i === idx ? { ...s, ...update } : s));
   };
-
-  // Midnight-crossing rule: only CLOCK OUT can roll into the next day
-  const getAdjustedDateForClockOut = (clockOutTime: string, clockInTime: string, baseDate: string): string => {
-    const [outHour] = clockOutTime.split(':').map(Number);
-    const [inHour] = clockInTime.split(':').map(Number);
-    if (Number.isNaN(outHour) || Number.isNaN(inHour)) return baseDate;
-    if (outHour < inHour) {
-      const nextDay = new Date(baseDate);
-      nextDay.setDate(nextDay.getDate() + 1);
-      return nextDay.toISOString().slice(0, 10);
-    }
-    return baseDate;
-  };
-
-  // Break times follow the same midnight rule as clock out (an overnight shift's 1 AM break is the next day).
-  const breakIsoFor = (time: string, clockInTime: string): string =>
-    toISOStringInTimezone(getAdjustedDateForClockOut(time, clockInTime, shiftDate), time, timezone);
 
   const handleRemovePunch = async (id: string) => {
     setSaving(true);
@@ -258,29 +133,20 @@ export function EditShiftForm({
       const currentUserId = user?.id || null;
       const now = new Date().toISOString();
       const nowMs = Date.now();
+      const byId = indexPunches(dayPunches);
+      // Untouched fields resolve to the ORIGINAL tapped instant; edited ones to HH:mm on the shift's date.
+      const at = (id: string | undefined, hhmm: string, date: string) => resolveIso(id, hhmm, date, byId, timezone);
 
-      // Helper: reject any punch time set in the future
-      // NOTE: This compares UTC timestamps, so it's timezone-safe.
-      // The punch time is converted to UTC via toISOStringInTimezone(),
-      // and Date.now() is already UTC.
-      const validateNotFuture = (isoTime: string, label: string): boolean => {
-        if (new Date(isoTime).getTime() > nowMs + 60_000) { // 1 min buffer
-          toast.error(`${label} cannot be set in the future`);
-          return false;
-        }
-        return true;
-      };
-      
       // Validate every shift before writing anything
       const ranges: { start: number; end: number; n: number }[] = [];
       for (let i = 0; i < shiftStates.length; i++) {
         const sh = shiftStates[i];
         if (!sh.clockInTime) continue;
-        const inMs = new Date(toISOStringInTimezone(shiftDate, sh.clockInTime, timezone)).getTime();
+        const base = shiftBaseDate(sh, byId, shiftDate, timezone);
+        const inMs = new Date(at(sh.clockInId, sh.clockInTime, base)).getTime();
         let outMs = Infinity;
         if (sh.clockOutTime) {
-          const outDate = getAdjustedDateForClockOut(sh.clockOutTime, sh.clockInTime, shiftDate);
-          outMs = new Date(toISOStringInTimezone(outDate, sh.clockOutTime, timezone)).getTime();
+          outMs = new Date(at(sh.clockOutId, sh.clockOutTime, rollDate(sh.clockOutTime, sh.clockInTime, base))).getTime();
           if (outMs <= inMs) {
             toast.error(`Shift #${i + 1}: clock out must be after clock in`);
             setSaving(false);
@@ -297,8 +163,8 @@ export function EditShiftForm({
             breaks: sh.breaks
               .filter((b) => b.startTime)
               .map((b) => ({
-                startMs: new Date(breakIsoFor(b.startTime, sh.clockInTime)).getTime(),
-                endMs: b.endTime ? new Date(breakIsoFor(b.endTime, sh.clockInTime)).getTime() : null,
+                startMs: new Date(at(b.id, b.startTime, rollDate(b.startTime, sh.clockInTime, base))).getTime(),
+                endMs: b.endTime ? new Date(at(b.endId, b.endTime, rollDate(b.endTime, sh.clockInTime, base))).getTime() : null,
               })),
           },
           `Shift ${i + 1}`,
@@ -320,121 +186,52 @@ export function EditShiftForm({
         }
       }
 
-      // Re-read this shift right before writing: stop if another manager or the kiosk changed it.
-      if (dayPunches.length > 0) {
-        const { fresh, changed } = await recheckSnapshot(userId, locationId, dayPunches);
-        if (changed) {
+      // Only the punches the manager actually changed, added or removed.
+      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone, locationId });
+      const LABEL: Record<string, string> = { clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end' };
+      const tooLate = [...plan.inserts.map((i) => ({ t: i.punch_time, k: i.punch_type })),
+        ...plan.updates.filter((u) => u.punch_time).map((u) => ({ t: u.punch_time!, k: byId.get(u.id)?.punch_type }))]
+        .find((x) => new Date(x.t).getTime() > nowMs + 60_000); // 1 min buffer; UTC compare is timezone-safe
+      if (tooLate) {
+        toast.error(`${LABEL[tooLate.k] || 'Punch'} cannot be set in the future`);
+        setSaving(false);
+        return;
+      }
+      if (planIsEmpty(plan)) {
+        toast.success('No changes to save');
+        onSave();
+        return;
+      }
+
+      // One database call: the "did this shift change?" check and every insert, update and
+      // delete run in one transaction — a tablet tap during the save aborts it (STALE_SHIFT).
+      const { error: saveError } = await supabase.rpc('save_shift_edits', {
+        p_location_id: locationId,
+        p_user_id: userId,
+        p_expected: plan.expected as unknown as Json,
+        p_window_from: plan.windowFrom as unknown as string,
+        p_window_to: plan.windowTo as unknown as string,
+        p_inserts: plan.inserts as unknown as Json,
+        p_updates: plan.updates as unknown as Json,
+        p_delete_ids: plan.deleteIds,
+      });
+      if (saveError) {
+        if (String(saveError.message || '').includes('STALE_SHIFT') && dayPunches.length > 0) {
+          // Someone (or the tablet) changed this shift: nothing was written. Reload and tell the manager.
+          const { fresh } = await recheckSnapshot(userId, locationId, dayPunches);
           toast.error(STALE_SHIFT_MESSAGE, { duration: 8000 });
           onStale?.(fresh);
-          setSaving(false);
           return;
         }
-      }
-
-      for (const shift of shiftStates) {
-        // New shift added in this form: skip if no clock-in time
-        if (!shift.clockInId && !shift.clockInTime) continue;
-        if (!shift.clockInId && shift.clockInTime) {
-          const newClockIn = toISOStringInTimezone(shiftDate, shift.clockInTime, timezone);
-          if (!validateNotFuture(newClockIn, 'Clock in')) { setSaving(false); return; }
-          must(await supabase.from('time_punches').insert({
-            user_id: userId,
-            location_id: locationId,
-            punch_type: 'clock_in',
-            punch_time: newClockIn,
-            created_by: currentUserId,
-          }));
-        }
-
-        // Update clock in
-        if (shift.clockInId && shift.clockInTime) {
-          const newClockInTime = toISOStringInTimezone(shiftDate, shift.clockInTime, timezone);
-          if (!validateNotFuture(newClockInTime, 'Clock in')) { setSaving(false); return; }
-          must(await supabase.from('time_punches').update({ 
-            punch_time: newClockInTime,
-            edited_by: currentUserId,
-            edited_at: now
-          }).eq('id', shift.clockInId));
-        }
-
-        // Update clock out
-        if (shift.clockOutId && shift.clockOutTime) {
-          const clockOutDate = getAdjustedDateForClockOut(shift.clockOutTime, shift.clockInTime, shiftDate);
-          const newClockOutTime = toISOStringInTimezone(clockOutDate, shift.clockOutTime, timezone);
-          if (!validateNotFuture(newClockOutTime, 'Clock out')) { setSaving(false); return; }
-          must(await supabase.from('time_punches').update({ 
-            punch_time: newClockOutTime,
-            edited_by: currentUserId,
-            edited_at: now,
-            is_auto_punched_out: false
-          }).eq('id', shift.clockOutId));
-        } else if (!shift.clockOutId && shift.clockOutTime) {
-          const clockOutDate = getAdjustedDateForClockOut(shift.clockOutTime, shift.clockInTime, shiftDate);
-          const newClockOutTime = toISOStringInTimezone(clockOutDate, shift.clockOutTime, timezone);
-          if (!validateNotFuture(newClockOutTime, 'Clock out')) { setSaving(false); return; }
-          must(await supabase.from('time_punches').insert({
-            user_id: userId,
-            location_id: locationId,
-            punch_type: 'clock_out',
-            punch_time: newClockOutTime,
-            shift_id: shift.shiftId || null,
-            created_by: currentUserId
-          }));
-        }
-
-        // Handle breaks
-        for (const brk of shift.breaks) {
-          if (!brk.startTime) continue;
-          const breakNotes = brk.type === 'unpaid' ? '30 minute unpaid break' : '10 minute paid break';
-          const breakStartIso = breakIsoFor(brk.startTime, shift.clockInTime);
-          if (!validateNotFuture(breakStartIso, 'Break start')) { setSaving(false); return; }
-
-          if (brk.id) {
-            must(await supabase.from('time_punches').update({
-              punch_time: breakStartIso, notes: breakNotes,
-              edited_by: currentUserId, edited_at: now,
-            }).eq('id', brk.id));
-          } else {
-            must(await supabase.from('time_punches').insert({
-              user_id: userId, location_id: locationId,
-              punch_type: 'break_start', punch_time: breakStartIso,
-              shift_id: shift.shiftId || null,
-              notes: breakNotes, created_by: currentUserId,
-            }));
-          }
-
-          if (brk.endTime) {
-            const breakEndIso = breakIsoFor(brk.endTime, shift.clockInTime);
-            if (!validateNotFuture(breakEndIso, 'Break end')) { setSaving(false); return; }
-            if (brk.endId) {
-              must(await supabase.from('time_punches').update({
-                punch_time: breakEndIso, notes: breakNotes,
-                edited_by: currentUserId, edited_at: now,
-              }).eq('id', brk.endId));
-            } else {
-              must(await supabase.from('time_punches').insert({
-                user_id: userId, location_id: locationId,
-                punch_type: 'break_end', punch_time: breakEndIso,
-                shift_id: shift.shiftId || null,
-                notes: breakNotes, created_by: currentUserId,
-              }));
-            }
-          }
-        }
-      }
-
-      // Delete removed breaks (a collapsed line keeps all its hidden duplicate ids, so they stay unless the line was removed)
-      for (const id of breakIdsToDelete(dayPunches, shiftStates.flatMap(s => s.breaks))) {
-        must(await supabase.from('time_punches').delete().eq('id', id));
+        throw saveError;
       }
 
       toast.success('Shift updated');
       onSave();
     } catch (error) {
       console.error('[EditShiftForm] save failed', error);
-      toast.error(friendlyPunchError(error));
-      // Some rows may have saved before the failure — reload so the screen shows the truth.
-      onSave();
+      // Nothing was saved (the save is all-or-nothing): keep the dialog open with the manager's edits.
+      toast.error(friendlyPunchError(error), { duration: 8000 });
     } finally {
       setSaving(false);
     }
@@ -458,7 +255,11 @@ export function EditShiftForm({
           onClockOut={(v) => updateShift(idx, { clockOutTime: v })}
           breaks={shift.breaks.map((b, i) => ({ key: `${b.id || 'new'}-${i}`, ...b, note: duplicateCount(b) > 0 ? `${duplicateCount(b)} duplicate break row${duplicateCount(b) === 1 ? '' : 's'}` : undefined }))}
           onBreakChange={(bIdx, patch) => updateShift(idx, { breaks: applyBreakPatch(shift.breaks, bIdx, patch) })}
-          onBreakRemove={(bIdx) => updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) })}
+          onBreakRemove={(bIdx) => {
+            const gone = shift.breaks[bIdx];
+            if (gone && (gone.id || gone.endId || duplicateCount(gone) > 0)) setRemovedBreaks((prev) => [...prev, gone]);
+            updateShift(idx, { breaks: shift.breaks.filter((_, i) => i !== bIdx) });
+          }}
           onAddBreak={() => updateShift(idx, { breaks: [...shift.breaks, { startTime: '', endTime: '', type: 'unpaid' }] })}
           addBreakDisabled={!shift.clockInTime}
           headerAction={

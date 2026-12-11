@@ -3,10 +3,28 @@
  * the same rows payroll_hours / the payroll export read). The browser never
  * computes hours from punches on this screen — it only looks numbers up here.
  */
+import { findShiftStartClockIns, sortPunchesForPairing } from '@/utils/payrollDayBucketing';
 export interface LaborShiftHoursRow {
   clock_in_punch_id: string | null;
   paid_hours: number | string | null;
   resolved_zero?: boolean | null;
+  /** Forgotten clock-out: the server used an estimated end time. */
+  estimated?: boolean | null;
+}
+
+/** clock_in_punch_ids whose end time is a server estimate (display label only; hours unchanged). */
+export function buildEstimatedSet(rows: LaborShiftHoursRow[] | null | undefined): Set<string> {
+  const set = new Set<string>();
+  (rows || []).forEach((r) => {
+    if (r?.clock_in_punch_id && r.estimated && !r.resolved_zero) set.add(r.clock_in_punch_id);
+  });
+  return set;
+}
+
+/** True when any clock-in of this employee-day has an estimated end. */
+export function dayHasEstimatedEnd(dayPunches: any[] | null | undefined, estimated: Set<string> | null | undefined): boolean {
+  if (!estimated || estimated.size === 0) return false;
+  return (dayPunches || []).some((p: any) => p?.punch_type === 'clock_in' && p.id && estimated.has(p.id));
 }
 
 /** clock_in_punch_id -> paid hours. Shifts a manager resolved to zero count 0 h, exactly like payroll_hours. */
@@ -21,30 +39,44 @@ export function buildShiftHoursMap(rows: LaborShiftHoursRow[] | null | undefined
 }
 
 /**
- * Server hours for one employee-day: the sum of paid_hours for that day's clock-in
- * punches the server knows. null = not loaded / failed / server has no shift for it (shown as a dash).
+ * Server hours for one employee-day: the sum of paid_hours for that day's shift-start clock-ins.
+ *  - number    = every shift that day is known to the server
+ *  - null      = not loaded / failed / at least one shift missing (INCOMPLETE -> dash, never a partial sum)
+ *  - undefined = the day has no shift-start clock-in at all (adds nothing to week/card totals)
+ * A repeat Clock In tap right after a known clock-in (the server ignores it as a duplicate) does not
+ * make the day incomplete.
  */
-export function dayServerHours(dayPunches: any[] | null | undefined, map: Map<string, number> | null | undefined): number | null {
+export function dayServerHours(dayPunches: any[] | null | undefined, map: Map<string, number> | null | undefined): number | null | undefined {
   if (!map) return null;
-  let found = false;
+  const sorted = sortPunchesForPairing(((dayPunches || []) as any[]).filter((p: any) => p?.punch_time));
+  const starts = findShiftStartClockIns(sorted);
+  if (starts.length === 0) return undefined;
   let sum = 0;
-  (dayPunches || []).forEach((p: any) => {
-    if (p?.punch_type !== 'clock_in' || !p.id || !map.has(p.id)) return;
-    found = true;
-    sum += map.get(p.id)!;
-  });
-  return found ? sum : null;
+  for (const start of starts) {
+    if (start.id && map.has(start.id)) {
+      sum += map.get(start.id)!;
+      continue;
+    }
+    const prev = sorted[sorted.indexOf(start) - 1];
+    const repeatTap = prev?.punch_type === 'clock_in' && prev.id && map.has(prev.id);
+    if (!repeatTap) return null;
+  }
+  return sum;
 }
 
-/** Sum of known values; null only when nothing is known. */
+/**
+ * Week / card / day-list total: null (dash) when nothing is known or ANY day is incomplete (null);
+ * days with no shift (undefined) are skipped.
+ */
 export function sumServerHours(values: (number | null | undefined)[]): number | null {
   let found = false;
   let sum = 0;
-  values.forEach((v) => {
-    if (v == null) return;
+  for (const v of values) {
+    if (v === undefined) continue;
+    if (v === null) return null;
     found = true;
     sum += v;
-  });
+  }
   return found ? sum : null;
 }
 
@@ -52,6 +84,30 @@ export function sumServerHours(values: (number | null | undefined)[]): number | 
 export function cardServerHours(punchesByDay: Record<string, any[]> | null | undefined, map: Map<string, number> | null | undefined): number | null {
   if (!map) return null;
   return sumServerHours(Object.values(punchesByDay || {}).map((d) => dayServerHours(d, map)));
+}
+
+/**
+ * Approval counts per business date from the SERVER shift list (labor_shifts rows): one per shift,
+ * zero-hour shifts included; approved when every punch of the day bucket holding its clock-in is approved.
+ */
+export function approvalTallyByDate(
+  serverRows: { clock_in_punch_id?: string | null; business_date?: string | null }[] | null | undefined,
+  dayBuckets: any[][],
+): Map<string, { total: number; approved: number }> {
+  const dayByClockIn = new Map<string, any[]>();
+  dayBuckets.forEach((dayPunches) => (dayPunches || []).forEach((p: any) => {
+    if (p?.punch_type === 'clock_in' && p.id) dayByClockIn.set(p.id, dayPunches);
+  }));
+  const out = new Map<string, { total: number; approved: number }>();
+  (serverRows || []).forEach((row) => {
+    if (!row?.clock_in_punch_id || !row.business_date) return;
+    const dayPunches = dayByClockIn.get(row.clock_in_punch_id);
+    const tally = out.get(row.business_date) || { total: 0, approved: 0 };
+    tally.total += 1;
+    if (dayPunches && dayPunches.every((p: any) => !!p.approved_at)) tally.approved += 1;
+    out.set(row.business_date, tally);
+  });
+  return out;
 }
 
 export const formatHours = (h: number | null | undefined, digits = 1): string => (h == null ? '—' : h.toFixed(digits));

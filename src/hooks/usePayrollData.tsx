@@ -12,8 +12,8 @@ import { hasOpenClockIn, OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/pu
 import { useQueryClient } from '@tanstack/react-query';
 import { usePunchViewsRefresh, invalidatePunchViews } from '@/lib/punchEditGuard';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
-import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource } from '@/hooks/useLaborShiftHours';
-import { buildShiftHoursMap, dayServerHours, cardServerHours } from '@/lib/timeTracking/serverHours';
+import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource, paddedRange } from '@/hooks/useLaborShiftHours';
+import { buildShiftHoursMap, dayServerHours, cardServerHours, buildEstimatedSet, dayHasEstimatedEnd, approvalTallyByDate } from '@/lib/timeTracking/serverHours';
 import { FLAG_META, flagsForDay, hasCode, indexByClockIn, labelFor } from '@/lib/timeTracking/shiftFlags';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { usePayrollHours } from '@/hooks/usePayrollHours';
@@ -89,6 +89,12 @@ export function usePayrollData() {
     [laborShiftHoursQuery.data, laborShiftHoursQuery.error],
   );
   const dayHours = useCallback((dayPunches: any[]) => dayServerHours(dayPunches, shiftHoursMap), [shiftHoursMap]);
+  // Display only: shifts whose end time the server estimated (forgotten clock-out) get an "Estimated" label.
+  const estimatedIds = useMemo(
+    () => (laborShiftHoursQuery.error || !laborShiftHoursQuery.data ? null : buildEstimatedSet(laborShiftHoursQuery.data)),
+    [laborShiftHoursQuery.data, laborShiftHoursQuery.error],
+  );
+  const dayEstimated = useCallback((dayPunches: any[]) => dayHasEstimatedEnd(dayPunches, estimatedIds), [estimatedIds]);
   const flagIndex = useMemo(() => indexByClockIn(shiftFlagsQuery.data), [shiftFlagsQuery.data]);
   useEffect(() => {
     const e: any = shiftFlagsQuery.error;
@@ -269,7 +275,10 @@ export function usePayrollData() {
       return rows;
     };
 
-    const [salesResult, laborResult, allPunchesRows, hoursResult] = await Promise.all([
+    // Approval counts come from the server shift list (labor_shifts), the same rows the Time Tracking
+    // screen shows hours for. One extra day each side (period edges), counted by business_date below.
+    const shiftRange = paddedRange(oldestPeriod.startDate, newestPeriod.endDate);
+    const [salesResult, laborResult, allPunchesRows, hoursResult, serverShiftsResult] = await Promise.all([
       supabase
         .from('sales_cache')
         .select('sale_date, net_sales')
@@ -282,6 +291,7 @@ export function usePayrollData() {
         .from('location_hours')
         .select('day_of_week, close_time')
         .eq('location_id', currentLocation.id),
+      supabase.rpc('labor_shifts', { _location_id: currentLocation.id, _start: shiftRange.start, _end: shiftRange.end }),
     ]);
 
 
@@ -321,11 +331,20 @@ export function usePayrollData() {
     const todayBusinessDate = getDateInTimezone(new Date(), timezone);
 
     const punchByDate = new Map<string, { hours: number; cost: number }>();
-    // Shift-level approval tally (same buckets the payroll grid approves against).
+    // Shift-level approval tally: one per server shift (labor_shifts), approved when every punch in the
+    // day the grid approves against is approved. Zero-hour shifts count too. No browser hour math.
     const shiftsByDate = new Map<string, { total: number; approved: number }>();
+    const bucketed = allPunches.length > 0 ? bucketPunchesByUserAndDay(allPunches, timezone, cutoffByDayOfWeek, 5) : new Map();
+    if (serverShiftsResult.error) {
+      // Unknown, not guessed: counts stay empty (the period card hides x/y) until the server answers.
+      console.error('[PayrollReview] labor_shifts for approval counts failed:', serverShiftsResult.error);
+    } else {
+      const allDays: any[][] = [];
+      bucketed.forEach((daysForUser: Record<string, any[]>) => { allDays.push(...Object.values(daysForUser)); });
+      approvalTallyByDate(serverShiftsResult.data as any[], allDays).forEach((v, k) => shiftsByDate.set(k, v));
+    }
     if (allPunches.length > 0) {
-      const bucketed = bucketPunchesByUserAndDay(allPunches, timezone, cutoffByDayOfWeek, 5);
-      bucketed.forEach((daysForUser, userId) => {
+      bucketed.forEach((daysForUser: Record<string, any[]>, userId: string) => {
         const wage = wageByUserId.get(userId) ?? 0; // no default wage
         Object.entries(daysForUser).forEach(([day, dayPunches]) => {
           // Locked: Time Tracking / payroll must never live-extend open punches.
@@ -336,11 +355,6 @@ export function usePayrollData() {
           existing.hours += hours;
           existing.cost += hours * wage;
           punchByDate.set(day, existing);
-
-          const tally = shiftsByDate.get(day) || { total: 0, approved: 0 };
-          tally.total += 1;
-          if ((dayPunches as any[]).every((p: any) => !!p.approved_at)) tally.approved += 1;
-          shiftsByDate.set(day, tally);
         });
       });
     }
@@ -1716,6 +1730,7 @@ export function usePayrollData() {
 
     // Calculations (passed to child components)
     dayHours,
+    dayEstimated,
     hoursLoading: laborShiftHoursQuery.isLoading,
     hoursError: !!laborShiftHoursQuery.error,
     laborSource: laborSourceQuery.data ?? null,
