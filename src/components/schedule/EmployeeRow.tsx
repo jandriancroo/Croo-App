@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger, PopoverAnchor } from "@/compon
 import { useUserRole, ROLE_DISPLAY_NAMES, type AppRole } from "@/hooks/useUserRole";
 import { EmployeeHoursPopover } from "./EmployeeHoursPopover";
 import { HOURS_STATUS_TEXT_CLASS, hoursStatus, normalizeHours } from "@/lib/scheduleMinMaxHours";
+import { isDateClosed, type StoreClosures } from "@/lib/storeClosures";
 
 import {
   formatTime12h,
@@ -86,6 +87,8 @@ interface EmployeeRowProps {
   canViewAllWages?: boolean;
   isCompactMode?: boolean;
   holidays?: Holiday[];
+  /** Store Closures (RC-110): closed days are only tinted; shifts and punches still work there. */
+  storeClosures?: StoreClosures | null;
   allShifts?: any[];
   onSmartTap?: (userId: string, dayIndex: number, shiftDate: string, template: any, stationId?: string | null) => void;
   onNewShift?: (userId: string, dayIndex: number, shiftDate: string) => void;
@@ -131,6 +134,7 @@ function EmployeeRowComponent({
   canViewAllWages = false,
   isCompactMode = false,
   holidays = [],
+  storeClosures = null,
   allShifts = [],
   onSmartTap,
   onNewShift,
@@ -307,6 +311,7 @@ function EmployeeRowComponent({
       
       // Check if this employee has a birthday on this day
       const hasBirthday = holidays.some(h => h.holiday_type === 'birthday' && h.user_id === profile.id && h.holiday_date === cellDateStr);
+      const isClosedDay = isDateClosed(cellDateStr, storeClosures);
       
        return <DayCell 
          key={dayIndex} 
@@ -323,6 +328,7 @@ function EmployeeRowComponent({
          isPublished={isPublished} 
          publishedSnapshot={publishedSnapshot}
          isToday={isToday}
+         isClosedDay={isClosedDay}
          isCompactMode={isCompactMode}
          hasBirthday={hasBirthday}
          profileName={getDisplayName(profile.full_name, profile.nickname)}
@@ -353,6 +359,7 @@ function DayCell({
   isPublished,
   publishedSnapshot,
   isToday = false,
+  isClosedDay = false,
   isCompactMode = false,
   hasBirthday = false,
   profileName = "",
@@ -378,6 +385,8 @@ function DayCell({
   isPublished?: boolean;
   publishedSnapshot?: any[];
   isToday?: boolean;
+  /** Store Closures: gray tint only. Never blocks adding/editing shifts or punches. */
+  isClosedDay?: boolean;
   isCompactMode?: boolean;
   hasBirthday?: boolean;
   profileName?: string;
@@ -476,9 +485,9 @@ function DayCell({
     onNewShift?.(userId, dayIndex, cellDateStr);
   };
 
-  return <div ref={setNodeRef} style={{
+  return <div ref={setNodeRef} data-closed-day={isClosedDay ? 'true' : undefined} style={{
     touchAction: 'none'
-  }} className={`${isCompactMode ? 'min-h-[26px]' : 'min-h-[60px] p-1.5'} border-r last:border-r-0 border-border transition-colors ${isOver ? "bg-accent/50" : "hover:bg-muted/30"} flex items-stretch overflow-hidden ${canSmartTap ? 'cursor-pointer' : ''}`}>
+  }} className={`${isCompactMode ? 'min-h-[26px]' : 'min-h-[60px] p-1.5'} border-r last:border-r-0 border-border transition-colors ${isOver ? "bg-accent/50" : isClosedDay ? "bg-muted/60 hover:bg-muted/70" : "hover:bg-muted/30"} flex items-stretch overflow-hidden ${canSmartTap ? 'cursor-pointer' : ''}`}>
     <SmartTapPopover
       open={smartTapOpen}
       onOpenChange={setSmartTapOpen}
