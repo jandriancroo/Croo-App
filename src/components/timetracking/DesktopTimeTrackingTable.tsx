@@ -26,7 +26,7 @@ interface DesktopTimeTrackingTableProps {
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
   /** Server hours (labor_shifts) for an employee-day; null = dash. */
-  dayHours: (dayPunches: any[]) => number | null;
+  dayHours: (dayPunches: any[]) => number | null | undefined;
   /** e.g. 'period total' when a filter is on. */
   hoursSuffix?: string | null;
   sortPunches: (punches: any[]) => any[];
@@ -67,7 +67,7 @@ export function DesktopTimeTrackingTable({
     weekGroups.forEach(([weekKey, weekData]) => {
       const sortedDays = Object.entries(weekData.days).sort(([a], [b]) => a.localeCompare(b));
       const filteredDays: { day: string; dayPunches: any[] }[] = [];
-      const weekDayHours: (number | null)[] = [];
+      const weekDayHours: (number | null | undefined)[] = [];
       
       sortedDays.forEach(([day, dayPunches]) => {
         weekDayHours.push(dayHours(dayPunches));

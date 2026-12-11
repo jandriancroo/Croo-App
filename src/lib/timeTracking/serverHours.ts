@@ -3,6 +3,7 @@
  * the same rows payroll_hours / the payroll export read). The browser never
  * computes hours from punches on this screen — it only looks numbers up here.
  */
+import { findShiftStartClockIns, sortPunchesForPairing } from '@/utils/payrollDayBucketing';
 export interface LaborShiftHoursRow {
   clock_in_punch_id: string | null;
   paid_hours: number | string | null;
@@ -21,30 +22,44 @@ export function buildShiftHoursMap(rows: LaborShiftHoursRow[] | null | undefined
 }
 
 /**
- * Server hours for one employee-day: the sum of paid_hours for that day's clock-in
- * punches the server knows. null = not loaded / failed / server has no shift for it (shown as a dash).
+ * Server hours for one employee-day: the sum of paid_hours for that day's shift-start clock-ins.
+ *  - number    = every shift that day is known to the server
+ *  - null      = not loaded / failed / at least one shift missing (INCOMPLETE -> dash, never a partial sum)
+ *  - undefined = the day has no shift-start clock-in at all (adds nothing to week/card totals)
+ * A repeat Clock In tap right after a known clock-in (the server ignores it as a duplicate) does not
+ * make the day incomplete.
  */
-export function dayServerHours(dayPunches: any[] | null | undefined, map: Map<string, number> | null | undefined): number | null {
+export function dayServerHours(dayPunches: any[] | null | undefined, map: Map<string, number> | null | undefined): number | null | undefined {
   if (!map) return null;
-  let found = false;
+  const sorted = sortPunchesForPairing(((dayPunches || []) as any[]).filter((p: any) => p?.punch_time));
+  const starts = findShiftStartClockIns(sorted);
+  if (starts.length === 0) return undefined;
   let sum = 0;
-  (dayPunches || []).forEach((p: any) => {
-    if (p?.punch_type !== 'clock_in' || !p.id || !map.has(p.id)) return;
-    found = true;
-    sum += map.get(p.id)!;
-  });
-  return found ? sum : null;
+  for (const start of starts) {
+    if (start.id && map.has(start.id)) {
+      sum += map.get(start.id)!;
+      continue;
+    }
+    const prev = sorted[sorted.indexOf(start) - 1];
+    const repeatTap = prev?.punch_type === 'clock_in' && prev.id && map.has(prev.id);
+    if (!repeatTap) return null;
+  }
+  return sum;
 }
 
-/** Sum of known values; null only when nothing is known. */
+/**
+ * Week / card / day-list total: null (dash) when nothing is known or ANY day is incomplete (null);
+ * days with no shift (undefined) are skipped.
+ */
 export function sumServerHours(values: (number | null | undefined)[]): number | null {
   let found = false;
   let sum = 0;
-  values.forEach((v) => {
-    if (v == null) return;
+  for (const v of values) {
+    if (v === undefined) continue;
+    if (v === null) return null;
     found = true;
     sum += v;
-  });
+  }
   return found ? sum : null;
 }
 

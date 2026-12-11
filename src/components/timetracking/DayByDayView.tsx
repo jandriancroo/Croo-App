@@ -25,7 +25,7 @@ interface DayByDayViewProps {
   onUnapproveDay: (dayPunches: any[]) => void;
   onEditShift: (shiftInfo: { dayPunches: any[], userId: string, locationId: string, shiftDate: string }) => void;
   /** Server hours (labor_shifts) for an employee-day; null = dash. */
-  dayHours: (dayPunches: any[]) => number | null;
+  dayHours: (dayPunches: any[]) => number | null | undefined;
   sortPunches: (punches: any[]) => any[];
   currentLocationId: string;
   approvingPunchIds: Set<string>;
@@ -51,7 +51,7 @@ export function DayByDayView({
     profile: any;
     dayPunches: any[];
     shifts: { clockIn: any; clockOut: any | null; breaks: any[] }[];
-    dayHours: number | null;
+    dayHours: number | null | undefined;
     isApproved: boolean;
     hasAutoClockOut: boolean;
     hasBreakViolation: boolean;
