@@ -5,3 +5,4 @@
 - New SECURITY DEFINER helpers: REVOKE EXECUTE FROM authenticated, anon, PUBLIC explicitly (Supabase default privileges grant authenticated). Why: internal helpers must not be callable from the client.
 
 - Store assignment (clock-in) = user_locations rows; scheduling = user_locations.show_on_schedule; profiles.all_locations_enabled is an admin-written mirror and never grants access.
+- Salary labor (0144): employee_salary is the only salary store; public._salary_labor_for_date is the only salary math (weekly / open days that labor week, $0 closed days via location_hours + _is_store_closed); _salary_labor_adjustment is the only way server labor totals add it (and drop salaried people's own hourly punch cost). Clients add get_salary_labor dollars, never divide a salary. Start today forward only (trigger). Why: one number everywhere, past labor never re-priced.

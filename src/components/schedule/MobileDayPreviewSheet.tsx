@@ -180,7 +180,7 @@ export function MobileDayPreviewSheet({
       ? [...own, { id: "pending-draft", user_id: pendingDraft.employeeId, shift_date: dateStr, start_time: pendingDraft.start, end_time: pendingDraft.end }]
       : own;
   }, [shifts, scheduleId, pendingDraft, dateStr]);
-  const { pay: weekPay } = useWeekLaborCost(weekShifts, profiles, currentLocation?.id);
+  const { pay: weekPay } = useWeekLaborCost(weekShifts, profiles, currentLocation?.id, [dateStr]);
   // Blended (Scheduling Manager): per-person rows show hours only, never $.
   const { wageMode } = useUserRole();
   const showPersonPay = wageMode === 'full';

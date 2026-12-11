@@ -61,7 +61,7 @@ export function DayBreakdownDialog({
   const { wageMode } = useUserRole();
   const showPersonPay = wageMode === 'full';
   // The ONE scheduled pay calculation over the week's shifts (weekly OT, 7th day)
-  const { pay: weekPay, rules: laborRules, wageFor } = useWeekLaborCost(shifts, profiles, currentLocation?.id);
+  const { pay: weekPay, rules: laborRules, wageFor } = useWeekLaborCost(shifts, profiles, currentLocation?.id, [dateStr]);
   const laborGoals = useLaborGoals();
   const dayGoal = laborGoals.forDate(dateStr);
   
