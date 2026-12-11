@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3776s12795]] Deep Clean reference photo "From Library" (RC-112) + RC-113 shipped together — STATUS: merged to main; publish to croohq.com requested; no DB change
+- RC-112 bug: in the Deep Clean edit sheet (and mobile ChecklistEditor, TemporaryTaskDetailsDialog), tapping the PhotoPickerButton menu's "From Library" did nothing and the menu closed. Radix modal Sheets/Dialogs set pointer-events: none on <body>; the menu is portaled to <body> and inherited it, so taps fell through to the sheet.
+- RC-112 fix: src/components/PhotoPickerButton.tsx portaled menu container gets pointerEvents: "auto" (one line). No other behavior change.
+- Tests: src/components/PhotoPickerButton.test.tsx (2: portal container has pointer-events auto inside a simulated modal layer; From Library opens the library input and closes the menu). Fails without the fix.
+- RC-113 (My Timecard store pay period) merged to main as c17919d1a; this RC-112 commit sits on top. Migration 0143 (Store Closures) still NOT applied.
+- Undo: git revert the RC-112 commit.
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's urgent ask (Joey Tapia My Timecard pay period, RC-113)] My Timecard now uses Time Tracking's store pay period — STATUS: BUILT on branch ryan/fix-my-timecard-pay-period; NOT merged, NOT published; no DB change, no punch touched
 - Bug: My Timecard (src/hooks/usePersonalPayData.tsx) had its own hardcoded biweekly anchor Nov 3, 2025, ignoring labor_rules.pay_period_start_date / pay_period_type. Palm Springs + Palm Desert anchor 2025-12-08 -> showed Nov 30 - Dec 13 instead of Dec 7 - Dec 20. Georgetown anchor 2026-07-19 -> would show Nov 30 - Dec 13 instead of Dec 6 - Dec 19. Stores with blank anchor were already right.
 - Fix: Time Tracking's generatePayPeriods math moved verbatim into src/lib/payPeriods/payPeriods.ts (buildPayPeriods); usePayrollData.generatePayPeriods now calls it (same list, same order). New getStorePayPeriod(laborRules, timezone, periodOffset) picks current/previous from that list. usePersonalPayData reads pay_period_type + pay_period_start_date from the same labor_rules row it already read, and calls getStorePayPeriod. Dashboard personal pay-period widgets (personal_hours_payroll / personal_pay_payroll, also Apple Watch metrics) use the same hook, so they are fixed too.
