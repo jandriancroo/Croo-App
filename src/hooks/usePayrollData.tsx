@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { usePunchViewsRefresh, invalidatePunchViews } from '@/lib/punchEditGuard';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
 import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource } from '@/hooks/useLaborShiftHours';
-import { buildShiftHoursMap, dayServerHours, cardServerHours } from '@/lib/timeTracking/serverHours';
+import { buildShiftHoursMap, dayServerHours, cardServerHours, buildEstimatedSet, dayHasEstimatedEnd } from '@/lib/timeTracking/serverHours';
 import { FLAG_META, flagsForDay, hasCode, indexByClockIn, labelFor } from '@/lib/timeTracking/shiftFlags';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { usePayrollHours } from '@/hooks/usePayrollHours';
@@ -89,6 +89,12 @@ export function usePayrollData() {
     [laborShiftHoursQuery.data, laborShiftHoursQuery.error],
   );
   const dayHours = useCallback((dayPunches: any[]) => dayServerHours(dayPunches, shiftHoursMap), [shiftHoursMap]);
+  // Display only: shifts whose end time the server estimated (forgotten clock-out) get an "Estimated" label.
+  const estimatedIds = useMemo(
+    () => (laborShiftHoursQuery.error || !laborShiftHoursQuery.data ? null : buildEstimatedSet(laborShiftHoursQuery.data)),
+    [laborShiftHoursQuery.data, laborShiftHoursQuery.error],
+  );
+  const dayEstimated = useCallback((dayPunches: any[]) => dayHasEstimatedEnd(dayPunches, estimatedIds), [estimatedIds]);
   const flagIndex = useMemo(() => indexByClockIn(shiftFlagsQuery.data), [shiftFlagsQuery.data]);
   useEffect(() => {
     const e: any = shiftFlagsQuery.error;
@@ -1716,6 +1722,7 @@ export function usePayrollData() {
 
     // Calculations (passed to child components)
     dayHours,
+    dayEstimated,
     hoursLoading: laborShiftHoursQuery.isLoading,
     hoursError: !!laborShiftHoursQuery.error,
     laborSource: laborSourceQuery.data ?? null,

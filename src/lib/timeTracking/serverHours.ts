@@ -8,6 +8,23 @@ export interface LaborShiftHoursRow {
   clock_in_punch_id: string | null;
   paid_hours: number | string | null;
   resolved_zero?: boolean | null;
+  /** Forgotten clock-out: the server used an estimated end time. */
+  estimated?: boolean | null;
+}
+
+/** clock_in_punch_ids whose end time is a server estimate (display label only; hours unchanged). */
+export function buildEstimatedSet(rows: LaborShiftHoursRow[] | null | undefined): Set<string> {
+  const set = new Set<string>();
+  (rows || []).forEach((r) => {
+    if (r?.clock_in_punch_id && r.estimated && !r.resolved_zero) set.add(r.clock_in_punch_id);
+  });
+  return set;
+}
+
+/** True when any clock-in of this employee-day has an estimated end. */
+export function dayHasEstimatedEnd(dayPunches: any[] | null | undefined, estimated: Set<string> | null | undefined): boolean {
+  if (!estimated || estimated.size === 0) return false;
+  return (dayPunches || []).some((p: any) => p?.punch_type === 'clock_in' && p.id && estimated.has(p.id));
 }
 
 /** clock_in_punch_id -> paid hours. Shifts a manager resolved to zero count 0 h, exactly like payroll_hours. */

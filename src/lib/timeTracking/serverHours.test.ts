@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildShiftHoursMap, dayServerHours, cardServerHours, sumServerHours, headerHoursSuffix, posLaborNote, formatHours } from './serverHours';
+import { buildShiftHoursMap, dayServerHours, cardServerHours, sumServerHours, headerHoursSuffix, posLaborNote, formatHours, buildEstimatedSet, dayHasEstimatedEnd } from './serverHours';
 
 let clock = Date.parse('2026-12-08T16:00:00Z');
 const at = () => new Date((clock += 3600_000)).toISOString();
@@ -73,5 +73,21 @@ describe('POS labor note', () => {
     expect(posLaborNote(null)).toBeNull();
     expect(posLaborNote('toast')).toBe('Hours for this store come from Toast (see Labor)');
     expect(posLaborNote('aloha')).toBe('Hours for this store come from Aloha (see Labor)');
+  });
+});
+
+describe('Fix C: Estimated label (display only)', () => {
+  it('flags days whose shift end is a server estimate; hours are unchanged', () => {
+    const rows = [
+      { clock_in_punch_id: 'a', paid_hours: 6, estimated: true },
+      { clock_in_punch_id: 'b', paid_hours: 4, estimated: false },
+      { clock_in_punch_id: 'z', paid_hours: 0, estimated: true, resolved_zero: true },
+    ];
+    const est = buildEstimatedSet(rows);
+    expect(dayHasEstimatedEnd([ci('a')], est)).toBe(true);
+    expect(dayHasEstimatedEnd([ci('b')], est)).toBe(false);
+    expect(dayHasEstimatedEnd([ci('z')], est)).toBe(false);
+    expect(dayHasEstimatedEnd([ci('a')], null)).toBe(false);
+    expect(dayServerHours([ci('a')], buildShiftHoursMap(rows))).toBe(6);
   });
 });

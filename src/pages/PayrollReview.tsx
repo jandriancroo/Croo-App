@@ -79,6 +79,7 @@ export default function PayrollReview() {
     totalPunchesAwaitingApproval,
     filteredPunchesAwaitingApproval,
     dayHours,
+    dayEstimated,
     hoursError,
     laborSource,
     sortPunches,
@@ -452,6 +453,7 @@ export default function PayrollReview() {
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
                        dayHours={dayHours}
+                       dayEstimated={dayEstimated}
                        hoursSuffix={headerHoursSuffix({ employee: filterEmployee, day: filterDay, flag: filterFlag })}
                        sortPunches={sortPunches}
                        groupPunchesByWeek={groupPunchesByWeek}
@@ -468,6 +470,7 @@ export default function PayrollReview() {
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
                        dayHours={dayHours}
+                       dayEstimated={dayEstimated}
                        sortPunches={sortPunches}
                        currentLocationId={currentLocation?.id || ''}
                        approvingPunchIds={approvingPunchIds}
@@ -488,6 +491,7 @@ export default function PayrollReview() {
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
                        dayHours={dayHours}
+                       dayEstimated={dayEstimated}
                        hoursSuffix={headerHoursSuffix({ employee: filterEmployee, day: filterDay, flag: filterFlag })}
                        sortPunches={sortPunches}
                        groupPunchesByWeek={groupPunchesByWeek}
@@ -504,6 +508,7 @@ export default function PayrollReview() {
                        onUnapproveDay={handleUnapproveDay}
                        onEditShift={setEditingShift}
                        dayHours={dayHours}
+                       dayEstimated={dayEstimated}
                        sortPunches={sortPunches}
                        currentLocationId={currentLocation?.id || ''}
                        approvingPunchIds={approvingPunchIds}
