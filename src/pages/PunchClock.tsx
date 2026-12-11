@@ -41,6 +41,7 @@ import { LOADED_VERSION, fetchServerVersion, reloadToVersion } from '@/utils/bui
 import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { parsePinLookup, lockoutMessage, lockoutSecondsLeft, type PinLookupResult, type PinLookupMatch } from '@/lib/punchPinLookup';
 import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
+import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
 
 
 // Function to calculate average brightness of an image
@@ -180,7 +181,13 @@ export default function PunchClock() {
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [todayShift, setTodayShift] = useState<any>(null);
   const [lastPunch, setLastPunch] = useState<any>(null);
-  const isPunchingRef = useRef(false); // Prevent double-tap duplicate punches
+  // Part 3 tap guard: one lock from the first tap until the screen returns to the PIN pad
+  // (15 s safety release). While held the buttons are disabled and extra taps do nothing.
+  const [punchLockHeld, setPunchLockHeld] = useState(false);
+  const [punchSaving, setPunchSaving] = useState(false); // a request is in flight ("Saving…")
+  const punchLockRef = useRef<PunchLock | null>(null);
+  if (!punchLockRef.current) punchLockRef.current = createPunchLock(setPunchLockHeld);
+  const punchLock = punchLockRef.current;
   const currentTime = useClock(1000);
   // Active meeting event (if user is assigned to one happening now)
   const [activeMeetingEvent, setActiveMeetingEvent] = useState<any>(null);
@@ -395,45 +402,37 @@ export default function PunchClock() {
    * it renews itself and retries once, or returns a real error.
    */
   const insertPunch = useCallback(async (row: Record<string, any>): Promise<{ error: { message: string } | null }> => {
-    const attempt = () =>
-      withTimeout(
-        (supabase.from('time_punches') as any).insert(row) as Promise<any>,
-        12000,
-        'Punch timed out',
-      );
-
-
-    let needsRepair = false;
+    // Same 12 s wait + ONE repair-and-retry as before. New: the row carries its own punch id and
+    // the retry sends the SAME id, so a first request that landed (reply lost) can't become two
+    // rows; the retry's "id already exists" answer is read as saved. See src/lib/punchTapGuard.ts.
+    setPunchSaving(true);
     try {
-      const first: any = await attempt();
-      if (!first?.error) return { error: null };
-      const msg = String(first.error?.message || '');
-      needsRepair = /jwt|token|expired|unauthor|not authenticated|permission|row-level/i.test(msg);
-      if (!needsRepair) return { error: first.error };
-    } catch {
-      needsRepair = true; // hung request — treat as a dead session
-    }
-
-    if (!needsRepair || !isPaired()) {
-      return { error: { message: 'Could not reach the punch clock. Check the tablet’s internet and try again.' } };
-    }
-
-    const repaired = await repairDeviceSession();
-    if (!repaired) {
-      if (isPairingDead()) {
-        return { error: { message: 'This tablet was removed from CrooHQ. Tell a manager — your time will be added manually.' } };
-      }
-      return { error: { message: 'This tablet lost its connection to CrooHQ. Tell a manager — your time will be added manually.' } };
-    }
-
-    try {
-      const second: any = await attempt();
-      if (second?.error) return { error: second.error };
-      return { error: null };
-    } catch {
-      return { error: { message: 'Punch timed out. Check the tablet’s internet and try again.' } };
+      return await insertPunchOnce(row, {
+        send: (r) =>
+          withTimeout(
+            (supabase.from('time_punches') as any).insert(r) as Promise<any>,
+            12000,
+            'Punch timed out',
+          ),
+        isPaired,
+        repair: repairDeviceSession,
+        isPairingDead,
+      });
+    } finally {
+      setPunchSaving(false);
     }
   }, []);
+
+  // Release the tap lock whenever the screen leaves the person (PIN pad, Back, exit, logout),
+  // when the manager overlay opens, and on unmount.
+  useEffect(() => {
+    if (!currentUser) punchLock.release();
+  }, [currentUser, punchLock]);
+  useEffect(() => {
+    if (showManagerDashboard) punchLock.release();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showManagerDashboard]);
+  useEffect(() => () => punchLock.release(), [punchLock]);
 
 
   // Listen for localStorage changes from ManagerDashboardOverlay
@@ -1090,6 +1089,42 @@ export default function PunchClock() {
     });
   };
 
+  /**
+   * Part 3 state check for Start Break / End Break / Clock Out. lastPunch was read at PIN login;
+   * a manager or another device may have added a punch since, so on a refusal the person's latest
+   * punch is read once more (same query and 8-hour rule as checkLastPunch) before refusing.
+   * Returns null when the tap may save, otherwise the message to show (nothing is saved).
+   */
+  const punchStateRefusal = async (action: PunchAction): Promise<string | null> => {
+    const msg = checkPunchState(action, lastPunch?.punch_type);
+    if (!msg || !currentUser) return msg;
+    try {
+      const now = new Date();
+      const lookbackTime = new Date(now.getTime() - 16 * 60 * 60 * 1000);
+      const { data, error } = await supabase
+        .from('time_punches')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .gte('punch_time', lookbackTime.toISOString())
+        .order('punch_time', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) return msg;
+      let fresh: any = data || null;
+      if (fresh && fresh.punch_type === 'clock_out'
+          && (now.getTime() - new Date(fresh.punch_time).getTime()) / 3600000 > 8) {
+        fresh = null;
+      }
+      if ((fresh?.id ?? null) !== (lastPunch?.id ?? null)) setLastPunch(fresh);
+      if (checkPunchState(action, fresh?.punch_type) === null) {
+        return 'Your punches were just updated. Check the screen and tap again.';
+      }
+      return checkPunchState(action, fresh?.punch_type);
+    } catch {
+      return msg;
+    }
+  };
+
   // Check if user is assigned to an active meeting event that allows punch-in
   const checkActiveMeetingEvent = async () => {
     if (!currentUser || !currentLocation?.id) {
@@ -1235,9 +1270,9 @@ export default function PunchClock() {
   };
 
   const handleClockIn = async () => {
-    // Prevent double-tap
-    if (isPunchingRef.current) return;
-    isPunchingRef.current = true;
+    // Prevent double-tap: one lock until the screen returns to the PIN pad.
+    if (!punchLock.acquire()) return;
+    let held = false;
     try {
     // HARD GUARD: never write a punch with NULL location_id
     if (!(await ensureLocationLoaded())) {
@@ -1341,16 +1376,18 @@ export default function PunchClock() {
       toast.error(error.message || 'Failed to clock in');
       return;
     }
+    held = true; punchLock.holdAfterSuccess();
 
 
     toast.success('Clocked in successfully!');
     
     // Show post clock-in tasks instead of immediately returning to PIN screen
     setShowPostClockInTasks(true);
-    } finally { isPunchingRef.current = false; }
+    } finally { if (!held) punchLock.release(); }
   };
 
   const handlePostClockInDismiss = () => {
+    punchLock.release();
     setShowPostClockInTasks(false);
     setCurrentUser(null);
     setPin('');
@@ -1359,10 +1396,15 @@ export default function PunchClock() {
   };
 
   const handleBreak = async (type: 'break_start' | 'break_end', duration: number) => {
-    // Prevent double-tap
-    if (isPunchingRef.current) return;
-    isPunchingRef.current = true;
+    // Prevent double-tap: one lock until the screen returns to the PIN pad.
+    if (!punchLock.acquire()) return;
+    let held = false;
     try {
+    const stateMsg = await punchStateRefusal(type);
+    if (stateMsg) {
+      toast.error(stateMsg);
+      return;
+    }
     if (!(await ensureLocationLoaded())) {
       toast.error('Reconnecting to your location — try again in a moment.');
       return;
@@ -1388,6 +1430,7 @@ export default function PunchClock() {
       toast.error(error.message || 'Failed to record break');
       return;
     }
+    held = true; punchLock.holdAfterSuccess();
 
     toast.success(`${type === 'break_start' ? 'Starting' : 'Ending'} ${duration} minute break`);
     
@@ -1397,8 +1440,9 @@ export default function PunchClock() {
       setPin('');
       setTodayShift(null);
       setLastPunch(null);
+      punchLock.release();
     }, 2000);
-    } finally { isPunchingRef.current = false; }
+    } finally { if (!held) punchLock.release(); }
   };
 
   // Check if user is currently on break and calculate time remaining
@@ -1443,10 +1487,15 @@ export default function PunchClock() {
   }, [isOnBreak, breakStatus?.canEnd]);
 
   const handleEndBreak = async () => {
-    // Prevent double-tap
-    if (isPunchingRef.current) return;
-    isPunchingRef.current = true;
+    // Prevent double-tap: one lock until the screen returns to the PIN pad.
+    if (!punchLock.acquire()) return;
+    let held = false;
     try {
+    const stateMsg = await punchStateRefusal('break_end');
+    if (stateMsg) {
+      toast.error(stateMsg);
+      return;
+    }
     if (!(await ensureLocationLoaded())) {
       toast.error('Reconnecting to your location — try again in a moment.');
       return;
@@ -1479,6 +1528,7 @@ export default function PunchClock() {
       toast.error(error.message || 'Failed to end break');
       return;
     }
+    held = true; punchLock.holdAfterSuccess();
 
 
     toast.success('Break ended!');
@@ -1489,15 +1539,21 @@ export default function PunchClock() {
       setPin('');
       setTodayShift(null);
       setLastPunch(null);
+      punchLock.release();
     }, 2000);
-    } finally { isPunchingRef.current = false; }
+    } finally { if (!held) punchLock.release(); }
   };
 
   const handleClockOut = async () => {
-    // Prevent double-tap
-    if (isPunchingRef.current) return;
-    isPunchingRef.current = true;
+    // Prevent double-tap: one lock until the screen returns to the PIN pad.
+    if (!punchLock.acquire()) return;
+    let held = false;
     try {
+    const stateMsg = await punchStateRefusal('clock_out');
+    if (stateMsg) {
+      toast.error(stateMsg);
+      return;
+    }
     if (!(await ensureLocationLoaded())) {
       toast.error('Reconnecting to your location — try again in a moment.');
       return;
@@ -1521,6 +1577,7 @@ export default function PunchClock() {
       toast.error(error.message || 'Failed to clock out');
       return;
     }
+    held = true; punchLock.holdAfterSuccess();
 
 
     toast.success('Clocked out successfully!');
@@ -1536,12 +1593,13 @@ export default function PunchClock() {
         setPin('');
         setTodayShift(null);
         setLastPunch(null);
+        punchLock.release();
       }, 2000);
     } else {
-      // For admins, just refresh the punch data
-      checkLastPunch();
+      // For admins, just refresh the punch data (the lock lets go once it has loaded)
+      checkLastPunch().finally(() => punchLock.release());
     }
-    } finally { isPunchingRef.current = false; }
+    } finally { if (!held) punchLock.release(); }
   };
 
 // User is considered "clocked in" if last punch is clock_in OR break_end (returned from break)
@@ -1956,6 +2014,8 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               isDayMode={isDayMode}
               userRole={currentUserRole}
               onExitPunchClock={handleMasterExit}
+              isSaving={punchLockHeld}
+              savingLabel={punchSaving ? 'Saving your punch…' : null}
             />
 
           )}
