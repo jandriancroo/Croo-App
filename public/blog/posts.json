@@ -1,29 +1,29 @@
 [
  {
-  "slug": "master-schedule-vs-store-schedules-multi-unit",
-  "title": "One Master Schedule or Store-by-Store Schedules? How I'd Choose for a Multi-Unit Group",
-  "date": "2026-12-01",
-  "dateLabel": "December 1, 2026",
-  "img": "/blog/assets/master-schedule-vs-store-schedules-multi-unit-1200x627.png",
-  "alt": "Two restaurant managers in teal aprons comparing schedules on two tablets at the pass",
-  "url": "/blog/master-schedule-vs-store-schedules-multi-unit/"
+  "slug": "cash-drawer-variance-blind-count",
+  "title": "Blind Count or Open Count? How I'd Catch Cash Drawer Variance at Close",
+  "date": "2026-12-07",
+  "dateLabel": "December 7, 2026",
+  "img": "/blog/assets/cash-drawer-variance-blind-count-1200x627.png",
+  "alt": "Restaurant manager in a teal apron writing on a clipboard next to the register at closing time",
+  "url": "/blog/cash-drawer-variance-blind-count/"
  },
  {
-  "slug": "restaurant-turnover-rate-by-position",
-  "title": "Restaurant Turnover by Position: A Simple Monthly Framework for Multi-Unit Operators",
-  "date": "2026-12-01",
-  "dateLabel": "December 1, 2026",
-  "img": "/blog/assets/restaurant-turnover-rate-by-position-1200x627.png",
-  "alt": "Restaurant manager in a teal apron training a smiling new crew member at a stainless prep station",
-  "url": "/blog/restaurant-turnover-rate-by-position/"
+  "slug": "year-end-crew-review-15-minutes",
+  "title": "The 15-Minute Year-End Crew Review: A Simple Template and the Questions Managers Ask Me",
+  "date": "2026-12-07",
+  "dateLabel": "December 7, 2026",
+  "img": "/blog/assets/year-end-crew-review-15-minutes-1200x627.png",
+  "alt": "Restaurant manager and crew member in teal aprons having a friendly one-on-one over coffee in an empty dining area",
+  "url": "/blog/year-end-crew-review-15-minutes/"
  },
  {
-  "slug": "run-the-shift-from-the-line",
-  "title": "Running the Shift From the Line: Questions Shift Leads Ask Me",
-  "date": "2026-12-01",
-  "dateLabel": "December 1, 2026",
-  "img": "/blog/assets/run-the-shift-from-the-line-1200x627.png",
-  "alt": "Shift lead in a teal apron working the make line and speaking into a phone during service",
-  "url": "/blog/run-the-shift-from-the-line/"
+  "slug": "labor-percentage-by-daypart",
+  "title": "Labor Percentage by Daypart: A Worked Example for One Fast-Casual Store",
+  "date": "2026-12-07",
+  "dateLabel": "December 7, 2026",
+  "img": "/blog/assets/labor-percentage-by-daypart-1200x627.png",
+  "alt": "Restaurant manager in a teal apron checking a tablet near the make line during a busy lunch",
+  "url": "/blog/labor-percentage-by-daypart/"
  }
 ]
