@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { ActiveStatusBadge } from '@/components/settings/ActiveStatusBadge';
 import { toast } from '@/components/ui/sonner';
 import { useState, useEffect, lazy, Suspense } from 'react';
+import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useRolePermissions } from '@/hooks/useRolePermissions';
@@ -30,31 +31,31 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 
 // Lazy-load heavy sub-panels — only fetched when their section is opened.
 // Prior to this, all panels (~5,000+ lines combined) shipped in the Settings chunk.
-const UnifiedNotificationSettings = lazy(() =>
+const UnifiedNotificationSettings = lazyWithRetry(() =>
   import('@/components/settings/UnifiedNotificationSettings').then(m => ({ default: m.UnifiedNotificationSettings }))
 );
-const OrganizationMembersSection = lazy(() =>
+const OrganizationMembersSection = lazyWithRetry(() =>
   import('@/components/settings/OrganizationMembersSection').then(m => ({ default: m.OrganizationMembersSection }))
 );
-const RoleManagementSection = lazy(() =>
+const RoleManagementSection = lazyWithRetry(() =>
   import('@/components/settings/RoleManagementSection').then(m => ({ default: m.RoleManagementSection }))
 );
-const PositionManagementInline = lazy(() =>
+const PositionManagementInline = lazyWithRetry(() =>
   import('@/components/settings/PositionManagementInline').then(m => ({ default: m.PositionManagementInline }))
 );
-const LocationAuditsSection = lazy(() =>
+const LocationAuditsSection = lazyWithRetry(() =>
   import('@/components/settings/LocationAuditsSection').then(m => ({ default: m.LocationAuditsSection }))
 );
-const CloneLocationSettings = lazy(() =>
+const CloneLocationSettings = lazyWithRetry(() =>
   import('@/components/settings/CloneLocationSettings').then(m => ({ default: m.CloneLocationSettings }))
 );
-const DataStreamStatus = lazy(() =>
+const DataStreamStatus = lazyWithRetry(() =>
   import('@/components/settings/DataStreamStatus').then(m => ({ default: m.DataStreamStatus }))
 );
 const SupportChatPanel = lazy(() =>
   import('@/components/support/SupportChatPanel').then((m) => ({ default: m.SupportChatPanel })),
 );
-const PinMigrationHealthPanel = lazy(() =>
+const PinMigrationHealthPanel = lazyWithRetry(() =>
   import('@/components/users/PinMigrationHealthPanel').then(m => ({ default: m.PinMigrationHealthPanel }))
 );
 
