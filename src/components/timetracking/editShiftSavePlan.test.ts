@@ -148,3 +148,35 @@ describe('Fix F: paid/unpaid on a doubled break changes every copy', () => {
     expect(plan.deleteIds).toEqual([]);
   });
 });
+
+describe('Fix H: an after-midnight clock-in keeps its real date', () => {
+  // Overnight worker: clocks in 12:30 AM on Dec 9, filed under business day Dec 8.
+  const night = [
+    p('in', 'clock_in', '2026-12-09T00:30:17'),
+    p('bs', 'break_start', '2026-12-09T03:00:12', '10 minute paid break'),
+    p('be', 'break_end', '2026-12-09T03:10:44', '10 minute paid break'),
+    p('out', 'clock_out', '2026-12-09T06:00:31'),
+  ];
+
+  it('untouched -> nothing written', () => {
+    const plan = buildShiftSavePlan({ dayPunches: night, shiftStates: openForm(night), shiftDate: DAY, timezone: TZ });
+    expect(planIsEmpty(plan)).toBe(true);
+  });
+
+  it('edited to 00:45 -> saved on Dec 9 (its real date), not moved back to Dec 8', () => {
+    const st = openForm(night);
+    st[0].clockInTime = '00:45';
+    const plan = buildShiftSavePlan({ dayPunches: night, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.updates).toEqual([{ id: 'in', punch_time: new Date('2026-12-09T00:45:00-08:00').toISOString() }]);
+  });
+
+  it('its breaks and clock-out roll from the real date too', () => {
+    const st = openForm(night);
+    st[0].clockOutTime = '06:15';
+    st[0].breaks = st[0].breaks.map((b) => ({ ...b, startTime: '03:05' }));
+    const plan = buildShiftSavePlan({ dayPunches: night, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    const byId = Object.fromEntries(plan.updates.map((u) => [u.id, u.punch_time]));
+    expect(byId.out).toBe(new Date('2026-12-09T06:15:00-08:00').toISOString());
+    expect(byId.bs).toBe(new Date('2026-12-09T03:05:00-08:00').toISOString());
+  });
+});

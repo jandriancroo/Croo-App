@@ -4,7 +4,7 @@
  * Untouched punches are never in the plan: they keep their exact tapped time
  * (seconds included) and get no edited_by / edited_at stamp.
  */
-import { toISOStringInTimezone } from '@/utils/timezoneUtils';
+import { toISOStringInTimezone, getDateInTimezone } from '@/utils/timezoneUtils';
 import { removedLineBreakIds, type EditBreakEntry } from './editShiftBreaks';
 import { breakTypeFromNotes, formatPunchHHmm } from './editShiftModel';
 
@@ -87,9 +87,15 @@ export function resolveIso(id: string | undefined, hhmm: string, date: string, b
   return toISOStringInTimezone(date, hhmm, timezone);
 }
 
-/** Calendar date the shift's clock-in sits on (base for the midnight rule). */
-export function shiftBaseDate(_shift: ShiftEditState, _byId: Map<string, any>, shiftDate: string, _timezone: string): string {
-  return shiftDate;
+/**
+ * Calendar date the shift's clock-in really sits on, in the store timezone: the base for
+ * the clock-in itself and the midnight rule of its breaks/clock-out. An existing shift
+ * uses its ORIGINAL clock-in's date (a 12:30 AM clock-in filed under the prior business
+ * day stays on its own date); a brand-new shift uses the day being edited.
+ */
+export function shiftBaseDate(shift: ShiftEditState, byId: Map<string, any>, shiftDate: string, timezone: string): string {
+  const orig = shift.clockInId ? byId.get(shift.clockInId) : undefined;
+  return orig ? getDateInTimezone(new Date(orig.punch_time), timezone) : shiftDate;
 }
 
 export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
