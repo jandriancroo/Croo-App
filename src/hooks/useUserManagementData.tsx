@@ -118,6 +118,8 @@ export const useUserManagementData = () => {
   const [tempPasswordUser, setTempPasswordUser] = useState<UserProfile | null>(null);
   const [tempPassword, setTempPassword] = useState<string>('');
   const [settingTempPassword, setSettingTempPassword] = useState(false);
+  // RC-114: the server's real rejection, shown in red inside the Set Temporary Password dialog.
+  const [tempPasswordError, setTempPasswordError] = useState<string | null>(null);
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
   const [isWageDialogOpen, setIsWageDialogOpen] = useState(false);
   const [editingWageUser, setEditingWageUser] = useState<UserProfile | null>(null);
@@ -417,11 +419,40 @@ export const useUserManagementData = () => {
 
   /** Reads the server's error text (typo hint, 409, generic 403) from a failed invoke. */
   const readInvokeError = async (error: any): Promise<string> => {
+    const generic = error?.message || 'Something went wrong';
+    const ctx = error?.context;
+    // Clone first so the body can still be read as text if it is not JSON.
+    const res = ctx && typeof ctx.clone === 'function' ? ctx.clone() : ctx;
+    const status: number | undefined = typeof ctx?.status === 'number' ? ctx.status : undefined;
+    let text = '';
     try {
-      const body = await error?.context?.json?.();
-      if (body?.error) return String(body.error);
+      text = typeof res?.text === 'function' ? await res.text() : '';
     } catch { /* fall through */ }
-    return error?.message || 'Something went wrong';
+    if (!text && res !== ctx) {
+      try { text = typeof ctx?.text === 'function' ? await ctx.text() : ''; } catch { /* fall through */ }
+    }
+    if (text) {
+      try {
+        const body = JSON.parse(text);
+        if (body?.error) return String(body.error);
+        if (body?.message) return String(body.message);
+      } catch {
+        // Plain-text body: show it with the HTTP status (skip HTML error pages).
+        const plain = text.trim();
+        if (plain && !plain.startsWith('<')) return status ? `${plain} (HTTP ${status})` : plain;
+      }
+    } else if (res === ctx) {
+      // Older callers / mocks that only expose json().
+      try {
+        const body = await ctx?.json?.();
+        if (body?.error) return String(body.error);
+        if (body?.message) return String(body.message);
+      } catch { /* fall through */ }
+    }
+    if (status && generic === 'Edge Function returned a non-2xx status code') {
+      return `The server refused the request (HTTP ${status})`;
+    }
+    return generic;
   };
 
   const handleResendInvite = async (opts: { allowTypoDomain?: boolean; emailChangeConfirmed?: boolean } = {}) => {
@@ -504,23 +535,31 @@ export const useUserManagementData = () => {
     if (!tempPasswordUser || !tempPassword.trim()) return;
     const check = checkPassword(tempPassword);
     if (!check.valid) {
+      setTempPasswordError(check.message!);
       toast({ title: 'Error', description: check.message!, variant: 'destructive' });
       return;
     }
 
     try {
       setSettingTempPassword(true);
+      setTempPasswordError(null);
       const { data, error } = await supabase.functions.invoke('user-service', {
         body: { action: 'set-password', userId: tempPasswordUser.id, password: tempPassword },
       });
-      if (error) throw error;
+      // RC-114: unpack the real server error instead of "Edge Function returned a non-2xx status code".
+      if (error) throw new Error(await readInvokeError(error));
+      // A 2xx reply that still reports a failure must not be treated as success.
+      if (data && typeof data === 'object' && (data as any).error) throw new Error(String((data as any).error));
       toast({ title: 'Success', description: 'Temporary password set. User can now log in and change it.' });
       setIsTempPasswordDialogOpen(false);
       setTempPassword('');
       setTempPasswordUser(null);
+      setTempPasswordError(null);
     } catch (error: any) {
       console.error('Error setting password:', error);
-      toast({ title: 'Error', description: error.message || 'Failed to set password', variant: 'destructive' });
+      const message = error?.message || 'Failed to set password';
+      setTempPasswordError(message);
+      toast({ title: 'Error', description: message, variant: 'destructive' });
     } finally {
       setSettingTempPassword(false);
     }
@@ -791,8 +830,10 @@ export const useUserManagementData = () => {
     // Invite link
     isInviteLinkDialogOpen, setIsInviteLinkDialogOpen, inviteResetLink, copyInviteLink,
     // Temp password
-    isTempPasswordDialogOpen, setIsTempPasswordDialogOpen, tempPasswordUser, setTempPasswordUser,
-    tempPassword, setTempPassword, settingTempPassword, handleSetTempPassword,
+    isTempPasswordDialogOpen, tempPasswordUser, setTempPasswordUser,
+    tempPassword, setTempPassword: (value: string) => { setTempPassword(value); setTempPasswordError(null); },
+    settingTempPassword, handleSetTempPassword, tempPasswordError,
+    setIsTempPasswordDialogOpen: (open: boolean) => { setIsTempPasswordDialogOpen(open); setTempPasswordError(null); },
     // Wage
     isWageDialogOpen, setIsWageDialogOpen, editingWageUser, setEditingWageUser,
     newWage, setNewWage, wageEffectiveDate, setWageEffectiveDate, wageNotes, setWageNotes,
