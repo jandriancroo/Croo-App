@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { getDayOfWeekInTimezone } from '@/utils/timezoneUtils';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getScorePeriodStart, isItemExpectedInPeriod } from '@/utils/checklistArchivePeriod';
+import { countChecklistCompletion } from '@/lib/checklistCompletionCount';
 import { checklistScorePeriod, isPeriodScored, type ChecklistScheduleFields } from '@/lib/taskHistory/schedule';
 
 interface Checklist extends ChecklistScheduleFields {
@@ -145,27 +146,6 @@ export function useChecklistCompletion(
         });
         const checklistItems = allItems.filter((it) => isItemExpectedInPeriod(it, scoreStart));
 
-        // Compute per-item section anchor (max order_index of preceding section_header)
-        const sortedItems = [...checklistItems].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
-        let runningAnchor: number | null = null;
-        const anchorByItemId = new Map<string, number | null>();
-        for (const it of sortedItems) {
-          if (it.item_type === 'section_header') {
-            runningAnchor = it.order_index ?? null;
-          }
-          anchorByItemId.set(it.id, it.item_type === 'section_header' ? (it.order_index ?? null) : runningAnchor);
-        }
-
-        // Day filter for dynamic checklists (headers always count regardless of day)
-        const isDynamic = checklist.template_type === 'dynamic';
-        const inScope = (it: any) =>
-          it.item_type === 'section_header' ||
-          !isDynamic ||
-          (it.days_of_week && it.days_of_week.includes(currentDay));
-
-        const scoped = sortedItems.filter(inScope);
-        const itemCount = scoped.length;
-
         const win = periodWindow.get(checklist.id);
         const periodStart = win ? win.start : periodStartBusiness;
         const periodEnd = win ? win.end : periodEndBusiness;
@@ -178,27 +158,16 @@ export function useChecklistCompletion(
         const answeredItemIds = new Set<string>();
         responses.forEach((r: any) => { if (r.item_id) answeredItemIds.add(r.item_id); });
 
-        // Sections complete = any non-header item in that section answered
-        const completedSectionAnchors = new Set<number>();
-        for (const it of scoped) {
-          if (it.item_type !== 'section_header' && answeredItemIds.has(it.id)) {
-            const a = anchorByItemId.get(it.id);
-            if (a != null) completedSectionAnchors.add(a);
-          }
-        }
-
-        let completedCount = 0;
-        for (const it of scoped) {
-          if (it.item_type === 'section_header') {
-            if (it.order_index != null && completedSectionAnchors.has(it.order_index)) completedCount++;
-          } else if (answeredItemIds.has(it.id)) {
-            completedCount++;
-          }
-        }
+        // Same rule as the checklist screen (CompleteChecklist): section headers
+        // are dividers, not tasks, so they are in neither expected nor completed.
+        const { expected, completed } = countChecklistCompletion(checklistItems, answeredItemIds, {
+          isDynamic: checklist.template_type === 'dynamic',
+          currentDay,
+        });
 
         dataMap[checklist.id] = {
-          expected: itemCount,
-          completed: completedCount
+          expected,
+          completed,
         };
       }
 
