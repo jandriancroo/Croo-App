@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { runDeletePunches } from "./validate.ts";
+import { deletePunchesRpcArgs, runDeletePunches } from "./validate.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,9 +65,12 @@ serve(async (req: Request): Promise<Response> => {
         if (error) throw error;
         return (data || []) as { id: string; location_id: string | null }[];
       },
+      // Delete through delete_time_punches_as so punch history records WHICH manager deleted
+      // (service role only; it deletes exactly these ids, limited to the checked stores).
       deletePunches: async (ids: string[], locationIds: string[]) => {
-        const { error } = await supabaseAdmin.from("time_punches").delete().in("id", ids).in("location_id", locationIds);
+        const { data, error } = await supabaseAdmin.rpc("delete_time_punches_as", deletePunchesRpcArgs(userId, ids, locationIds));
         if (error) throw error;
+        return typeof data === "number" ? data : undefined;
       },
     });
 
