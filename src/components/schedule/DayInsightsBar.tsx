@@ -1,6 +1,7 @@
 import { useWeekLaborCost } from '@/hooks/useWeekLaborCost';
 import { dayPay } from '@/utils/laborCost';
 import { formatLaborPercent } from '@/lib/storeClosures';
+import { shiftDate } from '@/lib/salaryLabor';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -94,7 +95,9 @@ export function DayInsightsBar({
     dateStr < todayStr ? 'completed' : dateStr === todayStr ? 'today' : 'future';
 
   // ---- Scheduled pay: the ONE week calculation over the WEEK's shifts --
-  const { pay: weekPay } = useWeekLaborCost(weekShifts ?? shifts, profiles, locationId);
+  const weekDateStrs = useMemo(() => (/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')
+    ? Array.from({ length: 7 }, (_, i) => shiftDate(weekStart, i)) : [dateStr]), [weekStart, dateStr]);
+  const { pay: weekPay } = useWeekLaborCost(weekShifts ?? shifts, profiles, locationId, weekDateStrs);
 
   // ---- Labor for the selected day -----------------------------------------
   const { data: laborData } = useQuery({
