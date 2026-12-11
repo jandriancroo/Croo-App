@@ -111,6 +111,9 @@ export function PhotoPickerButton({
               left: pos.left,
               transform: pos.placeAbove ? "translate(-50%, -100%)" : "translate(-50%, 0)",
               zIndex: 2147483647,
+              // Radix modal Sheets/Dialogs set pointer-events: none on <body>;
+              // without this the portaled menu inherits it and taps fall through.
+              pointerEvents: "auto",
             }}
           >
             <div
