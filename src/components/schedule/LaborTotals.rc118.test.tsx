@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown>>,
   gate: null as null | { date: string; promise: Promise<void> },
   liveSync: vi.fn(),
+  pay: { days: [{ date: '2026-12-11', hours: 10, cost: 100 }], people: [] } as any,
 }));
 
 vi.mock('@/integrations/supabase/client', () => {
@@ -32,9 +33,7 @@ vi.mock('@/integrations/supabase/client', () => {
   return { supabase: { from: () => makeBuilder(), rpc: vi.fn(async () => ({ error: null })), functions: { invoke: vi.fn() } } };
 });
 vi.mock('@/hooks/useWeekLaborCost', () => ({
-  useWeekLaborCost: () => ({
-    pay: { days: [{ date: '2026-12-11', hours: 10, cost: 100 }], people: [] },
-  }),
+  useWeekLaborCost: () => ({ pay: h.pay }),
 }));
 vi.mock('@/hooks/useUserRole', () => ({ useUserRole: () => ({ canViewAllWages: true, wageMode: 'real', role: 'manager' }) }));
 vi.mock('@/hooks/useTeamSalesVisibility', () => ({ useTeamSalesVisibility: () => ({ canSeeSales: true }) }));
@@ -69,6 +68,7 @@ beforeEach(() => {
   h.rows = {};
   h.gate = null;
   h.liveSync.mockReset();
+  h.pay = { days: [{ date: '2026-12-11', hours: 10, cost: 100 }], people: [] };
 });
 afterEach(() => {
   cleanup();
@@ -94,6 +94,21 @@ describe('LaborTotals RC-118', () => {
     expect(screen.getAllByText(/2\.5%/).length).toBeGreaterThan(0);
     // the screen no longer triggers a live sync that could repaint today's goal
     expect(h.liveSync).not.toHaveBeenCalled();
+  });
+
+  it("today's SALES, LABOR %, $/LH and the weekly Sales total all use the goal, never partial live sales", async () => {
+    // Jordan's Fri 12/11 screenshot: $941 scheduled over 43.5h, goal $3,892, live sales only $154.71
+    h.pay = { days: [{ date: '2026-12-11', hours: 43.5, cost: 941 }], people: [] };
+    h.rows = { '2026-12-11': { net_sales: 154.71, living_projection: 3892 } };
+    render(mount(new Date(2026, 11, 7)));
+    openInsights();
+    await waitFor(() => expect(cell('2026-12-11')).toHaveTextContent('$3892'));
+    expect(screen.getAllByText('24.2%').length).toBeGreaterThan(0); // 941 / 3892
+    expect(screen.getAllByText('$89.47').length).toBeGreaterThan(0); // 3892 / 43.5 (day + week)
+    expect(screen.queryByText(/607/)).not.toBeInTheDocument(); // 941 / 154.71
+    expect(screen.queryByText('$3.56')).not.toBeInTheDocument();
+    // weekly Sales total = today's goal only (no other days seeded), not $154.71
+    expect(screen.getByText('$3892', { selector: 'span.text-sm.font-bold.text-slate-100' })).toBeInTheDocument();
   });
 
   it("today's manager override wins over living", async () => {
