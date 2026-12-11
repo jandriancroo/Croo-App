@@ -91,3 +91,30 @@ describe('Fix D: Edit Shift save is all-or-nothing', () => {
     expect(tableUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('Fix G: a tablet tap during the save is never overwritten or missed', () => {
+  it('server reports STALE_SHIFT -> nothing written, latest punches reloaded, manager told, dialog not closed', async () => {
+    // The tablet added a Start Break tap after the dialog opened; the server's in-transaction check sees it.
+    const tap = p('tablet-tap', 'break_start', `${DAY}T15:00:02`);
+    tableSelectRows.mockReturnValue([...shift, tap]);
+    rpc.mockResolvedValue({ data: null, error: { message: 'STALE_SHIFT' } });
+    const { onSave, onStale } = renderForm();
+    fireEvent.change(screen.getByDisplayValue('17:00'), { target: { value: '17:30' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+
+    await waitFor(() => expect(onStale).toHaveBeenCalledTimes(1));
+    // the save sent the snapshot the dialog opened with, so the server could detect the new tap
+    const args = rpc.mock.calls[0][1];
+    expect(args.p_expected.map((e: any) => e.id)).toEqual(['in', 'bs', 'be', 'out']);
+    expect(args.p_window_from).toBeTruthy();
+    expect(args.p_window_to).toBeTruthy();
+    // reloaded punches include the tablet tap; manager sees the conflict message
+    expect(onStale.mock.calls[0][0].map((x: any) => x.id)).toContain('tablet-tap');
+    expect(String(toastError.mock.calls[0][0])).toContain('This shift changed while you were editing');
+    expect(onSave).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(tableInsert).not.toHaveBeenCalled();
+    expect(tableUpdate).not.toHaveBeenCalled();
+    expect(tableDelete).not.toHaveBeenCalled();
+  });
+});

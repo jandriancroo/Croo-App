@@ -187,7 +187,7 @@ export function EditShiftForm({
       }
 
       // Only the punches the manager actually changed, added or removed.
-      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone });
+      const plan = buildShiftSavePlan({ dayPunches, shiftStates, removedBreaks, shiftDate, timezone, locationId });
       const LABEL: Record<string, string> = { clock_in: 'Clock in', clock_out: 'Clock out', break_start: 'Break start', break_end: 'Break end' };
       const tooLate = [...plan.inserts.map((i) => ({ t: i.punch_time, k: i.punch_type })),
         ...plan.updates.filter((u) => u.punch_time).map((u) => ({ t: u.punch_time!, k: byId.get(u.id)?.punch_type }))]
@@ -203,29 +203,28 @@ export function EditShiftForm({
         return;
       }
 
-      // Re-read this shift right before writing: stop if another manager or the kiosk changed it.
-      if (dayPunches.length > 0) {
-        const { fresh, changed } = await recheckSnapshot(userId, locationId, dayPunches);
-        if (changed) {
-          toast.error(STALE_SHIFT_MESSAGE, { duration: 8000 });
-          onStale?.(fresh);
-          setSaving(false);
-          return;
-        }
-      }
-
-      // One database call: every insert, update and delete commits together or not at all.
+      // One database call: the "did this shift change?" check and every insert, update and
+      // delete run in one transaction — a tablet tap during the save aborts it (STALE_SHIFT).
       const { error: saveError } = await supabase.rpc('save_shift_edits', {
         p_location_id: locationId,
         p_user_id: userId,
-        p_expected: [],
-        p_window_from: null as unknown as string,
-        p_window_to: null as unknown as string,
+        p_expected: plan.expected as unknown as Json,
+        p_window_from: plan.windowFrom as unknown as string,
+        p_window_to: plan.windowTo as unknown as string,
         p_inserts: plan.inserts as unknown as Json,
         p_updates: plan.updates as unknown as Json,
         p_delete_ids: plan.deleteIds,
       });
-      if (saveError) throw saveError;
+      if (saveError) {
+        if (String(saveError.message || '').includes('STALE_SHIFT') && dayPunches.length > 0) {
+          // Someone (or the tablet) changed this shift: nothing was written. Reload and tell the manager.
+          const { fresh } = await recheckSnapshot(userId, locationId, dayPunches);
+          toast.error(STALE_SHIFT_MESSAGE, { duration: 8000 });
+          onStale?.(fresh);
+          return;
+        }
+        throw saveError;
+      }
 
       toast.success('Shift updated');
       onSave();

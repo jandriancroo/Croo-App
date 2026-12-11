@@ -180,3 +180,14 @@ describe('Fix H: an after-midnight clock-in keeps its real date', () => {
     expect(byId.bs).toBe(new Date('2026-12-09T03:05:00-08:00').toISOString());
   });
 });
+
+describe('Fix G (plan): the save carries the exact punches the dialog opened with', () => {
+  it('expected = every loaded punch (id, type, exact time, notes) and the re-check window', () => {
+    const st = openForm(shift);
+    st[0].clockOutTime = '17:30';
+    const plan = buildShiftSavePlan({ dayPunches: shift, shiftStates: st, shiftDate: DAY, timezone: TZ });
+    expect(plan.expected).toEqual(shift.map((x) => ({ id: x.id, punch_type: x.punch_type, punch_time: x.punch_time, notes: x.notes })));
+    expect(plan.windowFrom).toBe(new Date(new Date(`${DAY}T09:00:17-08:00`).getTime() - 60_000).toISOString());
+    expect(plan.windowTo).toBe(new Date(new Date(`${DAY}T09:00:17-08:00`).getTime() + 18 * 3600_000).toISOString());
+  });
+});

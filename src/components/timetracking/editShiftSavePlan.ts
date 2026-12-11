@@ -32,10 +32,22 @@ export interface PunchInsert {
   shift_id?: string | null;
 }
 
+export interface ExpectedPunch {
+  id: string;
+  punch_type: string;
+  punch_time: string;
+  notes: string | null;
+}
+
 export interface ShiftSavePlan {
   inserts: PunchInsert[];
   updates: PunchUpdate[];
   deleteIds: string[];
+  /** Every punch the dialog opened with: the server aborts (STALE_SHIFT) if any changed or a new one appeared. */
+  expected: ExpectedPunch[];
+  /** Window the server checks for new punches (same rule as punchEditGuard.recheckSnapshot). */
+  windowFrom: string | null;
+  windowTo: string | null;
 }
 
 export interface ShiftSavePlanInput {
@@ -45,6 +57,8 @@ export interface ShiftSavePlanInput {
   removedBreaks?: EditBreakEntry[];
   shiftDate: string;
   timezone: string;
+  /** Store being edited: only its punches are compared. */
+  locationId?: string;
 }
 
 export const BREAK_NOTES: Record<'paid' | 'unpaid', string> = {
@@ -99,7 +113,7 @@ export function shiftBaseDate(shift: ShiftEditState, byId: Map<string, any>, shi
 }
 
 export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
-  const { dayPunches, shiftStates, removedBreaks = [], shiftDate, timezone } = input;
+  const { dayPunches, shiftStates, removedBreaks = [], shiftDate, timezone, locationId } = input;
   const byId = indexPunches(dayPunches);
   const inserts: PunchInsert[] = [];
   const updates = new Map<string, PunchUpdate>();
@@ -155,7 +169,19 @@ export function buildShiftSavePlan(input: ShiftSavePlanInput): ShiftSavePlan {
   }
 
   const deleteIds = removedLineBreakIds(dayPunches, removedBreaks);
-  return { inserts, updates: [...updates.values()], deleteIds };
+  return { inserts, updates: [...updates.values()], deleteIds, ...expectedSnapshot(dayPunches, locationId) };
+}
+
+/** The punches the dialog opened with, exactly as loaded, plus the window the server re-checks. */
+export function expectedSnapshot(dayPunches: any[], locationId?: string): Pick<ShiftSavePlan, 'expected' | 'windowFrom' | 'windowTo'> {
+  const rows = (dayPunches || []).filter((p: any) => p?.id && (!locationId || !p.location_id || p.location_id === locationId));
+  if (rows.length === 0) return { expected: [], windowFrom: null, windowTo: null };
+  const first = Math.min(...rows.map((p: any) => new Date(p.punch_time).getTime()));
+  return {
+    expected: rows.map((p: any) => ({ id: p.id, punch_type: p.punch_type, punch_time: p.punch_time, notes: p.notes ?? null })),
+    windowFrom: new Date(first - 60_000).toISOString(),
+    windowTo: new Date(first + 18 * 3600_000).toISOString(),
+  };
 }
 
 export const planIsEmpty = (p: ShiftSavePlan) => p.inserts.length === 0 && p.updates.length === 0 && p.deleteIds.length === 0;
