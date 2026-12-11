@@ -9,10 +9,10 @@ import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from '@/utils/timezoneUtils';
-import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { must, recheckSnapshot, friendlyPunchError, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
 import { validateShiftBreaks } from '@/lib/timeTracking/punchBreaks';
-import { collapseDuplicateBreaks, applyBreakPatch, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
+import { buildEditShifts, sortPunches, formatPunchHHmm } from './editShiftModel';
+import { applyBreakPatch, breakIdsToDelete, duplicateCount, type EditBreakEntry } from './editShiftBreaks';
 
 // Edit Shift Form Component - Full shift editing with clock in/out and breaks
 export function EditShiftForm({ 
@@ -37,114 +37,14 @@ export function EditShiftForm({
   /** Called with the latest punches when someone else changed this shift while the form was open. */
   onStale?: (freshPunches: any[]) => void;
 }) {
-  // Sort punches chronologically
-  const sortedPunches = [...dayPunches].sort((a: any, b: any) => 
-    new Date(a.punch_time).getTime() - new Date(b.punch_time).getTime()
-  );
-  
-  // Identify SHIFT-STARTING clock_ins (not return-from-break clock_ins)
-  const shiftStartClockIns: any[] = findShiftStartClockIns(sortedPunches);
+  const sortedPunches = sortPunches(dayPunches);
 
   // Support multiple breaks
   type BreakEntry = EditBreakEntry;
 
-  interface ShiftData {
-    clockIn: any;
-    clockOut: any | null;
-    breaks: BreakEntry[];
-    punchIds: string[]; // all punch IDs belonging to this shift
-  }
+  const formatTimeForEdit = (punch: any): string => formatPunchHHmm(punch, timezone);
 
-  const formatTimeForEdit = (punch: any): string => {
-    if (!punch) return '';
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: timezone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).format(new Date(punch.punch_time));
-  };
-
-  // Build shifts array - each shift has its own clock_in, clock_out, breaks
-  const buildShifts = (): ShiftData[] => {
-    const allClockOuts = sortedPunches.filter((p: any) => p.punch_type === 'clock_out');
-    const allBreakStarts = sortedPunches.filter((p: any) => p.punch_type === 'break_start');
-    const allBreakEnds = sortedPunches.filter((p: any) => p.punch_type === 'break_end');
-    const allClockIns = sortedPunches.filter((p: any) => p.punch_type === 'clock_in');
-
-    const shifts: ShiftData[] = [];
-
-    for (let s = 0; s < shiftStartClockIns.length; s++) {
-      const clockIn = shiftStartClockIns[s];
-      const clockInMs = new Date(clockIn.punch_time).getTime();
-      const nextShiftStart = shiftStartClockIns[s + 1];
-      const nextShiftMs = nextShiftStart ? new Date(nextShiftStart.punch_time).getTime() : Infinity;
-
-      // Find clock_out for this shift
-      const clockOut = allClockOuts.find((co: any) => {
-        const coMs = new Date(co.punch_time).getTime();
-        return coMs > clockInMs && coMs <= nextShiftMs;
-      }) || null;
-
-      // Find break_starts within this shift's time window
-      const shiftBreakStarts = allBreakStarts.filter((bs: any) => {
-        const bsMs = new Date(bs.punch_time).getTime();
-        return bsMs > clockInMs && bsMs < nextShiftMs;
-      });
-
-      // Build break entries
-      const usedEndIds = new Set<string>();
-      const breakEntries: BreakEntry[] = [];
-
-      for (let i = 0; i < shiftBreakStarts.length; i++) {
-        const start = shiftBreakStarts[i];
-        const startMs = new Date(start.punch_time).getTime();
-        const nextBreakStart = shiftBreakStarts[i + 1];
-        const nextBreakMs = nextBreakStart ? new Date(nextBreakStart.punch_time).getTime() : nextShiftMs;
-
-        let matchingEnd = allBreakEnds.find((end: any) => {
-          if (usedEndIds.has(end.id)) return false;
-          const endMs = new Date(end.punch_time).getTime();
-          return endMs > startMs && endMs < nextBreakMs;
-        });
-
-        if (!matchingEnd) {
-          matchingEnd = allClockIns.find((ci: any) => {
-            if (usedEndIds.has(ci.id)) return false;
-            if (shiftStartClockIns.includes(ci)) return false;
-            const endMs = new Date(ci.punch_time).getTime();
-            return endMs > startMs && endMs < nextBreakMs;
-          });
-        }
-
-        if (matchingEnd) usedEndIds.add(matchingEnd.id);
-
-        const notes = (start.notes || '').toLowerCase();
-        const breakType: BreakEntry['type'] = notes.includes('30 minute') || notes.includes('meal') || notes.includes('unpaid') ? 'unpaid' : 'paid';
-
-        breakEntries.push({
-          id: start.id,
-          endId: matchingEnd?.id,
-          startTime: formatTimeForEdit(start) || '12:00',
-          endTime: matchingEnd ? formatTimeForEdit(matchingEnd) : '',
-          type: breakType,
-        });
-      }
-
-      // Collect all punch IDs for this shift
-      const punchIds = [clockIn.id];
-      if (clockOut) punchIds.push(clockOut.id);
-      shiftBreakStarts.forEach((bs: any) => punchIds.push(bs.id));
-      [...usedEndIds].forEach(id => punchIds.push(id));
-
-      // Display only: identical duplicate break rows show as one line that carries all their ids.
-      shifts.push({ clockIn, clockOut, breaks: collapseDuplicateBreaks(breakEntries), punchIds });
-    }
-
-    return shifts;
-  };
-
-  const initialShifts = buildShifts();
+  const initialShifts = buildEditShifts(dayPunches, timezone);
   const pairedIds = new Set(initialShifts.flatMap(s => s.punchIds));
   const unpairedPunches = sortedPunches.filter((p: any) => !pairedIds.has(p.id));
   const PUNCH_LABEL: Record<string, string> = {
