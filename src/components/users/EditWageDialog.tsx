@@ -1,0 +1,206 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Loader2 } from 'lucide-react';
+import { salaryRpc } from '@/lib/salaryRpc';
+import { useToast } from '@/hooks/use-toast';
+import { useEmployeeSalary } from '@/hooks/useEmployeeSalary';
+import { salaryFormError, shiftDate, yearlyFromWeekly } from '@/lib/salaryLabor';
+
+type PayType = 'hourly' | 'salary';
+
+export interface EditWageDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  user: { id: string; full_name: string | null } | null;
+  /** Today (yyyy-mm-dd) — salary start and the switch back to hourly are today forward only. */
+  today: string;
+  /** Stores the viewer can see ({ id, name }); filtered to the person's own stores for "Book to store". */
+  locations: { id: string; name: string }[];
+  defaultLocationId?: string | null;
+  hourly: {
+    wage: string; setWage: (v: string) => void;
+    effectiveDate: string; setEffectiveDate: (v: string) => void;
+    notes: string; setNotes: (v: string) => void;
+    /** Existing hourly save (wage_history + profile). Closes the dialog itself on success. */
+    onSave: () => void | Promise<void>;
+  };
+  onCancel: () => void;
+  /** Called after a salary save so lists refresh. */
+  onSaved?: () => void;
+}
+
+const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+
+/**
+ * Team -> Edit Wage. Hourly (unchanged) or Salary (RC-123): weekly salary, start date (today forward only),
+ * and the one store it books to. All salary labor math is on the server (public._salary_labor_for_date).
+ */
+export function EditWageDialog({ open, onOpenChange, user, today, locations, defaultLocationId, hourly, onCancel, onSaved }: EditWageDialogProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: salaryInfo, isLoading } = useEmployeeSalary(user?.id, today, open);
+  const current = salaryInfo?.current ?? null;
+  const stores = useMemo(() => {
+    const ids = new Set(salaryInfo?.storeIds ?? []);
+    return locations.filter((l) => ids.has(l.id));
+  }, [locations, salaryInfo?.storeIds]);
+
+  const [payType, setPayType] = useState<PayType>('hourly');
+  const [weekly, setWeekly] = useState('');
+  const [startDate, setStartDate] = useState(today);
+  const [locationId, setLocationId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Reset whenever the dialog opens for someone (or their salary finishes loading).
+  useEffect(() => {
+    if (!open) return;
+    setPayType(current ? 'salary' : 'hourly');
+    setWeekly(current ? String(current.weekly_salary) : '');
+    setStartDate(current && current.effective_from > today ? current.effective_from : today);
+    setError(null);
+  }, [open, user?.id, current?.id, today]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) return;
+    const pick = current?.location_id
+      ?? (defaultLocationId && stores.some((s) => s.id === defaultLocationId) ? defaultLocationId : null)
+      ?? stores[0]?.id ?? null;
+    setLocationId(pick);
+  }, [open, current?.location_id, defaultLocationId, stores]);
+
+  const weeklyNum = Number(weekly);
+  const unchangedSalary = !!current && Number(current.weekly_salary) === weeklyNum && current.location_id === locationId
+    && startDate <= (current.effective_from > today ? current.effective_from : today);
+
+  const saveSalary = async () => {
+    if (!user) return;
+    const msg = salaryFormError({ weekly, startDate, today, locationId });
+    if (msg) { setError(msg); return; }
+    if (unchangedSalary) { onOpenChange(false); return; }
+    setSaving(true); setError(null);
+    const { error: rpcError } = await salaryRpc('save_employee_salary', {
+      _user_id: user.id, _location_id: locationId, _weekly_salary: Math.round(weeklyNum * 100) / 100, _effective_from: startDate,
+    });
+    setSaving(false);
+    if (rpcError) { setError(rpcError.message || 'Could not save the salary'); return; }
+    toast({ title: 'Salary saved', description: `${money(weeklyNum)}/week from ${startDate}` });
+    queryClient.invalidateQueries({ queryKey: ['employee-salary'] });
+    queryClient.invalidateQueries({ queryKey: ['salary-labor'] });
+    onSaved?.();
+    onOpenChange(false);
+  };
+
+  const saveHourly = async () => {
+    if (!user) return;
+    if (current) {
+      // Back to hourly: salary stops the day before the hourly start (today forward only).
+      if (!hourly.effectiveDate || hourly.effectiveDate < today) {
+        setError('Hourly start date must be today or later when switching from salary');
+        return;
+      }
+      setSaving(true); setError(null);
+      const { error: endError } = await salaryRpc('end_employee_salary', {
+        _user_id: user.id, _last_day: shiftDate(hourly.effectiveDate, -1),
+      });
+      setSaving(false);
+      if (endError) { setError(endError.message || 'Could not end the salary'); return; }
+      queryClient.invalidateQueries({ queryKey: ['employee-salary'] });
+      queryClient.invalidateQueries({ queryKey: ['salary-labor'] });
+    }
+    await hourly.onSave();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{payType === 'salary' ? 'Update Salary' : 'Update Hourly Wage'}</DialogTitle>
+          <DialogDescription>
+            {payType === 'salary'
+              ? `Set a weekly salary for ${user?.full_name ?? 'this person'}. It counts as labor every day the store is open.`
+              : `Set a new hourly wage with an effective date for ${user?.full_name ?? 'this person'}`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-4">
+          <SegmentedControl<PayType>
+            aria-label="Pay type"
+            fullWidth
+            value={payType}
+            onValueChange={(v) => { setPayType(v); setError(null); }}
+            options={[{ value: 'hourly', label: 'Hourly' }, { value: 'salary', label: 'Salary' }]}
+          />
+          {isLoading && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading pay…</div>
+          )}
+
+          {payType === 'hourly' ? (
+            <>
+              {current && (
+                <p className="text-sm text-muted-foreground" data-testid="salary-ends-note">
+                  Currently on salary ({money(Number(current.weekly_salary))}/week). Saving hourly ends the salary the day before the effective date.
+                </p>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="wage-input">Hourly Wage ($)</Label>
+                <Input id="wage-input" type="number" step="0.01" min="0" value={hourly.wage} onChange={(e) => hourly.setWage(e.target.value)} placeholder="15.00" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="wage-date">Effective Date</Label>
+                <Input id="wage-date" type="date" min={current ? today : undefined} value={hourly.effectiveDate} onChange={(e) => hourly.setEffectiveDate(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="wage-notes">Internal Notes (Optional)</Label>
+                <Textarea id="wage-notes" placeholder="Reason for wage change (admin/manager only)..." value={hourly.notes} onChange={(e) => hourly.setNotes(e.target.value)} className="min-h-[80px]" />
+                <p className="text-xs text-muted-foreground">Only visible to admins and managers</p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="salary-weekly">Weekly Salary ($)</Label>
+                <Input id="salary-weekly" type="number" inputMode="decimal" step="0.01" min="0" value={weekly} onChange={(e) => setWeekly(e.target.value)} placeholder="1057.69" />
+                {weeklyNum > 0 && (
+                  <p className="text-xs text-muted-foreground" data-testid="salary-yearly">About {money(yearlyFromWeekly(weeklyNum))}/year</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="salary-start">Start Date</Label>
+                <Input id="salary-start" type="date" min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                <p className="text-xs text-muted-foreground">Today or later, so past labor never changes.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="salary-store">Book to store</Label>
+                {stores.length === 0 && !isLoading ? (
+                  <p className="text-sm text-muted-foreground">Assign this person to a store first.</p>
+                ) : (
+                  <Select value={locationId ?? ''} onValueChange={setLocationId}>
+                    <SelectTrigger id="salary-store" aria-label="Book to store"><SelectValue placeholder="Pick a store" /></SelectTrigger>
+                    <SelectContent>
+                      {stores.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+                {stores.length > 1 && <p className="text-xs text-muted-foreground">Works at more than one store? 100% of the salary books to the store you pick.</p>}
+              </div>
+            </>
+          )}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel} disabled={saving}>Cancel</Button>
+          {payType === 'salary'
+            ? <Button onClick={saveSalary} disabled={saving || isLoading}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save Salary</Button>
+            : <Button onClick={saveHourly} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save Wage</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

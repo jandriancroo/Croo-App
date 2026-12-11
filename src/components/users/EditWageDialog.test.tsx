@@ -1,0 +1,120 @@
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const rpc = vi.fn();
+let salaryRows: any[] = [];
+const userLocs = [{ location_id: 'loc-a' }, { location_id: 'loc-b' }];
+function chain(result: any) {
+  const c: any = { select: () => c, eq: () => c, or: () => c, order: () => Promise.resolve(result), then: (r: any) => Promise.resolve(result).then(r) };
+  return c;
+}
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    rpc: (...args: unknown[]) => rpc(...args),
+    from: (table: string) => chain(table === 'employee_salary' ? { data: salaryRows, error: null } : { data: userLocs, error: null }),
+  },
+}));
+const toast = vi.fn();
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+
+import { EditWageDialog } from './EditWageDialog';
+
+afterEach(cleanup);
+const TODAY = '2026-12-11';
+const locations = [{ id: 'loc-a', name: 'Mullica Hill' }, { id: 'loc-b', name: 'Sewell' }, { id: 'loc-c', name: 'Not theirs' }];
+
+function renderDialog(over: Partial<React.ComponentProps<typeof EditWageDialog>> = {}) {
+  const hourlySave = vi.fn();
+  const onOpenChange = vi.fn();
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <EditWageDialog
+        open
+        onOpenChange={onOpenChange}
+        user={{ id: 'gm', full_name: 'Gina GM' }}
+        today={TODAY}
+        locations={locations}
+        defaultLocationId="loc-b"
+        hourly={{ wage: '18', setWage: vi.fn(), effectiveDate: TODAY, setEffectiveDate: vi.fn(), notes: '', setNotes: vi.fn(), onSave: hourlySave }}
+        onCancel={vi.fn()}
+        {...over}
+      />
+    </QueryClientProvider>,
+  );
+  return { hourlySave, onOpenChange };
+}
+
+describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
+  beforeEach(() => { rpc.mockReset(); toast.mockReset(); salaryRows = []; });
+
+  it('starts on Hourly for an hourly person; Save Wage uses the existing hourly save and never touches salary', async () => {
+    const { hourlySave } = renderDialog();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Hourly' })).toHaveAttribute('data-state', 'on'));
+    expect(screen.getByLabelText('Hourly Wage ($)')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Weekly Salary ($)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Wage' }));
+    await waitFor(() => expect(hourlySave).toHaveBeenCalled());
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('Salary: weekly input with yearly hint, start date min today, store picker limited to their stores; saves via the server RPC', async () => {
+    rpc.mockResolvedValue({ data: 'new-id', error: null });
+    const { onOpenChange } = renderDialog();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Salary' }));
+    const weekly = screen.getByLabelText('Weekly Salary ($)');
+    fireEvent.change(weekly, { target: { value: '1057.69' } });
+    expect(screen.getByTestId('salary-yearly')).toHaveTextContent('$54,999.88/year');
+    const start = screen.getByLabelText('Start Date') as HTMLInputElement;
+    expect(start.min).toBe(TODAY);
+    expect(start.value).toBe(TODAY);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Book to store' })).toHaveTextContent('Sewell'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('save_employee_salary', {
+      _user_id: 'gm', _location_id: 'loc-b', _weekly_salary: 1057.69, _effective_from: TODAY,
+    }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('blocks a past start date and a $0 salary before calling the server', async () => {
+    renderDialog();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Salary' }));
+    fireEvent.change(screen.getByLabelText('Weekly Salary ($)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/above \$0/);
+    fireEvent.change(screen.getByLabelText('Weekly Salary ($)'), { target: { value: '900' } });
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-12-10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/today or later/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('a salaried person opens on Salary (prefilled); switching to Hourly ends the salary the day before, then saves the wage', async () => {
+    salaryRows = [{ id: 's1', location_id: 'loc-a', weekly_salary: 1200, effective_from: '2026-12-01', effective_to: null }];
+    rpc.mockResolvedValue({ data: 1, error: null });
+    const save = vi.fn();
+    renderDialog({ hourly: { wage: '22', setWage: vi.fn(), effectiveDate: '2026-12-14', setEffectiveDate: vi.fn(), notes: '', setNotes: vi.fn(), onSave: save } });
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Salary' })).toHaveAttribute('data-state', 'on'));
+    expect((screen.getByLabelText('Weekly Salary ($)') as HTMLInputElement).value).toBe('1200');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Book to store' })).toHaveTextContent('Mullica Hill'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Hourly' }));
+    expect(screen.getByTestId('salary-ends-note')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Wage' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('end_employee_salary', { _user_id: 'gm', _last_day: '2026-12-13' }));
+    await waitFor(() => expect(save).toHaveBeenCalled()); // then the normal hourly save
+    expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+  });
+
+  it('switching a salaried person to hourly with a past date is refused (no salary change, no wage save)', async () => {
+    salaryRows = [{ id: 's1', location_id: 'loc-a', weekly_salary: 1200, effective_from: '2026-12-01', effective_to: null }];
+    const save = vi.fn();
+    renderDialog({ hourly: { wage: '22', setWage: vi.fn(), effectiveDate: '2026-12-01', setEffectiveDate: vi.fn(), notes: '', setNotes: vi.fn(), onSave: save } });
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Salary' })).toHaveAttribute('data-state', 'on'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Hourly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Wage' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/today or later/);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+});

@@ -10,6 +10,8 @@ import { ImageCropDialog } from '@/components/ImageCropDialog';
 import { EmployeeProfileDialog } from '@/components/users/EmployeeProfileDialog';
 import { BulkActionsBar } from '@/components/users/BulkActionsBar';
 import { BulkWageUpdateDialog } from '@/components/users/BulkWageUpdateDialog';
+import { EditWageDialog } from '@/components/users/EditWageDialog';
+import { getTodayInPST } from '@/utils/dateUtils';
 import { I9RequestDialog } from '@/components/users/I9RequestDialog';
 import { Loader2, Camera, Copy, Trash2 } from 'lucide-react';
 import { checkPassword, generateTempPassword, PASSWORD_MIN_LENGTH } from '@/utils/passwordPolicy';
@@ -194,34 +196,23 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
         </DialogContent>
       </Dialog>
 
-      {/* Edit Wage Dialog */}
-      <Dialog open={data.isWageDialogOpen} onOpenChange={data.setIsWageDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Update Hourly Wage</DialogTitle>
-            <DialogDescription>Set a new hourly wage with an effective date for {data.editingWageUser?.full_name}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="wage-input">Hourly Wage ($)</Label>
-              <Input id="wage-input" type="number" step="0.01" min="0" value={data.newWage} onChange={(e) => data.setNewWage(e.target.value)} placeholder="15.00" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="wage-date">Effective Date</Label>
-              <Input id="wage-date" type="date" value={data.wageEffectiveDate} onChange={(e) => data.setWageEffectiveDate(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="wage-notes">Internal Notes (Optional)</Label>
-              <Textarea id="wage-notes" placeholder="Reason for wage change (admin/manager only)..." value={data.wageNotes} onChange={(e) => data.setWageNotes(e.target.value)} className="min-h-[80px]" />
-              <p className="text-xs text-muted-foreground">Only visible to admins and managers</p>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { data.setIsWageDialogOpen(false); data.setEditingWageUser(null); data.setNewWage(''); data.setWageNotes(''); }}>Cancel</Button>
-            <Button onClick={data.handleUpdateWage}>Save Wage</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Edit Wage Dialog (Hourly / Salary) */}
+      <EditWageDialog
+        open={data.isWageDialogOpen}
+        onOpenChange={data.setIsWageDialogOpen}
+        user={data.editingWageUser}
+        today={getTodayInPST()}
+        locations={data.availableLocations}
+        defaultLocationId={data.currentLocation?.id}
+        hourly={{
+          wage: data.newWage, setWage: data.setNewWage,
+          effectiveDate: data.wageEffectiveDate, setEffectiveDate: data.setWageEffectiveDate,
+          notes: data.wageNotes, setNotes: data.setWageNotes,
+          onSave: data.handleUpdateWage,
+        }}
+        onCancel={() => { data.setIsWageDialogOpen(false); data.setEditingWageUser(null); data.setNewWage(''); data.setWageNotes(''); }}
+        onSaved={() => { data.setEditingWageUser(null); data.fetchUsers(); }}
+      />
 
       {/* Wage History Dialog */}
       <Dialog open={data.isWageHistoryDialogOpen} onOpenChange={(open) => { data.setIsWageHistoryDialogOpen(open); if (!open) { data.setViewingWageHistory(null); } }}>
