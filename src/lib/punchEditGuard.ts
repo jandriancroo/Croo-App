@@ -80,9 +80,9 @@ export function friendlyPunchError(err: any, fallback = 'Something went wrong sa
   return msg ? `${fallback} (${msg})` : fallback;
 }
 
-/** Tell every manager punch view to reload (schedule clocked-in status, shift flags, payroll hours). */
+/** Tell every manager punch view to reload (schedule clocked-in status, shift flags, payroll hours, Time Tracking server hours). */
 export function invalidatePunchViews(queryClient: QueryClient) {
-  for (const key of ['schedule-punches', 'shift-flags', 'payroll-hours', 'labor-cache-today', 'active-punches']) {
+  for (const key of ['schedule-punches', 'shift-flags', 'payroll-hours', 'labor-cache-today', 'active-punches', 'labor-shift-hours']) {
     queryClient.invalidateQueries({ queryKey: [key] });
   }
 }
