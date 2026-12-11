@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3832u] "yes"] Corrective action tasks require a signature (RC-121) — STATUS: merged to main; publish to croohq.com requested; no DB change, edge functions unchanged, punch clock not touched
+- Bug (Dec 11, Nikki test corrective action; same on Nov 23, Mauricio): a "Sign Corrective Action" task was completed with no signature. Cause: TemporaryTaskDetailsDialog only showed WriteUpSignatureView once the employee_writeups fetch resolved; while loading (or on error) it fell through to the generic Quick Task dialog with its Complete Task button.
+- src/components/tasks/TemporaryTaskDetailsDialog.tsx: any task with write_up_id never renders the generic dialog. Loading -> "Loading corrective action..." + Cancel; error / no row -> message + Retry + Close. Cancel/Close/X only close the dialog; the task stays open. handleCompleteTask and autoCompleteTask return early when write_up_id is set. Loaded -> WriteUpSignatureView as before (cancel leaves it open; signing closes it).
+- src/components/ui/LandscapeSignatureOverlay.tsx: new optional `requireStroke` prop (default false, other users unchanged). src/components/logbook/WriteUpSignatureView.tsx turns it on: a tap with no movement no longer enables Confirm; a drawn stroke of at least ~20px is required.
+- Checked other paths: Dashboard task cards only open the dialog (Sign button), TemporaryTasksSection hides write-up tasks, opus-service only closes its own OPUS tasks. No other UI bypass found. Not done: a server-side guard (DB trigger) so a write-up task can't be closed unsigned by a direct API call — would need a migration; follow-up if Jordan wants it. Existing unsigned-but-completed tasks (Nikki Dec 11, Mauricio Nov 23) not changed.
+- Tests (new): src/components/tasks/writeUpSignatureGate.rc121.test.tsx (5; loading + error cases fail on the old dialog). Full suite: only the known failures (blogDemoCtas x2, autoDeactivate). Build passes.
+- Undo: git revert the RC-121 merge commit.
+
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3829u] "yes"] My Profile: staff see their own signed docs, write-ups and hiring/I-9 docs (RC-120) — STATUS: merged to main; publish to croohq.com requested; no DB change, edge functions unchanged, punch clock not touched
 - Ask (Jordan, Dec 11): staff should see all of their own employee docs on My Profile, view-only, no manager notes.
 - src/components/users/EmployeeRecordsSection.tsx: new `selfView` prop (default false = manager view unchanged). In selfView: heading "My Records", Delete Corrective Action hidden, "Conversation Notes" panel hidden and notes_bullets not passed to the PDF, transcript never offered or exported. Signed docs and write-ups open and export to PDF as before.
