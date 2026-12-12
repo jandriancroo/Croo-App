@@ -836,6 +836,13 @@ async function fetchShiftsTable(ctx, tz, locationId, date /* yyyy-MM-dd optional
       }
     } else await p.waitForTimeout(1500);
     if (watch.hit && !LABOR_TPL) { LABOR_TPL = watch.hit; saveShiftsTemplate(watch.hit); }
+    // Dec 12 2026: Toast keeps the 7 AM custom range (yesterday) on the labor page,
+    // so the default view no longer shows today. Select today explicitly.
+    if (date && !isPastDay) {
+      let filledToday = 0;
+      try { filledToday = await selectLaborBusinessDate(p, date); } catch (e) { console.warn('🧾 today date select: ' + e.message); }
+      if (!filledToday) console.warn('🧾 ' + date + ': could not select today on the Toast labor page');
+    }
     const isPast = isPastDay;
     let replayed = null;
     if (isPast) {
@@ -900,6 +907,7 @@ async function fetchShiftsTable(ctx, tz, locationId, date /* yyyy-MM-dd optional
       });
       console.log(`🧾 filtered punches to ${date}: ${out.length}/${before}`);
       if (replayed && before > 0 && out.length === 0) return { error: `Time Entries replay for ${date} returned ${before} punches from other days (date not applied)` };
+      if (!replayed && before > 0 && out.length === 0) return { error: `labor page showed ${before} punches from other days, none on ${date} (date not applied)` };
     }
     return out;
   } finally { await p.close().catch(() => {}); }
@@ -1572,7 +1580,7 @@ async function main() {
           try {
             const lab = await pullLabor(session, store, date);
             csvShifts = lab.raw;
-            if (lab.error) { console.warn(`🧾 ${date}: ${lab.error}`); }
+            if (lab.error) { console.warn(`🧾 ${date}: ${lab.error}`); lastMsg += ' · punch error'; }
             else if (lab.blank) { console.warn(`🧾 ${date}: blank punch read — keeping last good labor`); lastMsg += ' · blank punch page'; }
             else {
               console.log(`🧾 ${date}: ${lab.shifts} shifts → ${lab.ok ? `ingested (${lab.body?.updated ?? lab.body?.shifts ?? ''})` : `ERROR ${lab.status}`}`);
