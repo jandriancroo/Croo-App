@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-12 · Author: Ryan (Grok Bot), Jordan's go [t3852u] "do this fixes"] Hayward Toast live punches + false no-call/no-show emails — STATUS: runner FIXED + live; DB gate change NOT APPLIED (blocked)
+- Symptom: daily 7:31 AM PT "No-call/no-show: Hayward" emails for people who were clocked in on Toast (since ~Nov 14).
+- Root cause 1 (runner, FIXED): since Nov 14 the runner's 7 AM yesterday re-post leaves Toast's labor page on a custom range, so every today punch read returned 0 punches for today ("filtered punches to <today>: 0/N" → "blank punch read") and no live labor reached toast_shifts / labor_cache.
+  - Fix: .github/scripts/toast-live-runner.mjs fetchShiftsTable now calls selectLaborBusinessDate(p, today) for today's read; a page with punches but none on the requested day returns an error ("labor page showed N punches from other days…") instead of a silent blank.
+  - Mac mini ~/Toast-runner is the live copy (backup: toast-live-runner.mjs.bak-2026-12-12). Git now matches it (first commit = the Mac mini file as it ran Nov 13–Dec 12, plus today-csv.mjs; second commit = the fix). GitHub workflow toast-live-scrape stays if:false.
+  - Verified Dec 12 2:45 PM PT: "filtered punches to 2026-12-12: 16/16 → ingested"; toast_shifts 16 rows (15 matched, 9 on the clock); labor_cache labor_date 2026-12-12 fetched 2:45 PM PT.
+- Root cause 2 (alert gate, NOT APPLIED): public._pos_clock_feed_fresh counts a Toast store fresh for 30 min after ANY labor_cache pull, including the 7:01 AM PT pull of yesterday, so check_alerts_sql (late + NCNS loops) ran at 7:31 AM PT with no today rows. Proposed: only labor_date = store-local today counts (location_settings.timezone, default America/Los_Angeles); SECURITY DEFINER, search_path public,pg_temp, EXECUTE only service_role (unchanged). Lovable refused to run it alone because its migration tool would first run pending 0140 + 0141 (0141 adds a time_punches trigger + punch-history policy = punch clock area). Needs Jordan's decision. Not touched: 0144, check_alerts_sql, app code, Publish.
+- Don't touch: Mac mini runner start script / launchd plist; the runner still restarts via launchd at 7 AM.
+
 ## [2026-12-11 · Author: Ryan (Grok Bot), direct edit, Jordan's go [t3844u] "yes today forward"] Salary Update (RC-123) — STATUS: BUILT + TESTED + merged to main; migration 0144 written & tested, NOT APPLIED to production; NOT published. Waiting on Jordan's "apply & publish".
 - Branch feat/salary-update (merged to main with --no-ff via ship/rc123-salary). Written in git by Ryan; Lovable not touched (no app code, no migration run, no Publish).
 - Locked decisions (Jordan, Dec 11): start date today forward only (past labor never shifts); multi-store managers book 100% to one chosen store (v1); register-labor stores (Hayward Toast / Virginia St Aloha) untouched unless an admin adds a salary row there.
