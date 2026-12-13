@@ -28,7 +28,16 @@
 --       Roles not on the ladder (general_manager, brand_admin, fbc, scheduling_manager, shift_manager_in_training)
 --       see their own pay only until Jordan places them (one line: _wage_ladder_rank).
 --       Wired into get_current_wage, get_current_wages_batch, the wage_history read policy, employee_salary(+split)
---       read policies, get_salary_labor and salary save/end. payroll_hours keeps its exact pre-0144 wage fallback.
+--       read policies, get_salary_labor and salary save/end.
+--   * Option A (Jordan 2026-12-12 [pt3863u]): public._wage_for_labor(user, date) = THE real wage for labor/pay math
+--       (wage_history latest on/before date -> profiles.hourly_wage -> 15.00). service_role only (no app user can call it).
+--       get_current_wage no longer peeks at PG_CONTEXT: ladder check -> _wage_for_labor, else 15.00 / blended as before.
+--   * Schedule ladder RPCs: get_visible_wages_batch (per person: can_view + wage, NULL when hidden) and
+--       get_schedule_hidden_labor (per DAY hidden people's real hours + $, never per person) so Day / Week totals
+--       stay the real cost for every viewer while per-person $ follow the ladder.
+--   * payroll_hours (live body read 2026-12-12, only "0144" lines added): pay math calls _wage_for_labor (same numbers
+--       as today: zero-diff tested); the returned wage column is NULL for people the ladder hides from the caller,
+--       unless the caller is super_admin / org admin (they see every wage). Hours / OT / DT / wage_missing unchanged.
 --   * RPCs: save_employee_salary(user, weekly, from, splits), end_employee_salary, get_salary_labor.
 --   * Server labor wired (bodies = live definitions read 2026-12-11, re-checked 2026-12-12, only "0144" lines added):
 --       _store_labor (dashboard / reports / get_store_labor / get_live_labor_totals / get_labor_totals_for_dates / pulses),
@@ -37,7 +46,7 @@
 --     Every added labor term is exactly 0 when employee_salary has no row for that date -> zero labor diff today.
 --
 -- What it does NOT change: the punch clock, time_punches, _labor_pair_shifts, labor_day_totals, labor_day_user_totals,
--- labor_shifts, payroll_hours (function body or its output), labor_cache rows, wage_history rows, PTO, labor_week_pay.
+-- labor_shifts, labor_cache rows, wage_history rows, PTO, labor_week_pay, payroll_hours hours / OT / DT / PTO math.
 --
 -- Idempotent: safe to run twice. Undo: SHARED_WORKSPACE/undo/0144_employee_salary.down.sql
 
@@ -55,7 +64,8 @@ BEGIN
       ('fill_labor_pace_scorecard()',                    '7a6cc3c8a44b1f46f42455b807ff767d'),
       ('_schedule_week_labor_check(uuid)',               '54a39b84a72ca08e6e38de999902f3b5'),
       ('get_current_wage(uuid,date,uuid)',               'bba484129c98309af6d623bb4cc5aeb6'),
-      ('get_current_wages_batch(uuid[],date,uuid)',      'e97963ade4029b83af2bc2944ed3c44e')) v(sig, pre_md5)
+      ('get_current_wages_batch(uuid[],date,uuid)',      'e97963ade4029b83af2bc2944ed3c44e'),
+      ('payroll_hours(uuid,date,date)',                  'e69aac3b62309cebcfb57a1fd740769a')) v(sig, pre_md5)
   LOOP
     SELECT p.prosrc INTO v_src FROM pg_proc p WHERE p.oid = to_regprocedure('public.' || r.sig);
     IF v_src IS NULL THEN RAISE EXCEPTION '0144: public.% is missing', r.sig; END IF;
@@ -616,16 +626,40 @@ GRANT EXECUTE ON FUNCTION public.save_employee_salary(uuid, numeric, date, jsonb
 GRANT EXECUTE ON FUNCTION public.end_employee_salary(uuid, date) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_salary_labor(uuid, date, date) TO authenticated, service_role;
 
--- 7) Hourly wage reads follow the ladder. Live bodies (read 2026-12-12) + only the lines marked 0144.
--- Hidden wages answer exactly what they answered before for people who could not see them (15.00, or the store
--- blended rate for a scheduling manager). payroll_hours (never changed) keeps its pre-0144 wage fallback rule.
+-- 7) Hourly wage reads. Option A (Jordan 2026-12-12): ONE internal real-wage helper for pay / labor math
+-- (_wage_for_labor, service role only, no ladder) and the ladder only where a wage is SHOWN.
+-- Real hourly wage on a date: latest wage_history row on/before it -> profiles.hourly_wage -> 15.00.
+-- Exactly the math get_current_wage has always used (same queries, same order, same fallback).
+CREATE OR REPLACE FUNCTION public._wage_for_labor(_user_id uuid, _date date)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path = public, pg_temp
+AS $function$
+DECLARE v_wage numeric;
+BEGIN
+  SELECT hourly_wage INTO v_wage FROM public.wage_history
+   WHERE user_id = _user_id AND effective_date <= _date
+   ORDER BY effective_date DESC LIMIT 1;
+  IF v_wage IS NULL THEN
+    SELECT hourly_wage INTO v_wage FROM public.profiles WHERE id = _user_id;
+  END IF;
+  RETURN COALESCE(v_wage, 15.00);
+END;
+$function$;
+REVOKE ALL ON FUNCTION public._wage_for_labor(uuid, date) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._wage_for_labor(uuid, date) TO service_role;
+
+-- Display read: live body (read 2026-12-12) + only the lines marked 0144. No PG_CONTEXT: the ladder decides,
+-- _wage_for_labor answers. Hidden wages answer exactly what they answered before for people who could not see
+-- them (15.00, or the store blended rate for a scheduling manager).
 CREATE OR REPLACE FUNCTION public.get_current_wage(p_user_id uuid, p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
  RETURNS numeric
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-DECLARE v_wage numeric; v_loc uuid; v_ctx text;
+DECLARE v_loc uuid;
 BEGIN
   IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id
      AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role THEN
@@ -634,22 +668,11 @@ BEGIN
     IF v_loc IS NULL OR NOT public.has_location_access(auth.uid(), v_loc) THEN RETURN 15.00; END IF;
     RETURN public.store_blended_rate(v_loc, p_date);
   END IF;
-  IF auth.uid() IS NULL THEN RETURN 15.00; END IF;                                   -- 0144 (same answer as before)
-  IF auth.uid() <> p_user_id THEN                                                     -- 0144
-    GET DIAGNOSTICS v_ctx = PG_CONTEXT;                                               -- 0144
-    IF v_ctx ~ 'function (public\.)?payroll_hours\(uuid,date,date\)' THEN            -- 0144 payroll_hours: pre-0144 rule
-      IF NOT public.has_role_or_higher(auth.uid(), 'manager') THEN RETURN 15.00; END IF; -- 0144
-    ELSIF NOT public._can_view_employee_wage(auth.uid(), p_user_id, _location_id) THEN  -- 0144 the ladder
-      RETURN 15.00;                                                                   -- 0144
-    END IF;                                                                           -- 0144
-  END IF;                                                                             -- 0144
-  SELECT hourly_wage INTO v_wage FROM public.wage_history
-   WHERE user_id = p_user_id AND effective_date <= p_date
-   ORDER BY effective_date DESC LIMIT 1;
-  IF v_wage IS NULL THEN
-    SELECT hourly_wage INTO v_wage FROM public.profiles WHERE id = p_user_id;
-  END IF;
-  RETURN COALESCE(v_wage, 15.00);
+  IF auth.uid() IS NULL THEN RETURN 15.00; END IF;                                             -- 0144 (same answer as before)
+  IF auth.uid() <> p_user_id AND NOT public._can_view_employee_wage(auth.uid(), p_user_id, _location_id) THEN  -- 0144 the ladder
+    RETURN 15.00;                                                                               -- 0144
+  END IF;                                                                                       -- 0144
+  RETURN public._wage_for_labor(p_user_id, p_date);                                             -- 0144 (same math, one place)
 END;
 $function$;
 
@@ -686,6 +709,78 @@ BEGIN
   LEFT JOIN profiles p ON p.id = u.id;
 END;
 $function$;
+
+-- 7b) Schedule screens (Jordan 2026-12-12): per-person dollars follow the ladder; day / week totals stay real.
+-- Authoritative "may I see this person's pay?" per person, plus the real wage ONLY where the answer is yes.
+-- can_view = false -> hourly_wage NULL (never a placeholder), so the app can't mistake a hidden 15.00 for a real one.
+CREATE OR REPLACE FUNCTION public.get_visible_wages_batch(p_user_ids uuid[], p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(user_id uuid, can_view boolean, hourly_wage numeric)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path = public, pg_temp
+AS $function$
+  SELECT u.id, v.ok, CASE WHEN v.ok THEN public._wage_for_labor(u.id, coalesce(p_date, CURRENT_DATE)) END
+    FROM (SELECT DISTINCT x.id FROM unnest(coalesce(p_user_ids, '{}'::uuid[])) x(id) WHERE x.id IS NOT NULL) u
+    CROSS JOIN LATERAL (SELECT auth.uid() IS NOT NULL
+                          AND (u.id = auth.uid() OR public._can_view_employee_wage(auth.uid(), u.id, _location_id)) AS ok) v
+$function$;
+REVOKE ALL ON FUNCTION public.get_visible_wages_batch(uuid[], date, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_visible_wages_batch(uuid[], date, uuid) TO authenticated, service_role;
+
+-- Real labor of the people the caller may NOT see, per store-day, never per person: scheduled hours, scheduled
+-- hourly cost (real wage on the shift date via _wage_for_labor, $0 while salaried, labor_week_pay per schedule week
+-- = the same pay rules / weekly OT grouping as the schedule Labor row and _schedule_week_labor_check) + their
+-- posted salary that day. The app prices the people it CAN see itself (incl. unsaved edits) and adds this, so
+-- Day / Week totals = real cost for every viewer. Anyone schedule totals were shown to before (manager or higher)
+-- with access to the store (super admin: every store); everyone else gets no rows.
+CREATE OR REPLACE FUNCTION public.get_schedule_hidden_labor(_location_id uuid, _start date, _end date)
+ RETURNS TABLE(labor_date date, hidden_hours numeric, hidden_dollars numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path = public, pg_temp
+AS $function$
+DECLARE v_uid uuid := auth.uid(); v_rules jsonb;
+BEGIN
+  IF _location_id IS NULL OR _start IS NULL OR _end IS NULL OR _end < _start OR _end - _start > 62 THEN
+    RAISE EXCEPTION 'invalid input' USING ERRCODE = '22023';
+  END IF;
+  IF v_uid IS NULL OR NOT public.has_role_or_higher(v_uid, 'manager')
+     OR NOT (public.is_super_admin(v_uid) OR public.has_location_access(v_uid, _location_id)) THEN
+    RETURN;
+  END IF;
+  SELECT to_jsonb(lr) INTO v_rules FROM public.labor_rules lr WHERE lr.location_id = _location_id;
+  RETURN QUERY
+  WITH wk AS (
+    SELECT s.id FROM public.schedules s
+     WHERE s.location_id = _location_id AND s.week_start_date BETWEEN _start - 6 AND _end
+  ), hs AS (
+    SELECT ss.schedule_id, ss.user_id, ss.shift_date, ss.start_time, ss.end_time
+      FROM public.scheduled_shifts ss JOIN wk ON wk.id = ss.schedule_id
+     WHERE ss.user_id IS NOT NULL AND ss.user_id <> v_uid
+       AND NOT coalesce(ss.is_time_off, false) AND NOT coalesce(ss.is_phantom, false)
+       AND NOT public._can_view_employee_wage(v_uid, ss.user_id, _location_id)
+  ), pay AS (
+    SELECT public.labor_week_pay(jsonb_agg(jsonb_build_object(
+             'user_id', hs.user_id, 'shift_date', hs.shift_date, 'start_time', hs.start_time, 'end_time', hs.end_time,
+             'wage', CASE WHEN public._salary_covers_user(hs.user_id, hs.shift_date) THEN 0
+                          ELSE public._wage_for_labor(hs.user_id, hs.shift_date) END)), v_rules) AS p
+      FROM hs GROUP BY hs.schedule_id
+  ), dl AS (
+    SELECT (x->>'date')::date AS d, sum((x->>'hours')::numeric) AS h, sum((x->>'cost')::numeric) AS c
+      FROM pay CROSS JOIN LATERAL jsonb_array_elements(pay.p->'days') x GROUP BY 1
+  )
+  SELECT g::date,
+         coalesce(dl.h, 0)::numeric,
+         (coalesce(dl.c, 0)
+          + coalesce((SELECT sum(sp.amount) FROM public._salary_people_for_date(_location_id, g::date) sp
+                       WHERE sp.user_id <> v_uid AND NOT public._can_view_employee_wage(v_uid, sp.user_id, _location_id)), 0))::numeric
+    FROM generate_series(_start::timestamp, _end::timestamp, interval '1 day') g
+    LEFT JOIN dl ON dl.d = g::date
+   ORDER BY 1;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.get_schedule_hidden_labor(uuid, date, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_schedule_hidden_labor(uuid, date, date) TO authenticated, service_role;
 
 -- 8) Server labor functions: live bodies (2026-12-11, unchanged on 2026-12-12) + only the lines marked 0144. CREATE OR REPLACE keeps grants.
 
@@ -1180,3 +1275,82 @@ BEGIN
     'week_over_goal', coalesce(v_pct > v_target, false),
     'days', coalesce(v_days, '[]'::jsonb), 'people', v_people);
 END $function$;
+
+-- 9) payroll_hours (Option A, Jordan 2026-12-12). Live body (fixture src/lib/__fixtures__/payroll_hours_pre0144.sql)
+-- + only the lines marked 0144: (a) the one fallback wage call get_current_wage(u.uid, _end) -> _wage_for_labor(u.uid, _end)
+-- (same math, no ladder, so every hour / OT / DT / PTO / weeks number is identical); (b) the returned wage column is
+-- NULL for a person the caller may not see (super admin / org admin: everyone). wage_missing keeps its real meaning.
+-- Access checks unchanged. CREATE OR REPLACE keeps grants; VOLATILE as live (20260928053055).
+CREATE OR REPLACE FUNCTION public.payroll_hours(_location_id uuid, _start date, _end date)
+RETURNS TABLE(user_id uuid, full_name text, wage numeric, wage_missing boolean, regular_hours numeric,
+  ot_hours numeric, dt_hours numeric, pto_hours numeric, total_paid_hours numeric, open_shift_count integer, weeks jsonb)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_uid uuid := auth.uid(); v_org uuid; r record; v_rules jsonb; wsdow int;
+  v_ws date; v_we date; u record; cls jsonb;
+  v_full boolean;  -- 0144
+BEGIN
+  SELECT organization_id INTO v_org FROM locations WHERE id = _location_id;
+  IF v_uid IS NULL OR _location_id IS NULL OR NOT (
+       public.has_role(v_uid, 'super_admin')
+    OR (v_org IS NOT NULL AND public.is_org_admin(v_uid, v_org))
+    OR (public.has_role_or_higher(v_uid, 'manager') AND public.has_location_access(v_uid, _location_id))) THEN
+    RAISE EXCEPTION 'permission denied' USING ERRCODE = '42501';
+  END IF;
+  -- 0144 Rate shown in full to super admins / org admins (the top of the wage ladder); everyone else per the ladder.
+  v_full := public.has_role(v_uid, 'super_admin') OR (v_org IS NOT NULL AND public.is_org_admin(v_uid, v_org))  -- 0144
+            OR coalesce(public._wage_ladder_rank_of(v_uid), 0) >= 5;                                          -- 0144
+  IF _start IS NULL OR _end IS NULL OR _end < _start OR (_end - _start) > 31 THEN
+    RAISE EXCEPTION 'invalid input' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO r FROM labor_rules WHERE location_id = _location_id LIMIT 1;
+  wsdow := COALESCE(r.workweek_start_dow, 1);
+  v_rules := jsonb_build_object('d_ot', r.daily_overtime_threshold, 'd_dt', r.daily_double_time_threshold,
+    'w_ot', COALESCE(r.weekly_overtime_threshold, 40), 'seventh', COALESCE(r.seventh_day_rule,false),
+    'max_wage', r.daily_ot_max_wage, 'window', COALESCE(r.daily_ot_window,'business_day'), 'wsdow', wsdow);
+  v_ws := _start - ((extract(dow from _start)::int - wsdow + 7) % 7);
+  v_we := _end + (6 - ((extract(dow from _end)::int - wsdow + 7) % 7));
+
+  CREATE TEMP TABLE IF NOT EXISTS _ph_shifts ON COMMIT DROP AS
+    SELECT * FROM public.labor_shifts(_location_id, v_ws, v_we) WITH NO DATA;
+  TRUNCATE _ph_shifts;
+  INSERT INTO _ph_shifts SELECT * FROM public.labor_shifts(_location_id, v_ws, v_we);
+
+  CREATE TEMP TABLE IF NOT EXISTS _ph_pto(user_id uuid PRIMARY KEY, h numeric) ON COMMIT DROP;
+  TRUNCATE _ph_pto;
+  INSERT INTO _ph_pto SELECT a.user_id, sum(COALESCE(a.hours_requested,0)) FROM availability_requests a
+    WHERE a.location_id = _location_id AND a.status = 'approved' AND a.request_type IN ('paid','vacation','sick')
+      AND a.start_date BETWEEN _start AND _end GROUP BY a.user_id;
+
+  FOR u IN
+    SELECT ids.uid,
+      (SELECT s.wage FROM _ph_shifts s WHERE s.user_id = ids.uid AND COALESCE(s.wage,0) > 0 ORDER BY s.business_date DESC, s.clock_in DESC LIMIT 1) sw
+    FROM (SELECT s.user_id uid FROM _ph_shifts s WHERE s.business_date BETWEEN _start AND _end
+          UNION SELECT p.user_id FROM _ph_pto p) ids
+  LOOP
+    wage := COALESCE(u.sw, NULLIF(public._wage_for_labor(u.uid, _end), 0));
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('d', s.business_date, 'ci', s.clock_in,
+             'co', COALESCE(s.clock_out, s.estimated_end), 'h', s.paid_hours)), '[]'::jsonb)
+      INTO cls FROM _ph_shifts s WHERE s.user_id = u.uid AND NOT COALESCE(s.resolved_zero,false);
+    cls := public._payroll_classify(cls, v_rules, wage);
+    user_id := u.uid;
+    SELECT p.full_name INTO full_name FROM profiles p WHERE p.id = u.uid;
+    wage_missing := wage IS NULL;
+    SELECT COALESCE(sum((x->>'reg')::numeric),0), COALESCE(sum((x->>'ot')::numeric),0),
+           COALESCE(sum((x->>'dt')::numeric),0), COALESCE(sum((x->>'hours')::numeric),0)
+      INTO regular_hours, ot_hours, dt_hours, total_paid_hours
+      FROM jsonb_array_elements(cls) x WHERE (x->>'d')::date BETWEEN _start AND _end;
+    pto_hours := COALESCE((SELECT h FROM _ph_pto p WHERE p.user_id = u.uid), 0);
+    open_shift_count := (SELECT count(*) FROM _ph_shifts s WHERE s.user_id = u.uid
+      AND s.business_date BETWEEN _start AND _end AND s.missing_clock_out AND NOT COALESCE(s.resolved_zero,false))::int;
+    SELECT COALESCE(jsonb_agg(w ORDER BY w->>'week_start'), '[]'::jsonb) INTO weeks FROM (
+      SELECT jsonb_build_object('week_start', x->>'week_start', 'days_worked', count(*),
+        'total', sum((x->>'hours')::numeric), 'reg', sum((x->>'reg')::numeric), 'ot', sum((x->>'ot')::numeric),
+        'dt', sum((x->>'dt')::numeric),
+        'in_period_hours', sum((x->>'hours')::numeric) FILTER (WHERE (x->>'d')::date BETWEEN _start AND _end)) w
+      FROM jsonb_array_elements(cls) x GROUP BY x->>'week_start') q;
+    -- 0144 display only: hours, OT/DT split (classified above with the real wage) and wage_missing stay real.
+    IF NOT v_full AND NOT public._can_view_employee_wage(v_uid, u.uid, _location_id) THEN wage := NULL; END IF;  -- 0144
+    RETURN NEXT;
+  END LOOP;
+END $$;

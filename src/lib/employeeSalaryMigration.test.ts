@@ -81,6 +81,79 @@ async function fillScorecard() {
   return n;
 }
 
+
+// payroll_hours zero-diff fixture: store LOCP (org ORG1), CA-style rules, mid-period wage changes, PTO, an open
+// shift, a resolved-to-zero shift, a missing wage, a $0 wage, a salaried person, and every ladder rank.
+const LOCP = U(104), ORG1 = U(200), ORG2 = U(201);
+const P_TM = U(40), P_SHM = U(41), P_MGR2 = U(42), P_ADM2 = U(43), P_OA2 = U(44), P_SUP = U(45), P_NOWAGE = U(46), P_ZERO = U(47), P_SAL = U(48);
+const C_MGR = U(50), C_ADM = U(51), C_OA = U(52);
+const PSTART = addDays(TODAY, -6), PEND = TODAY; // Tue 2026-11-03 .. Mon 2026-11-09 (workweek Monday)
+const PAY_CALLERS = [C_MGR, C_ADM, C_OA, SUPER];
+const payrollBefore: Record<string, any[]> = {};
+const lsRow = (u: string, d: string, h: number, wage: number | null, extra = '') => {
+  const ci = `${d}T09:00:00Z`;
+  const co = new Date(Date.parse(ci) + h * 36e5).toISOString();
+  return extra === 'open'
+    ? `('${LOCP}', '${u}', '${d}', '${ci}', NULL, '${co}', ${h}, ${wage ?? 'NULL'}, false, true)`
+    : `('${LOCP}', '${u}', '${d}', '${ci}', '${co}', NULL, ${h}, ${wage ?? 'NULL'}, ${extra === 'zero'}, false)`;
+};
+const PD = (n: number) => addDays(TODAY, n);
+const PAY_PEOPLE = [P_TM, P_SHM, P_MGR2, P_ADM2, P_OA2, P_SUP, P_NOWAGE, P_ZERO, P_SAL, C_MGR, C_ADM, C_OA];
+const PAYROLL_PEOPLE = `
+  INSERT INTO profiles(id, full_name, hourly_wage) VALUES ('${P_TM}', 'Pat Team', 17), ('${P_SHM}', 'Pia Shift', NULL), ('${P_MGR2}', 'Perry Manager', NULL),
+    ('${P_ADM2}', 'Pam Admin', NULL), ('${P_OA2}', 'Paz Org', NULL), ('${P_SUP}', 'Pel Super', NULL), ('${P_NOWAGE}', 'Pip NoWage', NULL),
+    ('${P_ZERO}', 'Poe Owner', NULL), ('${P_SAL}', 'Pax Salary', NULL), ('${C_MGR}', 'Cam Manager', NULL), ('${C_ADM}', 'Cal Admin', NULL),
+    ('${C_OA}', 'Cyd Org', NULL);
+  INSERT INTO user_roles VALUES ('${P_TM}', 'team_member'), ('${P_SHM}', 'shift_manager'), ('${P_MGR2}', 'manager'), ('${P_ADM2}', 'admin'),
+    ('${P_OA2}', 'org_admin'), ('${P_SUP}', 'super_admin'), ('${P_NOWAGE}', 'team_member'), ('${P_ZERO}', 'team_member'), ('${P_SAL}', 'manager'),
+    ('${C_MGR}', 'manager'), ('${C_ADM}', 'admin'), ('${C_OA}', 'org_admin');
+  INSERT INTO user_locations(user_id, location_id) SELECT u, '${LOCP}' FROM unnest(ARRAY['${P_TM}', '${P_SHM}', '${P_MGR2}', '${P_ADM2}', '${P_OA2}',
+    '${P_SUP}', '${P_NOWAGE}', '${P_ZERO}', '${P_SAL}', '${C_MGR}', '${C_ADM}', '${C_OA}']::uuid[]) u;
+  INSERT INTO organization_members VALUES ('${C_OA}', '${ORG1}', 'admin');
+  -- Fallback wages (used when a shift row has no wage): P_MGR2 gets a raise mid-period; P_ZERO is a $0 owner; P_NOWAGE has none.
+  INSERT INTO wage_history(user_id, hourly_wage, effective_date) VALUES
+    ('${P_TM}', 18, '2026-01-01'), ('${P_SHM}', 19, '2026-01-01'), ('${P_MGR2}', 24, '2026-01-01'), ('${P_MGR2}', 25, '${PD(-4)}'),
+    ('${P_ADM2}', 42, '2026-01-01'), ('${P_OA2}', 53, '2026-01-01'), ('${P_SUP}', 72, '2026-01-01'), ('${P_ZERO}', 0, '2026-01-01'),
+    ('${P_SAL}', 35, '2026-01-01'), ('${C_ADM}', 44, '2026-01-01');
+`;
+/** The payroll people exist only while a payroll test runs, so every other test sees the same world as before. */
+async function addPayrollPeople() { await asOwner(); await db.exec(PAYROLL_PEOPLE); }
+async function dropPayrollPeople() {
+  await asOwner();
+  const ids = PAY_PEOPLE.map((u) => `'${u}'`).join(', ');
+  const hasSalary = (await q(`SELECT to_regclass('public.employee_salary') IS NOT NULL AS e`))[0].e;
+  if (hasSalary) await db.exec(`SET app.employee_salary_internal = 'on'; DELETE FROM employee_salary WHERE user_id IN (${ids}); RESET app.employee_salary_internal;`);
+  await db.exec(`
+    DELETE FROM wage_history WHERE user_id IN (${ids}); DELETE FROM user_roles WHERE user_id IN (${ids});
+    DELETE FROM user_locations WHERE user_id IN (${ids}); DELETE FROM organization_members WHERE user_id IN (${ids}); DELETE FROM profiles WHERE id IN (${ids});`);
+}
+const PAYROLL_FIXTURE = `
+  INSERT INTO labor_rules(location_id, daily_overtime_threshold, daily_double_time_threshold, seventh_day_rule) VALUES ('${LOCP}', 8, 12, true);
+${PAYROLL_PEOPLE}
+  INSERT INTO ls_rows VALUES
+    ${lsRow(P_TM, PD(-7), 8, 18)}, ${lsRow(P_TM, PD(-7), 3, 18, 'zero')},
+    ${lsRow(P_TM, PD(-6), 9.5, 18)}, ${lsRow(P_TM, PD(-5), 9.5, 18)}, ${lsRow(P_TM, PD(-4), 9.5, 18.5)}, ${lsRow(P_TM, PD(-3), 13, 18.5)},
+    ${lsRow(P_TM, PD(-2), 9.5, 18.5)}, ${lsRow(P_TM, PD(-1), 6, 18.5)},
+    ${lsRow(P_SHM, PD(-5), 6, null)}, ${lsRow(P_SHM, PD(-4), 6, null)},
+    ${lsRow(P_MGR2, PD(-6), 10, null)}, ${lsRow(P_MGR2, PD(-5), 10, null)}, ${lsRow(P_MGR2, PD(-4), 10, null)}, ${lsRow(P_MGR2, PD(-3), 10, null)}, ${lsRow(P_MGR2, PD(-2), 10, null)},
+    ${lsRow(P_ADM2, PD(-4), 8, 42)}, ${lsRow(P_ADM2, PD(-3), 8, 42, 'open')},
+    ${lsRow(P_OA2, PD(-2), 8, null)}, ${lsRow(P_SUP, PD(-1), 5, null)}, ${lsRow(P_NOWAGE, PD(-2), 4, null)}, ${lsRow(P_ZERO, PD(-3), 7, null)},
+    ${lsRow(P_SAL, PD(0), 8, null)}, ${lsRow(C_MGR, PD(-5), 8, 27)}, ${lsRow(C_ADM, PD(-1), 6, null)};
+  INSERT INTO availability_requests VALUES ('${P_SHM}', '${LOCP}', 'approved', 'paid', 8, '${PD(-3)}'),
+    ('${P_TM}', '${LOCP}', 'approved', 'vacation', 4, '${PD(-3)}'), ('${P_MGR2}', '${LOCP}', 'pending', 'paid', 8, '${PD(-2)}'),
+    ('${P_OA2}', '${LOCP}', 'approved', 'sick', 6, '${PD(-1)}');
+`;
+/** payroll_hours as one caller, row for row (sorted by person), numbers as text so nothing is rounded away. */
+async function payrollRows(caller: string) {
+  await as('authenticated', caller);
+  try {
+    const rows = await q(`SELECT user_id, full_name, wage::text AS wage, wage_missing, regular_hours::text AS regular_hours, ot_hours::text AS ot_hours,
+      dt_hours::text AS dt_hours, pto_hours::text AS pto_hours, total_paid_hours::text AS total_paid_hours, open_shift_count, weeks::text AS weeks
+      FROM public.payroll_hours($1::uuid, $2::date, $3::date) ORDER BY user_id`, [LOCP, PSTART, PEND]);
+    return JSON.parse(JSON.stringify(rows));
+  } finally { await asOwner(); }
+}
+
 let before: any;
 let beforeHash = '';
 
@@ -244,6 +317,33 @@ beforeAll(async () => {
     INSERT INTO labor_shifts(location_id, user_id, business_date, worked_sec, unpaid_sec) VALUES ('${LOC}', '${GM}', '${addDays(TODAY, -1)}', 28800, 0);
     INSERT INTO time_punches(user_id, punch_type, punch_time, location_id) VALUES ('${GM}', 'clock_in', '${addDays(TODAY, -1)}T09:00:00Z', '${LOC}');
   `);
+
+  // ── payroll_hours zero-diff fixture (Option A). Its own store LOCP + its own people so no other test moves. ──
+  await db.exec(FX('payroll_classify_live.sql'));
+  await db.exec(FX('payroll_hours_pre0144.sql'));
+  await db.exec(`
+    ALTER TABLE locations ADD COLUMN organization_id uuid;
+    INSERT INTO locations VALUES ('${LOCP}', '${ORG1}');
+    UPDATE locations SET organization_id = CASE WHEN id = '${LOCX}' THEN '${ORG2}'::uuid ELSE '${ORG1}'::uuid END;
+    CREATE TABLE organization_members(user_id uuid, organization_id uuid, org_role text);
+    CREATE FUNCTION is_org_admin(_user_id uuid, _organization_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+      AS $$ SELECT EXISTS (SELECT 1 FROM public.organization_members WHERE user_id = _user_id AND organization_id = _organization_id AND org_role = 'admin') $$;
+    ALTER TABLE labor_rules ADD COLUMN daily_double_time_threshold numeric, ADD COLUMN seventh_day_rule boolean NOT NULL DEFAULT false,
+      ADD COLUMN daily_ot_max_wage numeric, ADD COLUMN daily_ot_window text NOT NULL DEFAULT 'business_day';
+    CREATE TABLE availability_requests(user_id uuid, location_id uuid, status text, request_type text, hours_requested numeric, start_date date);
+    -- Stand-in for labor_shifts() (the real one is never changed by 0144): the shift rows payroll_hours reads.
+    CREATE TABLE ls_rows(location_id uuid, user_id uuid, business_date date, clock_in timestamptz, clock_out timestamptz,
+      estimated_end timestamptz, paid_hours numeric, wage numeric, resolved_zero boolean DEFAULT false, missing_clock_out boolean DEFAULT false);
+    CREATE FUNCTION labor_shifts(_location_id uuid, _start date, _end date)
+      RETURNS TABLE(user_id uuid, business_date date, clock_in timestamptz, clock_out timestamptz, estimated_end timestamptz,
+        paid_hours numeric, wage numeric, resolved_zero boolean, missing_clock_out boolean)
+      LANGUAGE sql STABLE AS $$ SELECT r.user_id, r.business_date, r.clock_in, r.clock_out, r.estimated_end, r.paid_hours, r.wage,
+        r.resolved_zero, r.missing_clock_out FROM ls_rows r WHERE r.location_id = _location_id AND r.business_date BETWEEN _start AND _end $$;
+  `);
+  await db.exec(PAYROLL_FIXTURE);
+  for (const c of PAY_CALLERS) payrollBefore[c] = await payrollRows(c);
+  await expect(payrollRows(P_SHM)).rejects.toThrow(/permission denied/); // below manager: no payroll, before and after
+  await dropPayrollPeople();
   before = await snapshot();
   beforeHash = await untouched();
   await asOwner();
@@ -822,24 +922,181 @@ describe('0144 employee salary migration', () => {
     await wipe();
   });
 
-  it('payroll_hours keeps its exact pre-0144 wage fallback; any other caller gets the ladder', async () => {
+  it('Option A: _wage_for_labor is internal (service role only) and answers the real wage; get_current_wage has no PG_CONTEXT and still follows the ladder', async () => {
+    await addPayrollPeople();
+    const src = (await q<{ s: string }>(`SELECT prosrc AS s FROM pg_proc WHERE proname = 'get_current_wage'`))[0].s;
+    expect(src).not.toMatch(/pg_context|payroll_hours/i);
+    expect(src).toMatch(/_can_view_employee_wage/);
+    expect(src).toMatch(/_wage_for_labor/);
+    expect((await q(`SELECT prosecdef AS d, proconfig AS c FROM pg_proc WHERE proname = '_wage_for_labor'`))[0]).toEqual({ d: true, c: ['search_path=public, pg_temp'] });
+    for (const role of ['anon', 'authenticated'] as const) {
+      await as(role, role === 'authenticated' ? ADMIN : undefined);
+      await expect(q(`SELECT public._wage_for_labor('${MGR}', '${TODAY}')`)).rejects.toThrow(/permission denied/);
+    }
     await asOwner();
-    // Stand-in with the live signature + the same call (payroll_hours itself is never changed by 0144).
-    const body = `LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
-      DECLARE x uuid; BEGIN
-        FOREACH x IN ARRAY ARRAY['${ADMIN}', '${OA2}', '${TM}']::uuid[] LOOP uid := x; w := public.get_current_wage(x, _end); RETURN NEXT; END LOOP;
-      END $$`;
-    await db.exec(`CREATE FUNCTION public.payroll_hours(_location_id uuid, _start date, _end date) RETURNS TABLE(uid uuid, w numeric) ${body};
-      CREATE FUNCTION public.not_payroll(_location_id uuid, _start date, _end date) RETURNS TABLE(uid uuid, w numeric) ${body};
-      GRANT EXECUTE ON FUNCTION public.payroll_hours(uuid, date, date), public.not_payroll(uuid, date, date) TO authenticated;`);
-    const run = async (fn: string) => Object.fromEntries((await q<{ uid: string; w: string }>(`SELECT uid, w FROM public.${fn}('${LOC}', '${TODAY}', '${TODAY}')`)).map((r) => [r.uid, Number(r.w)]));
+    await db.exec(`CREATE ROLE plain_user; GRANT USAGE ON SCHEMA public TO plain_user; SET ROLE plain_user;`); // PUBLIC only
+    await expect(q(`SELECT public._wage_for_labor('${MGR}', '${TODAY}')`)).rejects.toThrow(/permission denied/);
+    await asOwner();
+    await as('service_role');
+    const real = async (u: string, d = TODAY) => num((await q(`SELECT public._wage_for_labor($1::uuid, $2::date) AS w`, [u, d]))[0].w);
+    expect(await real(MGR)).toBe(22);
+    expect(await real(GM6)).toBe(25);          // no wage_history -> profiles.hourly_wage
+    expect(await real(P_NOWAGE)).toBe(15);     // nothing anywhere -> 15.00
+    expect(await real(P_ZERO)).toBe(0);        // $0 stays $0 (payroll_hours turns it into "wage missing" exactly as before)
+    expect(await real(P_MGR2, PD(-5))).toBe(24);
+    expect(await real(P_MGR2, PD(-4))).toBe(25); // dated: raise from its effective date
+    const cur = async (u: string) => num((await q(`SELECT public.get_current_wage($1::uuid, $2::date) AS w`, [u, TODAY]))[0].w);
     await as('authenticated', MGR);
-    expect(await run('payroll_hours')).toEqual({ [ADMIN]: 40, [OA2]: 51, [TM]: 20 }); // pre-0144: manager+ sees all here
-    expect(await run('not_payroll')).toEqual({ [ADMIN]: 15, [OA2]: 15, [TM]: 20 });
-    await as('authenticated', SHM);
-    expect(await run('payroll_hours')).toEqual({ [ADMIN]: 15, [OA2]: 15, [TM]: 15 }); // pre-0144 rule: below manager -> 15
+    expect([await cur(MGR), await cur(TM), await cur(SHM), await cur(MULTI), await cur(ADMIN), await cur(SUPER)]).toEqual([22, 20, 19.5, 15, 15, 15]);
+    await as('authenticated', ADMIN);
+    expect([await cur(MGR), await cur(ADMIN2), await cur(OA2)]).toEqual([22, 15, 15]);
+    await as('authenticated', SUPER);
+    expect([await cur(ADMIN2), await cur(OA2), await cur(OAX)]).toEqual([41, 51, 52]);
+    await as('authenticated', SM);
+    expect(await cur(TM)).toBe(17); // scheduling manager: store blended rate, as before
+    await as('authenticated', TM);
+    expect([await cur(TM), await cur(MGR)]).toEqual([20, 15]);
+    await dropPayrollPeople();
+  });
+
+  it('payroll_hours ZERO DIFF: every hour / OT / DT / PTO / weeks / open-shift / wage_missing number identical for manager, admin, org admin, super admin; Rate (wage) per the ladder', async () => {
+    await addPayrollPeople();
+    await db.exec(`INSERT INTO labor_rules(location_id, daily_overtime_threshold, daily_double_time_threshold, seventh_day_rule)
+      VALUES ('${LOCP}', 8, 12, true) ON CONFLICT (location_id) DO NOTHING`); // an earlier test clears labor_rules
+    await setToday(TODAY);
+    await as('service_role');
+    await save(P_SAL, LOCP, 1400, TODAY); // a salary row present must not move payroll_hours either
     await asOwner();
-    await db.exec(`DROP FUNCTION public.payroll_hours(uuid, date, date); DROP FUNCTION public.not_payroll(uuid, date, date);`);
+    const full = payrollBefore[SUPER];
+    const by = (rows: any[]) => Object.fromEntries(rows.map((r) => [r.user_id, r]));
+    const b = by(full);
+    expect(Object.keys(b).sort()).toEqual([P_TM, P_SHM, P_MGR2, P_ADM2, P_OA2, P_SUP, P_NOWAGE, P_ZERO, P_SAL, C_MGR, C_ADM].sort());
+    expect(Number(b[P_TM].ot_hours)).toBeGreaterThan(0);
+    expect(Number(b[P_TM].dt_hours)).toBeGreaterThan(0);
+    expect(Number(b[P_TM].pto_hours)).toBe(4);
+    expect(b[P_TM].wage).toBe('18.5');           // latest shift wage (mid-period change on the shift rows)
+    expect(b[P_MGR2].wage).toBe('25');           // fallback: wage on the period's last day (raise mid-period)
+    expect(b[P_NOWAGE].wage).toBe('15.00');      // fallback 15.00, as before
+    expect([b[P_ZERO].wage, b[P_ZERO].wage_missing]).toEqual([null, true]);
+    expect(b[P_ADM2].open_shift_count).toBe(1);
+    expect(Number(b[P_SHM].pto_hours)).toBe(8);
+    for (const c of [C_MGR, C_ADM, C_OA]) expect(payrollBefore[c]).toEqual(full); // pre-0144: every caller got the same rows
+
+    // after 0144: org admin + super admin -> 100% row-for-row identical, Rate included
+    expect(await payrollRows(SUPER)).toEqual(payrollBefore[SUPER]);
+    expect(await payrollRows(C_OA)).toEqual(payrollBefore[C_OA]);
+    // manager / admin -> every column identical except Rate, NULL for exactly the people the ladder hides
+    const hidden: Record<string, string[]> = {
+      [C_MGR]: [P_MGR2, P_SAL, P_ADM2, P_OA2, P_SUP, C_ADM],  // same rank (manager) and higher
+      [C_ADM]: [P_ADM2, P_OA2, P_SUP],                         // same rank (admin) and higher
+    };
+    for (const c of [C_MGR, C_ADM]) {
+      const after = await payrollRows(c);
+      const expected = payrollBefore[c].map((r) => (hidden[c].includes(r.user_id) ? { ...r, wage: null } : r));
+      expect(after).toEqual(expected);
+      expect(after.find((r: any) => r.user_id === c).wage).not.toBeNull(); // own Rate shown
+      for (const h of hidden[c]) expect(by(payrollBefore[c])[h].wage).not.toBeNull(); // really masked, not missing
+    }
+    expect(by(await payrollRows(C_ADM))[P_MGR2].wage).toBe('25'); // admin sees managers
+    expect(by(await payrollRows(C_MGR))[P_TM].wage).toBe('18.5'); // manager sees team members
+    await expect(payrollRows(P_SHM)).rejects.toThrow(/permission denied/);
+    // body = live body + only the 0144 lines, with the one wage call swapped
+    const src = (await q<{ s: string }>(`SELECT prosrc AS s FROM pg_proc WHERE proname = 'payroll_hours'`))[0].s;
+    const live = FX('payroll_hours_pre0144.sql');
+    const liveSrc = live.slice(live.indexOf('AS $$') + 5, live.lastIndexOf('$$'));
+    const strip = (t: string) => t.split('\n').filter((l) => !/0144/.test(l)).join('\n');
+    expect(strip(src).replace('public._wage_for_labor(u.uid, _end)', 'public.get_current_wage(u.uid, _end)')).toBe(liveSrc);
+    expect(src).not.toMatch(/get_current_wage/);
+    expect((await q(`SELECT provolatile AS v FROM pg_proc WHERE proname = 'payroll_hours'`))[0].v).toBe('v');
+    await dropPayrollPeople();
+    await wipe();
+  });
+
+  it('get_visible_wages_batch: real wage for self + whoever the ladder allows; can_view=false and NULL (never 15.00) for everyone else', async () => {
+    await asOwner();
+    const ids = [MGR, SHM, TM, MULTI, ADMIN, ADMIN2, OA2, SUPER];
+    const read = async () => Object.fromEntries((await q<{ user_id: string; can_view: boolean; hourly_wage: string | null }>(
+      `SELECT user_id, can_view, hourly_wage FROM public.get_visible_wages_batch($1::uuid[], $2::date, $3::uuid)`, [ids, TODAY, LOC]))
+      .map((r) => [r.user_id, r.can_view ? num(r.hourly_wage) : (r.hourly_wage === null ? 'hidden' : 'LEAK')]));
+    await as('authenticated', MGR);
+    expect(await read()).toEqual({ [MGR]: 22, [SHM]: 19.5, [TM]: 20, [MULTI]: 'hidden', [ADMIN]: 'hidden', [ADMIN2]: 'hidden', [OA2]: 'hidden', [SUPER]: 'hidden' });
+    await as('authenticated', ADMIN);
+    expect(await read()).toEqual({ [MGR]: 22, [SHM]: 19.5, [TM]: 20, [MULTI]: 26, [ADMIN]: 40, [ADMIN2]: 'hidden', [OA2]: 'hidden', [SUPER]: 'hidden' });
+    await as('authenticated', OA);
+    expect(await read()).toEqual({ [MGR]: 22, [SHM]: 19.5, [TM]: 20, [MULTI]: 26, [ADMIN]: 40, [ADMIN2]: 41, [OA2]: 51, [SUPER]: 70 });
+    await as('authenticated', SUPER);
+    expect(await read()).toEqual({ [MGR]: 22, [SHM]: 19.5, [TM]: 20, [MULTI]: 26, [ADMIN]: 40, [ADMIN2]: 41, [OA2]: 51, [SUPER]: 70 });
+    await as('authenticated', SHM);
+    expect(await read()).toEqual({ [MGR]: 'hidden', [SHM]: 19.5, [TM]: 'hidden', [MULTI]: 'hidden', [ADMIN]: 'hidden', [ADMIN2]: 'hidden', [OA2]: 'hidden', [SUPER]: 'hidden' });
+    await as('anon');
+    await expect(read()).rejects.toThrow(/permission denied/);
+    await asOwner();
+  });
+
+  it('get_schedule_hidden_labor: what the app prices itself + the hidden part = the real Day / Week totals, identical for manager, admin, org admin, super admin; never per person', async () => {
+    await wipe();
+    await db.exec(`INSERT INTO scheduled_shifts(schedule_id, user_id, shift_date, start_time, end_time) VALUES
+      ('${sid.LOC}', '${ADMIN2}', '${TODAY}', '09:00', '17:00'), ('${sid.LOC}', '${OA2}', '${addDays(TODAY, 1)}', '10:00', '18:00'),
+      ('${sid.LOC}', '${SUPER}', '${TODAY}', '12:00', '16:00'), ('${sid.LOC}', '${MULTI}', '${addDays(TODAY, 2)}', '09:00', '17:00'),
+      ('${sid.LOC}', '${MGR}', '${addDays(TODAY, 3)}', '08:00', '19:00'), ('${sid.LOC}', '${SHM}', '${addDays(TODAY, 3)}', '08:00', '12:00'),
+      ('${sid.LOC}', '${ADMIN}', '${addDays(TODAY, 4)}', '09:00', '15:00')`);
+    await as('service_role');
+    await save(MULTI, LOC, 700, TODAY);
+    await save(OA2, LOC, 1400, TODAY);
+    await asOwner();
+    const week = await weekCheck(sid.LOC); // the server's real Day / Week numbers (approval check)
+    const days = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i));
+    const people = (await q<{ u: string }>(`SELECT DISTINCT user_id AS u FROM scheduled_shifts WHERE schedule_id = $1
+      UNION SELECT user_id FROM employee_salary`, [sid.LOC])).map((r) => r.u);
+    const totals: Record<string, any> = {};
+    for (const viewer of [MGR, ADMIN, OA, SUPER]) {
+      await asOwner();
+      const visible: string[] = [];
+      for (const u of people) {
+        if (u === viewer || (await q(`SELECT public._can_view_employee_wage($1::uuid, $2::uuid, $3::uuid) AS ok`, [viewer, u, LOC]))[0].ok) visible.push(u);
+      }
+      // what the app prices itself: visible people's shifts at their real wage ($0 salaried) + visible salary
+      const vis = await q<{ d: string; h: string; c: string }>(`SELECT x->>'date' AS d, x->>'hours' AS h, x->>'cost' AS c FROM jsonb_array_elements(
+        public.labor_week_pay((SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'shift_date', s.shift_date, 'start_time', s.start_time,
+          'end_time', s.end_time, 'wage', CASE WHEN public._salary_covers_user(s.user_id, s.shift_date) THEN 0 ELSE public._wage_for_labor(s.user_id, s.shift_date) END)), '[]')
+          FROM scheduled_shifts s WHERE s.schedule_id = $1 AND s.user_id = ANY($2::uuid[]) AND NOT coalesce(s.is_time_off, false) AND NOT coalesce(s.is_phantom, false)),
+          (SELECT to_jsonb(lr) FROM labor_rules lr WHERE lr.location_id = $3))->'days') x`, [sid.LOC, visible, LOC]);
+      const visSalary = async (d: string) => num((await q(`SELECT coalesce(sum(amount), 0) AS v FROM public._salary_people_for_date($1::uuid, $2::date) WHERE user_id = ANY($3::uuid[])`, [LOC, d, visible]))[0].v)!;
+      await as('authenticated', viewer);
+      const hid = await q<{ labor_date: any; hidden_hours: string; hidden_dollars: string }>(`SELECT * FROM public.get_schedule_hidden_labor($1::uuid, $2::date, $3::date)`, [LOC, TODAY, addDays(TODAY, 6)]);
+      expect(Object.keys(hid[0]).sort()).toEqual(['hidden_dollars', 'hidden_hours', 'labor_date']); // aggregates only, nobody's wage
+      expect(hid).toHaveLength(7);
+      let wkCost = 0, wkHours = 0, hiddenCost = 0;
+      await asOwner();
+      for (const [i, d] of days.entries()) {
+        const v = vis.find((r) => r.d === d);
+        const h = hid[i];
+        const cost = Number(v?.c ?? 0) + (await visSalary(d)) + Number(h.hidden_dollars);
+        const hours = Number(v?.h ?? 0) + Number(h.hidden_hours);
+        const server = week.days.find((x: any) => x.date === d);
+        expect(cost).toBeCloseTo(Number(server.scheduled_cost), 2);
+        expect(hours).toBeCloseTo(Number(server.scheduled_hours), 2);
+        wkCost += cost; wkHours += hours; hiddenCost += Number(h.hidden_dollars);
+      }
+      expect(wkCost).toBeCloseTo(Number(week.scheduled_cost), 2);
+      expect(wkHours).toBeCloseTo(Number(week.scheduled_hours), 2);
+      totals[viewer] = { cost: Math.round(wkCost * 100), hours: Math.round(wkHours * 100), hiddenCost };
+    }
+    expect(new Set(Object.values(totals).map((t: any) => `${t.cost}/${t.hours}`)).size).toBe(1); // same real totals for every viewer
+    expect(totals[MGR].hiddenCost).toBeGreaterThan(0);  // manager: admins / org admin / super admin / other manager priced server-side
+    expect(totals[ADMIN].hiddenCost).toBeGreaterThan(0);
+    expect(totals[OA].hiddenCost).toBe(0);              // org admin + super admin see everyone at the store
+    expect(totals[SUPER].hiddenCost).toBe(0);
+    await as('authenticated', TM);
+    expect(await q(`SELECT * FROM public.get_schedule_hidden_labor($1::uuid, $2::date, $3::date)`, [LOC, TODAY, TODAY])).toEqual([]);
+    await as('authenticated', ADMINX);
+    expect(await q(`SELECT * FROM public.get_schedule_hidden_labor($1::uuid, $2::date, $3::date)`, [LOC, TODAY, TODAY])).toEqual([]);
+    await as('anon');
+    await expect(q(`SELECT * FROM public.get_schedule_hidden_labor($1::uuid, $2::date, $3::date)`, [LOC, TODAY, TODAY])).rejects.toThrow(/permission denied/);
+    await asOwner();
+    expect((await q(`SELECT prosecdef AS d, proconfig AS c FROM pg_proc WHERE proname = 'get_schedule_hidden_labor'`))[0]).toEqual({ d: true, c: ['search_path=public, pg_temp'] });
+    await db.exec(`DELETE FROM scheduled_shifts WHERE schedule_id = '${sid.LOC}' AND user_id IN ('${ADMIN2}', '${OA2}', '${SUPER}', '${MULTI}', '${MGR}', '${SHM}', '${ADMIN}')`);
+    await wipe();
   });
 
   it('punches, payroll_hours, labor_shifts, labor_cache and wage_history are untouched (data)', async () => {
@@ -864,10 +1121,17 @@ describe('0144 employee salary migration', () => {
     const names: Record<string, string> = { store_labor: '_store_labor', labor_pace_core: '_labor_pace_core', labor_scheduled_labor: '_labor_scheduled_labor', fill_labor_pace_scorecard: 'fill_labor_pace_scorecard', schedule_week_labor_check: '_schedule_week_labor_check' };
     for (const n of PRE) expect(await procSrc(names[n])).toBe(await fixtureMd5(n));
     for (const n of PRE_WAGE) expect(await procSrc(n)).toBe(await fixtureMd5(n));
+    const ph = FX('payroll_hours_pre0144.sql');
+    expect(await procSrc('payroll_hours')).toBe((await q<{ m: string }>(`SELECT md5($1) AS m`, [ph.slice(ph.indexOf('AS $$') + 5, ph.lastIndexOf('$$'))]))[0].m);
+    expect(await procSrc('payroll_hours')).toBe('e69aac3b62309cebcfb57a1fd740769a'); // = the 0144 guard's live md5
+    expect(await q(`SELECT proname FROM pg_proc WHERE proname IN ('_wage_for_labor', 'get_visible_wages_batch', 'get_schedule_hidden_labor')`)).toEqual([]);
     expect((await q(`SELECT policyname, qual FROM pg_policies WHERE tablename = 'wage_history'`)).map((r) => r.policyname))
       .toEqual(['Admins can view all wage history']);
     expect(await untouched()).toBe(beforeHash);
     expect(await snapshot()).toEqual(before);
+    await addPayrollPeople();
+    for (const c of PAY_CALLERS) expect(await payrollRows(c)).toEqual(payrollBefore[c]); // undo: payroll_hours back, Rate unmasked
+    await dropPayrollPeople();
     await asOwner();
     await db.exec(MIGRATION);
     expect((await q(`SELECT 1 FROM employee_salary`)).length).toBe(0);
