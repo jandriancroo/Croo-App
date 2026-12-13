@@ -91,7 +91,7 @@ export function LaborTotals({
 
   // The ONE scheduled pay read (wages on shift date + store rules -> weekLaborCost)
   const weekDateStrs = useMemo(() => weekDays.map((d) => format(d, 'yyyy-MM-dd')), [currentWeekStart]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { pay: weekPay } = useWeekLaborCost(shifts, profiles, currentLocation?.id, weekDateStrs);
+  const { pay: weekPay } = useWeekLaborCost(shifts, profiles, currentLocation?.id, weekDateStrs, { wageMode }); // ladder: real totals, never per person
 
   // Memoize the week dates string to prevent unnecessary re-fetches
   const weekDatesKey = useMemo(() => 

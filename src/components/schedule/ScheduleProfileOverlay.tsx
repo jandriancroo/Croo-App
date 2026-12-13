@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PROFILE_SAFE_COLUMNS } from "@/lib/profileColumns";
 import { getTodayInPST } from "@/utils/dateUtils";
 import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
+import { fetchScheduleWages } from "@/lib/scheduleWageVisibility";
 
 /**
  * The existing /users employee profile dialog, shown as an overlay on the schedule page.
@@ -20,7 +21,8 @@ import type { Profile as ScheduleProfile } from "@/hooks/useScheduleData";
  *   importing UserManagementDialogs (the component /users renders them from), not copying it.
  *   UserManagementDialogs needs the useUserManagementData state, so that hook is mounted here,
  *   and only while the overlay is open for a permitted viewer (it redirects non-managers).
- *   EmployeeProfileDialog itself is not edited.
+ *   EmployeeProfileDialog only reads one extra flag: wage_hidden (wage ladder, 0144) hides the wage, Edit and History
+ *   for a person this viewer may not see; it never shows a placeholder $15.
  */
 export function ScheduleProfileOverlay({
   profile,
@@ -49,7 +51,7 @@ async function fetchOneUserProfile(userId: string): Promise<UserProfile | null> 
       .eq("status", "approved")
       .gte("start_date", `${year}-01-01`)
       .lte("start_date", `${year}-12-31`),
-    supabase.rpc("get_current_wages_batch", { p_user_ids: [userId], p_date: getTodayInPST() }),
+    fetchScheduleWages([userId], null, "full", getTodayInPST()),
     supabase
       .from("certifications")
       .select("user_id, status, expiration_date")
@@ -69,7 +71,7 @@ async function fetchOneUserProfile(userId: string): Promise<UserProfile | null> 
     },
     { paid: 0, unpaid: 0 },
   );
-  const wageRows = (wageResult.data || []) as Array<{ hourly_wage: number }>;
+  const wage = wageResult.get(userId);
   const role = (rolesResult.data || [])[0]?.role as AppRole | undefined;
 
   const user: UserProfile = {
@@ -78,7 +80,8 @@ async function fetchOneUserProfile(userId: string): Promise<UserProfile | null> 
     role: role || "team_member",
     paid_hours: hours.paid,
     unpaid_hours: hours.unpaid,
-    hourly_wage: wageRows.length > 0 ? Number(wageRows[0].hourly_wage) : 15.0,
+    hourly_wage: wage && !wage.visible ? undefined : (wage?.wage ?? 15.0),
+    wage_hidden: !!wage && !wage.visible,
     has_certification: (certResult.data || []).length > 0,
   };
 

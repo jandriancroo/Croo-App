@@ -58,10 +58,11 @@ export function DayBreakdownDialog({
   const { currentLocation } = useAppLocation();
   const { timezone } = useLocationTimezone();
   // Blended (Scheduling Manager): totals only — per-person rows show hours, never $.
+  // Wage ladder (0144): per-person $ only for people this viewer may see (canSeePay); totals stay real.
   const { wageMode } = useUserRole();
   const showPersonPay = wageMode === 'full';
   // The ONE scheduled pay calculation over the week's shifts (weekly OT, 7th day)
-  const { pay: weekPay, rules: laborRules, wageFor } = useWeekLaborCost(shifts, profiles, currentLocation?.id, [dateStr]);
+  const { pay: weekPay, rules: laborRules, wageFor, canSeePay, slotWageFor } = useWeekLaborCost(shifts, profiles, currentLocation?.id, [dateStr], { wageMode });
   const laborGoals = useLaborGoals();
   const dayGoal = laborGoals.forDate(dateStr);
   
@@ -300,8 +301,9 @@ export function DayBreakdownDialog({
       }
       const totalHours = endTime - startTime;
 
-      // Same per-shift wage + meal deduction as the totals (spread evenly over the shift)
-      const wage = shift.user_id ? wageFor(shift.user_id, shift.shift_date) : 0;
+      // Same per-shift wage + meal deduction as the totals (spread evenly over the shift). People hidden by the
+      // wage ladder: their real day cost spread at their group's average rate (never shown per person).
+      const wage = shift.user_id ? slotWageFor(shift.user_id, shift.shift_date) : 0;
       const paidRatio = totalHours > 0 ? paidShiftHours(shift.start_time, shift.end_time, laborRules) / grossShiftHours(shift.start_time, shift.end_time) : 1;
 
       // Fill in each hour this shift covers
@@ -772,6 +774,7 @@ export function DayBreakdownDialog({
                   const profile = getProfileForShift(shift);
                   const wage = wageFor(shift.user_id, shift.shift_date);
                   const cost = shiftCost(shift);
+                  const personPay = showPersonPay && canSeePay(shift.user_id);
 
                   return (
                     <div
@@ -802,13 +805,13 @@ export function DayBreakdownDialog({
                       </div>
                       {!shift.is_time_off && (
                         <div className="text-right ml-4">
-                          {showPersonPay && (
-                          <div className="font-semibold text-sm">
+                          {personPay && (
+                          <div className="font-semibold text-sm" data-testid="person-pay">
                             {formatCurrency(cost)}
                           </div>
                           )}
                           <div className="text-xs text-muted-foreground">
-                            {showPersonPay ? <>{workedHours.toFixed(2)} hrs × {formatCurrency(wage)}/hr</> : <>{workedHours.toFixed(2)} hrs</>}
+                            {personPay ? <>{workedHours.toFixed(2)} hrs × {formatCurrency(wage)}/hr</> : <>{workedHours.toFixed(2)} hrs</>}
                           </div>
                         </div>
                       )}

@@ -1,10 +1,148 @@
--- Undo for drizzle/migrations/0144_employee_salary.sql (Salary Update, RC-123).
--- Puts the 5 server labor functions back to their exact pre-0144 live bodies (read 2026-12-11), then removes
--- only what 0144 added. Salary rows entered by admins are lost with the table (export them first if needed).
--- Punches, time_punches, _labor_pair_shifts, labor_day_totals, labor_shifts, payroll_hours, labor_cache,
--- exports, wage_history and PTO were never touched, so there is nothing else to restore.
--- Revert the app code (Team -> Edit Wage salary toggle, schedule salary read) first or together: the app
--- tolerates the RPCs/table missing (salary toggle errors on save, schedule shows hourly only).
+-- Undo for drizzle/migrations/0144_employee_salary.sql (Salary Update RC-123 + v2 splits / wage visibility ladder).
+-- Puts the 5 server labor functions, the 2 wage read functions and payroll_hours back to their exact pre-0144 live
+-- bodies (labor read 2026-12-11, wages + payroll_hours read 2026-12-12), restores the old wage_history read policy, then removes only
+-- what 0144 added (incl. _wage_for_labor, get_visible_wages_batch, get_schedule_hidden_labor). Salary rows / splits entered by admins are lost with the tables (export them first if needed).
+-- Punches, time_punches, _labor_pair_shifts, labor_day_totals, labor_shifts, labor_cache,
+-- exports, wage_history rows and PTO were never touched, so there is nothing else to restore.
+-- Revert the app code (Edit Wage salary + split, store-change / deactivation salary prompts, schedule salary read,
+-- schedule wage ladder, payroll Summary / CSV / PDF Rate+Gross gating) first or together: the app tolerates the RPCs /
+-- tables missing (salary save errors, schedule falls back to the pre-0144 wage reads and shows hourly only).
+
+CREATE OR REPLACE FUNCTION public.get_current_wage(p_user_id uuid, p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_wage numeric; v_loc uuid;
+BEGIN
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id
+     AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NULL OR NOT public.has_location_access(auth.uid(), v_loc) THEN RETURN 15.00; END IF;
+    RETURN public.store_blended_rate(v_loc, p_date);
+  END IF;
+  IF auth.uid() IS NULL OR (auth.uid() <> p_user_id AND NOT public.has_role_or_higher(auth.uid(), 'manager')) THEN
+    RETURN 15.00;
+  END IF;
+  SELECT hourly_wage INTO v_wage FROM public.wage_history
+   WHERE user_id = p_user_id AND effective_date <= p_date
+   ORDER BY effective_date DESC LIMIT 1;
+  IF v_wage IS NULL THEN
+    SELECT hourly_wage INTO v_wage FROM public.profiles WHERE id = p_user_id;
+  END IF;
+  RETURN COALESCE(v_wage, 15.00);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_current_wages_batch(p_user_ids uuid[], p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(user_id uuid, hourly_wage numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_privileged boolean; v_sm boolean; v_loc uuid; v_blend numeric := 15.00;
+BEGIN
+  v_privileged := auth.uid() IS NOT NULL AND public.has_role_or_higher(auth.uid(), 'manager');
+  v_sm := auth.uid() IS NOT NULL AND NOT v_privileged
+          AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role;
+  IF v_sm THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NOT NULL AND public.has_location_access(auth.uid(), v_loc) THEN
+      v_blend := public.store_blended_rate(v_loc, p_date);
+    END IF;
+  END IF;
+  RETURN QUERY
+  SELECT
+    u.id AS user_id,
+    CASE WHEN v_privileged OR u.id = auth.uid() THEN
+      COALESCE(
+        (SELECT wh.hourly_wage FROM wage_history wh
+          WHERE wh.user_id = u.id AND wh.effective_date <= p_date
+          ORDER BY wh.effective_date DESC LIMIT 1),
+        p.hourly_wage, 15.00)
+    WHEN v_sm THEN v_blend
+    ELSE 15.00 END AS hourly_wage
+  FROM unnest(p_user_ids) AS u(id)
+  LEFT JOIN profiles p ON p.id = u.id;
+END;
+$function$;
+
+-- payroll_hours back to its exact pre-0144 live body (get_current_wage fallback, wage never masked).
+CREATE OR REPLACE FUNCTION public.payroll_hours(_location_id uuid, _start date, _end date)
+RETURNS TABLE(user_id uuid, full_name text, wage numeric, wage_missing boolean, regular_hours numeric,
+  ot_hours numeric, dt_hours numeric, pto_hours numeric, total_paid_hours numeric, open_shift_count integer, weeks jsonb)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_uid uuid := auth.uid(); v_org uuid; r record; v_rules jsonb; wsdow int;
+  v_ws date; v_we date; u record; cls jsonb;
+BEGIN
+  SELECT organization_id INTO v_org FROM locations WHERE id = _location_id;
+  IF v_uid IS NULL OR _location_id IS NULL OR NOT (
+       public.has_role(v_uid, 'super_admin')
+    OR (v_org IS NOT NULL AND public.is_org_admin(v_uid, v_org))
+    OR (public.has_role_or_higher(v_uid, 'manager') AND public.has_location_access(v_uid, _location_id))) THEN
+    RAISE EXCEPTION 'permission denied' USING ERRCODE = '42501';
+  END IF;
+  IF _start IS NULL OR _end IS NULL OR _end < _start OR (_end - _start) > 31 THEN
+    RAISE EXCEPTION 'invalid input' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO r FROM labor_rules WHERE location_id = _location_id LIMIT 1;
+  wsdow := COALESCE(r.workweek_start_dow, 1);
+  v_rules := jsonb_build_object('d_ot', r.daily_overtime_threshold, 'd_dt', r.daily_double_time_threshold,
+    'w_ot', COALESCE(r.weekly_overtime_threshold, 40), 'seventh', COALESCE(r.seventh_day_rule,false),
+    'max_wage', r.daily_ot_max_wage, 'window', COALESCE(r.daily_ot_window,'business_day'), 'wsdow', wsdow);
+  v_ws := _start - ((extract(dow from _start)::int - wsdow + 7) % 7);
+  v_we := _end + (6 - ((extract(dow from _end)::int - wsdow + 7) % 7));
+
+  CREATE TEMP TABLE IF NOT EXISTS _ph_shifts ON COMMIT DROP AS
+    SELECT * FROM public.labor_shifts(_location_id, v_ws, v_we) WITH NO DATA;
+  TRUNCATE _ph_shifts;
+  INSERT INTO _ph_shifts SELECT * FROM public.labor_shifts(_location_id, v_ws, v_we);
+
+  CREATE TEMP TABLE IF NOT EXISTS _ph_pto(user_id uuid PRIMARY KEY, h numeric) ON COMMIT DROP;
+  TRUNCATE _ph_pto;
+  INSERT INTO _ph_pto SELECT a.user_id, sum(COALESCE(a.hours_requested,0)) FROM availability_requests a
+    WHERE a.location_id = _location_id AND a.status = 'approved' AND a.request_type IN ('paid','vacation','sick')
+      AND a.start_date BETWEEN _start AND _end GROUP BY a.user_id;
+
+  FOR u IN
+    SELECT ids.uid,
+      (SELECT s.wage FROM _ph_shifts s WHERE s.user_id = ids.uid AND COALESCE(s.wage,0) > 0 ORDER BY s.business_date DESC, s.clock_in DESC LIMIT 1) sw
+    FROM (SELECT s.user_id uid FROM _ph_shifts s WHERE s.business_date BETWEEN _start AND _end
+          UNION SELECT p.user_id FROM _ph_pto p) ids
+  LOOP
+    wage := COALESCE(u.sw, NULLIF(public.get_current_wage(u.uid, _end), 0));
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('d', s.business_date, 'ci', s.clock_in,
+             'co', COALESCE(s.clock_out, s.estimated_end), 'h', s.paid_hours)), '[]'::jsonb)
+      INTO cls FROM _ph_shifts s WHERE s.user_id = u.uid AND NOT COALESCE(s.resolved_zero,false);
+    cls := public._payroll_classify(cls, v_rules, wage);
+    user_id := u.uid;
+    SELECT p.full_name INTO full_name FROM profiles p WHERE p.id = u.uid;
+    wage_missing := wage IS NULL;
+    SELECT COALESCE(sum((x->>'reg')::numeric),0), COALESCE(sum((x->>'ot')::numeric),0),
+           COALESCE(sum((x->>'dt')::numeric),0), COALESCE(sum((x->>'hours')::numeric),0)
+      INTO regular_hours, ot_hours, dt_hours, total_paid_hours
+      FROM jsonb_array_elements(cls) x WHERE (x->>'d')::date BETWEEN _start AND _end;
+    pto_hours := COALESCE((SELECT h FROM _ph_pto p WHERE p.user_id = u.uid), 0);
+    open_shift_count := (SELECT count(*) FROM _ph_shifts s WHERE s.user_id = u.uid
+      AND s.business_date BETWEEN _start AND _end AND s.missing_clock_out AND NOT COALESCE(s.resolved_zero,false))::int;
+    SELECT COALESCE(jsonb_agg(w ORDER BY w->>'week_start'), '[]'::jsonb) INTO weeks FROM (
+      SELECT jsonb_build_object('week_start', x->>'week_start', 'days_worked', count(*),
+        'total', sum((x->>'hours')::numeric), 'reg', sum((x->>'reg')::numeric), 'ot', sum((x->>'ot')::numeric),
+        'dt', sum((x->>'dt')::numeric),
+        'in_period_hours', sum((x->>'hours')::numeric) FILTER (WHERE (x->>'d')::date BETWEEN _start AND _end)) w
+      FROM jsonb_array_elements(cls) x GROUP BY x->>'week_start') q;
+    RETURN NEXT;
+  END LOOP;
+END $$;
+
+DROP POLICY IF EXISTS "Wage history follows the wage ladder" ON public.wage_history;
+DROP POLICY IF EXISTS "Admins can view all wage history" ON public.wage_history;
+CREATE POLICY "Admins can view all wage history" ON public.wage_history
+  FOR SELECT USING (is_super_admin(auth.uid()) OR has_role(auth.uid(), 'admin'::app_role));
 
 CREATE OR REPLACE FUNCTION public._store_labor(_location_id uuid, _date date, _live boolean)
  RETURNS TABLE(source text, hours numeric, cost numeric, net_sales numeric, labor_pct numeric, is_live boolean, as_of timestamp with time zone)
@@ -478,11 +616,16 @@ BEGIN
 END $function$
 ;
 
+DROP FUNCTION IF EXISTS public.get_schedule_hidden_labor(uuid, date, date);
+DROP FUNCTION IF EXISTS public.get_visible_wages_batch(uuid[], date, uuid);
+DROP FUNCTION IF EXISTS public._wage_for_labor(uuid, date);  -- after get_current_wage / payroll_hours are restored above
 DROP TRIGGER IF EXISTS trg_zz_employee_salary_active ON public.profiles;
 DROP FUNCTION IF EXISTS public._employee_salary_on_active_change();
 DROP FUNCTION IF EXISTS public.get_salary_labor(uuid, date, date);
 DROP FUNCTION IF EXISTS public.end_employee_salary(uuid, date);
-DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, uuid, numeric, date);
+DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, numeric, date, jsonb);
+DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, uuid, numeric, date);  -- v1 signature, if ever applied
+DROP FUNCTION IF EXISTS public._salary_can_manage(uuid, uuid[]);
 DROP FUNCTION IF EXISTS public._salary_can_manage(uuid);
 DROP FUNCTION IF EXISTS public._salary_labor_adjustment(uuid, date, boolean);
 DROP FUNCTION IF EXISTS public._salary_hourly_offset(uuid, date, boolean);
@@ -491,5 +634,13 @@ DROP FUNCTION IF EXISTS public._salary_labor_for_date(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_people_for_date(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_week_open_days(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_store_open(uuid, date);
-DROP TABLE IF EXISTS public.employee_salary;  -- drops its policy, indexes and guard trigger
+DROP TABLE IF EXISTS public.employee_salary_split;  -- drops its policy, index and triggers
+DROP TABLE IF EXISTS public.employee_salary;  -- drops its policy, indexes and triggers
 DROP FUNCTION IF EXISTS public._employee_salary_guard();
+DROP FUNCTION IF EXISTS public._employee_salary_split_guard();
+DROP FUNCTION IF EXISTS public._employee_salary_split_total_check();
+DROP FUNCTION IF EXISTS public._can_view_salary(uuid);
+DROP FUNCTION IF EXISTS public.can_view_employee_wage(uuid, uuid);
+DROP FUNCTION IF EXISTS public._can_view_employee_wage(uuid, uuid, uuid);
+DROP FUNCTION IF EXISTS public._wage_ladder_rank_of(uuid);
+DROP FUNCTION IF EXISTS public._wage_ladder_rank(text);

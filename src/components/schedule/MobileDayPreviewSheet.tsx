@@ -169,8 +169,6 @@ export function MobileDayPreviewSheet({
 
   // Pending draft hours/cost
   const pendingHours = pendingDraft ? calcWorkedHours(pendingDraft.start, pendingDraft.end) : 0;
-  const pendingWage = pendingDraft ? (profileFor(pendingDraft.employeeId)?.hourly_wage ?? 0) : 0;
-  const pendingCost = pendingHours * pendingWage;
 
   const totalHours = dayShifts.reduce((s, sh) => s + calcWorkedHours(sh.start_time, sh.end_time), 0) + pendingHours;
   // Total cost: the ONE week-pay calculation over this schedule's week (+ the draft being added)
@@ -180,10 +178,14 @@ export function MobileDayPreviewSheet({
       ? [...own, { id: "pending-draft", user_id: pendingDraft.employeeId, shift_date: dateStr, start_time: pendingDraft.start, end_time: pendingDraft.end }]
       : own;
   }, [shifts, scheduleId, pendingDraft, dateStr]);
-  const { pay: weekPay } = useWeekLaborCost(weekShifts, profiles, currentLocation?.id, [dateStr]);
   // Blended (Scheduling Manager): per-person rows show hours only, never $.
+  // Wage ladder (0144): per-person $ only for people this viewer may see (canSeePay); totals stay real.
   const { wageMode } = useUserRole();
   const showPersonPay = wageMode === 'full';
+  const { pay: weekPay, wageFor, canSeePay, slotWageFor } = useWeekLaborCost(weekShifts, profiles, currentLocation?.id, [dateStr], { wageMode });
+  const personPay = (userId: string | null | undefined) => showPersonPay && canSeePay(userId);
+  const pendingWage = pendingDraft ? wageFor(pendingDraft.employeeId, dateStr) : 0;
+  const pendingCost = pendingHours * pendingWage;
   const totalCost = dayPay(weekPay, dateStr).cost;
   const laborPct = salesData?.daily ? (totalCost / salesData.daily) * 100 : 0;
 
@@ -218,9 +220,9 @@ export function MobileDayPreviewSheet({
     }
   };
   dayShifts.forEach((shift) => {
-    accumulateHourly(shift.start_time, shift.end_time, profileFor(shift.user_id)?.hourly_wage ?? 0);
+    accumulateHourly(shift.start_time, shift.end_time, shift.user_id ? slotWageFor(shift.user_id, dateStr) : 0);
   });
-  if (pendingDraft) accumulateHourly(pendingDraft.start, pendingDraft.end, pendingWage);
+  if (pendingDraft) accumulateHourly(pendingDraft.start, pendingDraft.end, pendingDraft.employeeId ? slotWageFor(pendingDraft.employeeId, dateStr) : 0);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -312,7 +314,7 @@ export function MobileDayPreviewSheet({
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-semibold tabular-nums text-primary">{pendingHours.toFixed(1)}h</p>
-                      {showPersonPay && <p className="text-[11px] text-muted-foreground tabular-nums">{formatCurrency(pendingCost)}</p>}
+                      {personPay(pendingDraft.employeeId) && <p className="text-[11px] text-muted-foreground tabular-nums" data-testid="person-pay">{formatCurrency(pendingCost)}</p>}
                     </div>
                   </div>
                 )}
@@ -321,8 +323,7 @@ export function MobileDayPreviewSheet({
                     const p = profileFor(shift.user_id);
                     const name = p ? (p.nickname || p.full_name || "Hidden") : (shift.user_id ? "Hidden" : "Unassigned");
                     const wh = calcWorkedHours(shift.start_time, shift.end_time);
-                    const wage = p?.hourly_wage ?? 0;
-                    const cost = wh * wage;
+                    const cost = wh * wageFor(shift.user_id, dateStr);
                     const color = shift.template?.color || shift.color || "hsl(var(--primary))";
                     return (
                       <div key={shift.id} className="flex items-center gap-3 px-3 py-2.5">
@@ -341,7 +342,7 @@ export function MobileDayPreviewSheet({
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-sm font-semibold tabular-nums">{wh.toFixed(1)}h</p>
-                          {showPersonPay && <p className="text-[11px] text-muted-foreground tabular-nums">{formatCurrency(cost)}</p>}
+                          {personPay(shift.user_id) && <p className="text-[11px] text-muted-foreground tabular-nums" data-testid="person-pay">{formatCurrency(cost)}</p>}
                         </div>
                       </div>
                     );

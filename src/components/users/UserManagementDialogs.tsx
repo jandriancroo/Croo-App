@@ -12,6 +12,7 @@ import { BulkActionsBar } from '@/components/users/BulkActionsBar';
 import { BulkWageUpdateDialog } from '@/components/users/BulkWageUpdateDialog';
 import { EditWageDialog } from '@/components/users/EditWageDialog';
 import { getTodayInPST } from '@/utils/dateUtils';
+import { useSalariedCount } from '@/hooks/useEmployeeSalary';
 import { I9RequestDialog } from '@/components/users/I9RequestDialog';
 import { Loader2, Camera, Copy, Trash2 } from 'lucide-react';
 import { checkPassword, generateTempPassword, PASSWORD_MIN_LENGTH } from '@/utils/passwordPolicy';
@@ -275,6 +276,7 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
           <AlertDialogHeader>
             <AlertDialogTitle>Bulk Deactivate Users</AlertDialogTitle>
             <AlertDialogDescription>Are you sure you want to deactivate {data.selectedUsers.size} user(s)? They will no longer be able to access the system.</AlertDialogDescription>
+            <BulkSalaryNote userIds={[...data.selectedUsers]} enabled={data.isBulkDeactivateOpen} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -360,3 +362,14 @@ const TypoWarning = ({ suggestion, disabled, onUseSuggestion, onSendAnyway }: {
     </div>
   </div>
 );
+
+/** Bulk deactivate: salaried people's salary ends after today (server trigger); past days keep what was booked. */
+function BulkSalaryNote({ userIds, enabled }: { userIds: string[]; enabled: boolean }) {
+  const { data: n = 0 } = useSalariedCount(userIds, getTodayInPST(), enabled);
+  if (n === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="bulk-salary-note">
+      {n === 1 ? '1 of them is' : `${n} of them are`} on salary. Their salary ends after today; days already posted keep what was booked.
+    </p>
+  );
+}

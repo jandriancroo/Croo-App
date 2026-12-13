@@ -8,6 +8,7 @@ type RpcResult = { data: unknown; error: { message: string } | null };
 type LooseQuery = PromiseLike<RpcResult> & {
   select: (cols: string) => LooseQuery;
   eq: (col: string, v: unknown) => LooseQuery;
+  in: (col: string, v: unknown[]) => LooseQuery;
   or: (filter: string) => LooseQuery;
   order: (col: string, opts?: { ascending?: boolean }) => LooseQuery;
 };
