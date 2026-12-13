@@ -25,6 +25,7 @@ const SCHEDULE_STALE_TIME_PAST = Infinity;
 const SCHEDULE_GC_TIME = 60 * 60 * 1000;
 
 import type { DayAvailability, WeeklyAvailability } from "@/types/availability";
+import { fetchScheduleWages, scheduleWageFields } from "@/lib/scheduleWageVisibility";
 
 export type { DayAvailability, WeeklyAvailability };
 
@@ -36,6 +37,8 @@ export interface Profile {
   profile_photo_url: string | null;
   role?: string;
   hourly_wage?: number;
+  /** Wage ladder (0144): false = this viewer may not see this person's pay -> hours only. */
+  wage_visible?: boolean;
   display_order?: number;
   weekly_availability?: WeeklyAvailability | null;
   min_weekly_hours?: number | null;
@@ -189,27 +192,23 @@ export function useScheduleData() {
           .eq("is_active", true)
           .eq("appears_on_schedule", true),
         supabase.from("user_roles").select("user_id, role").in("user_id", scopedIds),
-        // Wages come from a role-checked RPC (never selectable on profiles) — managers get real wages;
-        // Scheduling Managers get the store blended rate from the server (never individual pay).
-        wageMode !== 'none'
-          ? supabase.rpc('get_current_wages_batch', { p_user_ids: scopedIds, _location_id: currentLocation?.id })
-          : Promise.resolve({ data: null } as any),
+        // Wages come from role-checked RPCs (never selectable on profiles) — managers+ get real wages only for
+        // people the wage ladder lets them see (others: no wage, hours only); Scheduling Managers get the store
+        // blended rate from the server (never individual pay).
+        fetchScheduleWages(scopedIds, currentLocation?.id, wageMode),
       ]);
 
       if (allProfilesResult.error) throw allProfilesResult.error;
       if (rolesResult.error) throw rolesResult.error;
 
       const locationProfiles = allProfilesResult.data || [];
-      const wageMap = new Map<string, number>(
-        (((wagesResult as any)?.data || []) as any[]).map((w) => [w.user_id, Number(w.hourly_wage)])
-      );
 
       const profilesWithRoles = locationProfiles.map(profile => {
         const userRole = rolesResult.data?.find(r => r.user_id === profile.id);
         return {
           ...profile,
           weekly_availability: profile.weekly_availability as WeeklyAvailability | null,
-          hourly_wage: wageMode !== 'none' ? (wageMap.get(profile.id) ?? 15) : undefined,
+          ...scheduleWageFields(wagesResult, profile.id, wageMode),
           role: userRole?.role || 'team_member',
           display_order: profile.display_order ?? 0
         };
@@ -330,13 +329,10 @@ export function useScheduleData() {
         if (shiftUserIds.length > 0) {
           const { data: shiftProfiles } = await supabase.from('profiles').select('id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours').in('id', shiftUserIds);
           const { data: roles } = await supabase.from("user_roles").select("user_id, role").in("user_id", shiftUserIds);
-          const { data: shiftWageRows } = canViewAllWages
-            ? await supabase.rpc('get_current_wages_batch', { p_user_ids: shiftUserIds, _location_id: currentLocation?.id })
-            : { data: null };
-          const shiftWageMap = new Map<string, number>(((shiftWageRows || []) as any[]).map((w) => [w.user_id, Number(w.hourly_wage)]));
+          const shiftWages = await fetchScheduleWages(shiftUserIds, currentLocation?.id, canViewAllWages ? 'full' : 'none');
           profilesWithRoles = (shiftProfiles || []).map(profile => {
             const userRole = roles?.find(r => r.user_id === profile.id);
-            return { ...profile, weekly_availability: profile.weekly_availability as WeeklyAvailability | null, hourly_wage: canViewAllWages ? (shiftWageMap.get(profile.id) ?? 15) : undefined, role: userRole?.role || 'team_member', display_order: profile.display_order ?? 0 };
+            return { ...profile, weekly_availability: profile.weekly_availability as WeeklyAvailability | null, ...scheduleWageFields(shiftWages, profile.id, canViewAllWages ? 'full' : 'none'), role: userRole?.role || 'team_member', display_order: profile.display_order ?? 0 };
           });
         }
       }

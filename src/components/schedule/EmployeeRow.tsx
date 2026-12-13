@@ -55,6 +55,8 @@ interface Profile {
   nickname?: string | null;
   profile_photo_url: string | null;
   hourly_wage?: number;
+  /** Wage ladder (0144): false = this viewer may not see this person's pay -> hours only. */
+  wage_visible?: boolean;
   display_order?: number;
   weekly_availability?: WeeklyAvailability | null;
   role?: string;
@@ -248,7 +250,7 @@ function EmployeeRowComponent({
                   <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
                     {/* Always the hour count. Colored only when min and/or max is set; otherwise it
                         inherits the original muted style. "Set min max hours" lives in the popover only. */}
-                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
                   </p>
                 </div>
               </div>

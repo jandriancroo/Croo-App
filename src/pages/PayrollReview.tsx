@@ -20,6 +20,7 @@ import { punchFingerprint } from '@/lib/punchEditGuard';
 import { Users, CalendarDays, Flag } from 'lucide-react';
 import { usePayrollData } from '@/hooks/usePayrollData';
 import { DailyTipsStrip } from '@/components/payroll/DailyTipsStrip';
+import { PayrollSummaryTable, PayrollWageMissingNote } from '@/components/payroll/PayrollSummaryTable';
 import { PayPeriodSelector } from '@/components/timetracking/PayPeriodSelector';
 import { ClosePeriodDialog, type UnapprovedShift } from '@/components/timetracking/ClosePeriodDialog';
 import { useState } from 'react';
@@ -87,6 +88,7 @@ export default function PayrollReview() {
     groupPunchesByWeek,
     calculatePayrollSummary,
     exportToCSV,
+    showPayrollPay,
     exportToPDF,
     tipsLoading,
     totalTipPool,
@@ -360,14 +362,7 @@ export default function PayrollReview() {
             {isPeriodClosed ? (
               /* Payroll Summary */
               <Card>
-                {calculatePayrollSummary().wageMissingNames.length > 0 && (
-                  <div role="alert" className="m-4 mb-0 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-                    <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
-                    <span>
-                      Wage missing for: {calculatePayrollSummary().wageMissingNames.join(', ')}. Their gross wages show $0 — your payroll provider has the real rates.
-                    </span>
-                  </div>
-                )}
+                <PayrollWageMissingNote summary={calculatePayrollSummary()} showPay={showPayrollPay} />
                 <CardHeader className="flex flex-row items-center justify-between">
                   <CardTitle>Payroll Summary</CardTitle>
                   <DropdownMenu>
@@ -390,46 +385,7 @@ export default function PayrollReview() {
                   </DropdownMenu>
                 </CardHeader>
                 <CardContent>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Employee</TableHead>
-                        <TableHead className="text-right">Rate</TableHead>
-                        <TableHead className="text-right">Reg</TableHead>
-                        <TableHead className="text-right">OT</TableHead>
-                        <TableHead className="text-right">DT</TableHead>
-                        <TableHead className="text-right">PTO</TableHead>
-                        <TableHead className="text-right">Tips</TableHead>
-                        <TableHead className="text-right">Gross</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {calculatePayrollSummary().employees.map((emp, index) => (
-                        <TableRow key={index}>
-                          <TableCell className="font-medium">{emp.name}</TableCell>
-                          <TableCell className="text-right text-muted-foreground">
-                            {emp.wageMissing ? <span className="text-destructive">wage missing</span> : `$${emp.wage.toFixed(2)}`}
-                          </TableCell>
-                          <TableCell className="text-right">{emp.regularHours.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">{emp.overtimeHours.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">{emp.doubleOvertimeHours.toFixed(2)}</TableCell>
-                          <TableCell className="text-right">{emp.ptoHours.toFixed(2)}</TableCell>
-                          <TableCell className="text-right text-green-600">{emp.tips > 0 ? `$${emp.tips.toFixed(2)}` : '-'}</TableCell>
-                          <TableCell className="text-right font-semibold">${emp.grossWages.toFixed(2)}</TableCell>
-                        </TableRow>
-                      ))}
-                      <TableRow className="font-bold bg-muted/50">
-                        <TableCell>TOTALS</TableCell>
-                        <TableCell></TableCell>
-                        <TableCell className="text-right">{calculatePayrollSummary().totals.regularHours.toFixed(2)}</TableCell>
-                        <TableCell className="text-right">{calculatePayrollSummary().totals.overtimeHours.toFixed(2)}</TableCell>
-                        <TableCell className="text-right">{calculatePayrollSummary().totals.doubleOvertimeHours.toFixed(2)}</TableCell>
-                        <TableCell className="text-right">{calculatePayrollSummary().totals.ptoHours.toFixed(2)}</TableCell>
-                        <TableCell className="text-right text-green-600">{calculatePayrollSummary().totals.tips > 0 ? `$${calculatePayrollSummary().totals.tips.toFixed(2)}` : '-'}</TableCell>
-                        <TableCell className="text-right text-lg">${calculatePayrollSummary().totals.grossWages.toFixed(2)}</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
+                  <PayrollSummaryTable summary={calculatePayrollSummary()} showPay={showPayrollPay} />
                   
                   {/* Tip Distribution Explanation */}
                   {totalTipPool > 0 && (

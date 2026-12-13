@@ -22,6 +22,7 @@ import { PROFILE_SAFE_COLUMNS } from '@/lib/profileColumns';
 import { format, addDays, addWeeks } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { useUserRole } from '@/hooks/useUserRole';
+import { buildPayrollCsv, buildPayrollPdfHtml, canSeePayrollPay } from '@/lib/payroll/payrollSummaryView';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
@@ -54,7 +55,9 @@ import { bucketPunchesByUserAndDay, bucketUserPunchesByDay, findShiftStartClockI
 import { isUnpaidBreakNote } from '@/lib/storeBreakLengths';
 
 export function usePayrollData() {
-  const { isAdmin, isManager } = useUserRole();
+  const { isAdmin, isManager, role } = useUserRole();
+  // Payroll Summary + exports: Rate / Gross / Total Compensation only for org admins + super admins ([t3865u]).
+  const showPayrollPay = canSeePayrollPay(role);
   const { currentLocation } = useAppLocation();
   const { timezone, loading: timezoneLoading } = useLocationTimezone();
   const [payPeriods, setPayPeriods] = useState<any[]>([]);
@@ -1335,7 +1338,9 @@ export function usePayrollData() {
 
     const summary = rows.map(r => {
       // Blank wage = missing (flagged). $0 = intentional (e.g. owner/salaried), not flagged.
-      const wageMissing = r.wage == null;
+      // Server flag (payroll_hours: wage IS NULL on the real wage). Rate itself may be masked by the wage ladder for
+      // viewers below org admin; those viewers never see Rate / Gross, so a masked Rate is never shown as missing.
+      const wageMissing = typeof r.wage_missing === 'boolean' ? r.wage_missing : r.wage == null;
       const wage = wageMissing ? 0 : Number(r.wage) || 0;
       const grossWages = (r.regular_hours * wage) + (r.ot_hours * wage * otMultiplier) + (r.dt_hours * wage * dtMultiplier) + (r.pto_hours * wage);
       const tips = employeeTipShares.find(t => t.userId === r.user_id)?.totalTips || 0;
@@ -1425,26 +1430,7 @@ export function usePayrollData() {
   const exportToCSV = () => {
     const summary = calculatePayrollSummary();
     if (!checkExportReady(summary)) return;
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const headers = ['Employee', 'Hourly Wage', 'Regular Hours', 'Overtime Hours', 'Double Time Hours', 'PTO Hours', 'Tips', 'Gross Wages', 'Total Compensation'];
-    const rows = summary.employees.map(emp => [
-      esc(emp.name || ''),
-      emp.wageMissing ? 'wage missing' : emp.wage.toFixed(2),
-      emp.regularHours.toFixed(2),
-      emp.overtimeHours.toFixed(2),
-      emp.doubleOvertimeHours.toFixed(2),
-      emp.ptoHours.toFixed(2),
-      emp.tips.toFixed(2),
-      emp.grossWages.toFixed(2),
-      emp.totalCompensation.toFixed(2)
-    ]);
-    const t = summary.totals;
-    rows.push(['TOTALS', '', t.regularHours.toFixed(2), t.overtimeHours.toFixed(2), t.doubleOvertimeHours.toFixed(2), t.ptoHours.toFixed(2), t.tips.toFixed(2), t.grossWages.toFixed(2), t.totalCompensation.toFixed(2)]);
-    if (summary.wageMissingNames.length) {
-      rows.push([esc(`Note: wage missing for ${summary.wageMissingNames.join(', ')} (gross wages shown as 0)`)]);
-    }
-
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const csv = buildPayrollCsv(summary, showPayrollPay);
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -1463,82 +1449,7 @@ export function usePayrollData() {
       toast.error('Please allow popups to export PDF');
       return;
     }
-    const t = summary.totals;
-    const escHtml = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Payroll Report - ${selectedPeriod.label}</title>
-          <style>
-            body { font-family: system-ui, sans-serif; padding: 40px; }
-            h1 { font-size: 24px; margin-bottom: 8px; }
-            h2 { font-size: 14px; color: #666; margin-bottom: 24px; }
-            table { width: 100%; border-collapse: collapse; font-size: 12px; }
-            th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
-            th { background: #f5f5f5; font-weight: 600; }
-            .right { text-align: right; }
-            .total { font-weight: bold; background: #f0f0f0; }
-            .summary { margin-top: 24px; padding: 16px; background: #f9f9f9; border-radius: 8px; }
-            .summary-row { display: flex; justify-content: space-between; padding: 4px 0; }
-            .summary-total { font-size: 18px; font-weight: bold; border-top: 2px solid #333; margin-top: 8px; padding-top: 8px; }
-          </style>
-        </head>
-        <body>
-          <h1>Payroll Report</h1>
-          <h2>${selectedPeriod.label}</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Employee</th>
-                <th class="right">Hourly Wage</th>
-                <th class="right">Regular Hours</th>
-                <th class="right">Overtime Hours</th>
-                <th class="right">Double Time Hours</th>
-                <th class="right">PTO Hours</th>
-                <th class="right">Tips</th>
-                <th class="right">Gross Wages</th>
-                <th class="right">Total Compensation</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${summary.employees.map(emp => `
-                <tr>
-                  <td>${escHtml(emp.name || '')}</td>
-                  <td class="right">${emp.wageMissing ? 'wage missing' : `$${emp.wage.toFixed(2)}`}</td>
-                  <td class="right">${emp.regularHours.toFixed(2)}</td>
-                  <td class="right">${emp.overtimeHours.toFixed(2)}</td>
-                  <td class="right">${emp.doubleOvertimeHours.toFixed(2)}</td>
-                  <td class="right">${emp.ptoHours.toFixed(2)}</td>
-                  <td class="right">$${emp.tips.toFixed(2)}</td>
-                  <td class="right">$${emp.grossWages.toFixed(2)}</td>
-                  <td class="right">$${emp.totalCompensation.toFixed(2)}</td>
-                </tr>
-              `).join('')}
-              <tr class="total">
-                <td>TOTALS</td>
-                <td></td>
-                <td class="right">${t.regularHours.toFixed(2)}</td>
-                <td class="right">${t.overtimeHours.toFixed(2)}</td>
-                <td class="right">${t.doubleOvertimeHours.toFixed(2)}</td>
-                <td class="right">${t.ptoHours.toFixed(2)}</td>
-                <td class="right">$${t.tips.toFixed(2)}</td>
-                <td class="right">$${t.grossWages.toFixed(2)}</td>
-                <td class="right">$${t.totalCompensation.toFixed(2)}</td>
-              </tr>
-            </tbody>
-          </table>
-          ${summary.wageMissingNames.length ? `<p style="margin-top:12px;color:#b45309;"><strong>Note:</strong> wage missing for ${escHtml(summary.wageMissingNames.join(', '))} (gross wages shown as 0)</p>` : ''}
-          <div class="summary">
-            <div class="summary-row"><span>Total Regular Hours:</span><span>${t.regularHours.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Total Overtime Hours:</span><span>${t.overtimeHours.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Total Double Time Hours:</span><span>${t.doubleOvertimeHours.toFixed(2)}</span></div>
-            <div class="summary-row"><span>Approved PTO Hours:</span><span>${t.ptoHours.toFixed(2)}</span></div>
-            <div class="summary-row summary-total"><span>Total Gross Wages:</span><span>$${t.grossWages.toFixed(2)}</span></div>
-          </div>
-        </body>
-      </html>
-    `);
+    printWindow.document.write(buildPayrollPdfHtml(summary, selectedPeriod.label, showPayrollPay));
     printWindow.document.close();
     printWindow.print();
   };
@@ -1620,6 +1531,7 @@ export function usePayrollData() {
     // Payroll summary & exports
     calculatePayrollSummary,
     exportToCSV,
+    showPayrollPay,
     exportToPDF,
 
     // Tips

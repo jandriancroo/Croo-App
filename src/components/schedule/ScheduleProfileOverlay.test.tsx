@@ -6,7 +6,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  role: 'admin', flag: true, failRead: false, orgMembers: [] as any[], scopeRows: null as any[] | null,
+  role: 'admin', flag: true, wageRow: null as null | { can_view: boolean; hourly_wage: number | null }, failRead: false, orgMembers: [] as any[], scopeRows: null as any[] | null,
   rows: [] as { location_id: string; show_on_schedule: boolean }[],
   writes: [] as { table: string; action: string; payload: any; filters: Record<string, any> }[],
   selects: [] as { table: string; cols: string }[],
@@ -82,7 +82,7 @@ vi.mock('@/components/users/I9DocumentsSection', () => ({ I9DocumentsSection: ()
 vi.mock('@/components/users/I9RequestDialog', () => ({ I9RequestDialog: () => null }));
 vi.mock('@/components/PhotoPickerButton', () => ({ PhotoPickerButton: () => null }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
-  rpc: () => Promise.resolve({ data: null, error: null }),
+  rpc: (fn: string) => Promise.resolve({ data: fn === 'get_visible_wages_batch' && state.wageRow ? [{ user_id: 'emp-1', ...state.wageRow }] : null, error: null }),
   functions: { invoke: () => { throw new Error('No sends allowed in this test'); } },
   from: (table: string) => {
     const filters: Record<string, any> = {};
@@ -111,6 +111,7 @@ afterEach(() => {
   cleanup();
   state.selects = [];
   um.mounts = 0;
+  state.wageRow = null;
 });
 
 // What the schedule roster row carries now: no contact columns.
@@ -187,6 +188,29 @@ describe('ScheduleProfileOverlay', () => {
     fireEvent.click(work);
     fireEvent.click(await screen.findByRole('button', { name: 'History' }));
     expect(await screen.findByText('Wage History')).toBeInTheDocument();
+  });
+
+  it('wage ladder (0144): a person the viewer may see -> real wage in the header and Work tab', async () => {
+    state.role = 'admin';
+    state.wageRow = { can_view: true, hourly_wage: 22 };
+    renderOverlay();
+    await screen.findByRole('dialog');
+    expect(await screen.findByTestId('header-wage')).toHaveTextContent('$22.00/hr');
+  });
+
+  it('wage ladder (0144): a same/higher-rank person -> no wage anywhere (no $, no $15), no wage Edit / History', async () => {
+    state.role = 'admin';
+    state.wageRow = { can_view: false, hourly_wage: null };
+    renderOverlay();
+    const dialog = await screen.findByRole('dialog');
+    const work = screen.getByRole('tab', { name: 'Work' });
+    fireEvent.mouseDown(work);
+    fireEvent.click(work);
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Work' })).toHaveAttribute('data-state', 'active'));
+    expect(screen.queryByTestId('header-wage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Hourly Wage')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/\$\d|\/hr/);
   });
 
   it('admin: Re-invite on the Admin tab opens the /users re-invite dialog (profile closes first, overlay stays)', async () => {

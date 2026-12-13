@@ -72,6 +72,8 @@ interface UserProfile {
   paid_hours?: number;
   unpaid_hours?: number;
   hourly_wage?: number;
+  /** Wage ladder (0144): this viewer may not see this person's pay (no wage, no Edit / History). */
+  wage_hidden?: boolean;
 }
 
 interface EmployeeProfileDialogProps {
@@ -734,7 +736,7 @@ export function EmployeeProfileDialog({
   const Title = ({ children, className }: { children: ReactNode; className?: string }) => dock ? <h2 className={`font-semibold leading-none tracking-tight ${className || ''}`}>{children}</h2> : <DialogTitle className={className}>{children}</DialogTitle>;
   const showAccess = accessLocations.length > 0 && isAdmin;
   // One can-view-pay rule for every wage display (header + Work tab): admins, or the person themself.
-  const canViewPay = isAdmin || currentUser?.id === user.id;
+  const canViewPay = (isAdmin || currentUser?.id === user.id) && !user.wage_hidden;
   const wageText = wageFromToast
     ? (user.hourly_wage != null ? `$${user.hourly_wage.toFixed(2)}/hr` : 'Not linked to Toast yet')
     : `$${user.hourly_wage?.toFixed(2) || '15.00'}/hr`;

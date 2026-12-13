@@ -35,6 +35,8 @@ export interface UserProfile {
   paid_hours?: number;
   unpaid_hours?: number;
   hourly_wage?: number;
+  /** Wage ladder (0144): set by the schedule overlay when this viewer may not see this person's pay. */
+  wage_hidden?: boolean;
   has_certification?: boolean;
   /** Latest invite email bounced or was marked as spam. */
   invite_bounced?: boolean;

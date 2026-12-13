@@ -86,7 +86,7 @@ export function DayInsightsBar({
   weekStart,
 }: DayInsightsBarProps) {
   const { canSeeSales } = useTeamSalesVisibility();
-  const { role } = useUserRole();
+  const { role, wageMode } = useUserRole();
   const goalEditable = canEditDailyGoal(role, dateStr, DateTime.now().setZone(timezone).toFormat('yyyy-MM-dd'));
   const [expanded, setExpanded] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -101,7 +101,7 @@ export function DayInsightsBar({
   // ---- Scheduled pay: the ONE week calculation over the WEEK's shifts --
   const weekDateStrs = useMemo(() => (/^\d{4}-\d{2}-\d{2}$/.test(weekStart ?? '')
     ? Array.from({ length: 7 }, (_, i) => shiftDate(weekStart, i)) : [dateStr]), [weekStart, dateStr]);
-  const { pay: weekPay } = useWeekLaborCost(weekShifts ?? shifts, profiles, locationId, weekDateStrs);
+  const { pay: weekPay } = useWeekLaborCost(weekShifts ?? shifts, profiles, locationId, weekDateStrs, { wageMode }); // ladder: real totals
 
   // ---- Labor for the selected day -----------------------------------------
   const { data: laborData } = useQuery({
