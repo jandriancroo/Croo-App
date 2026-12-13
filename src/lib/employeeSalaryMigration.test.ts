@@ -9,10 +9,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const LOC = U(100), LOC6 = U(101), LOCT = U(102), LOCX = U(103);
 const GM = U(1), GM6 = U(2), TM = U(3), ADMIN = U(4), MGR = U(5), SM = U(6), ADMINX = U(7), TM2 = U(8);
+// v2: split + wage ladder people (all at LOC unless noted). MULTI works at LOC, LOC6 and LOCT.
+const MULTI = U(20), SHM = U(21), ADMIN2 = U(22), OA = U(23), OA2 = U(24), GENM = U(25), BRAND = U(26), FBC = U(27), SUPER = U(28), OAX = U(29);
 const TODAY = '2026-11-09'; // a Monday in the past, so pace math never depends on the wall clock
 let D1 = '', D2 = ''; // scorecard days: fill_labor_pace_scorecard only looks at the last 14 days of the real calendar
 const FX = (n: string) => readFileSync(`src/lib/__fixtures__/${n}`, 'utf8');
 const PRE = ['store_labor', 'labor_pace_core', 'labor_scheduled_labor', 'fill_labor_pace_scorecard', 'schedule_week_labor_check'];
+const PRE_WAGE = ['get_current_wage', 'get_current_wages_batch']; // live bodies read 2026-12-12
 const MIGRATION = readFileSync('drizzle/migrations/0144_employee_salary.sql', 'utf8');
 const UNDO = readFileSync('SHARED_WORKSPACE/undo/0144_employee_salary.down.sql', 'utf8');
 const CLOSURES = readFileSync('drizzle/migrations/0143_store_closures.sql', 'utf8');
@@ -88,17 +91,18 @@ beforeAll(async () => {
     GRANT USAGE ON SCHEMA auth, public TO authenticated, anon, service_role;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'sub', '')::uuid $$;
     CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'role' $$;
-    CREATE TYPE app_role AS ENUM ('team_member','shift_manager','scheduling_manager','manager','admin','super_admin');
+    CREATE TYPE app_role AS ENUM ('admin','manager','team_member','general_manager','shift_manager','super_admin','org_admin','brand_admin','fbc','shift_manager_in_training','scheduling_manager');
     CREATE TABLE locations(id uuid PRIMARY KEY);
     CREATE TABLE profiles(id uuid PRIMARY KEY, full_name text, nickname text, is_active boolean DEFAULT true, hourly_wage numeric);
-    CREATE TABLE user_locations(user_id uuid, location_id uuid);
-    CREATE TABLE user_roles(user_id uuid PRIMARY KEY, role text);
-    CREATE TABLE super_admins(user_id uuid PRIMARY KEY);
+    CREATE TABLE user_locations(user_id uuid, location_id uuid, id uuid DEFAULT gen_random_uuid(), created_at timestamptz DEFAULT now());
+    CREATE TABLE user_roles(user_id uuid, role text, PRIMARY KEY (user_id, role));
     CREATE TABLE location_hours(location_id uuid, day_of_week int, is_closed boolean NOT NULL DEFAULT false);
     CREATE TABLE labor_rules(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), location_id uuid UNIQUE, created_at timestamptz DEFAULT now(),
       workweek_start_dow smallint NOT NULL DEFAULT 1, daily_overtime_threshold numeric, weekly_overtime_threshold numeric);
     CREATE TABLE location_settings(location_id uuid PRIMARY KEY, timezone text DEFAULT 'UTC', labor_percentage_target numeric);
     CREATE TABLE wage_history(id serial PRIMARY KEY, user_id uuid, hourly_wage numeric, effective_date date, created_at timestamptz DEFAULT now());
+    ALTER TABLE wage_history ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON wage_history, profiles, user_locations, user_roles TO authenticated;
     CREATE TABLE sales_cache(id serial PRIMARY KEY, location_id uuid, sale_date date, net_sales numeric, fetched_at timestamptz DEFAULT now(),
       hourly_data jsonb, pace_adjusted_projection numeric, pace_calculated_at timestamptz,
       override_projection numeric, living_projection numeric, initial_projection numeric);
@@ -120,14 +124,31 @@ beforeAll(async () => {
     CREATE TABLE pair_stub(location_id uuid, business_date date, user_id uuid, worked_sec numeric, unpaid_sec numeric DEFAULT 0);
     CREATE TABLE src_stub(location_id uuid PRIMARY KEY, src text);
 
-    CREATE FUNCTION is_super_admin(uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM super_admins WHERE user_id = $1) $$;
+    CREATE FUNCTION is_super_admin(uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = $1 AND role = 'super_admin') $$;
     CREATE FUNCTION has_location_access(_user_id uuid, _location_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
       AS $$ SELECT is_super_admin(_user_id) OR EXISTS (SELECT 1 FROM user_locations WHERE user_id = _user_id AND location_id = _location_id) $$;
-    CREATE FUNCTION has_role_or_higher(_user_id uuid, _minimum_role text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
-      AS $$ SELECT EXISTS (SELECT 1 FROM user_roles WHERE user_id = _user_id AND role <> 'scheduling_manager'
-             AND array_position(ARRAY['team_member','shift_manager','manager','admin','super_admin'], role)
-              >= array_position(ARRAY['team_member','shift_manager','manager','admin','super_admin'], _minimum_role)) $$;
-    CREATE FUNCTION get_user_role(_user_id uuid) RETURNS app_role LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT role::app_role FROM user_roles WHERE user_id = _user_id $$;
+    -- has_role_or_higher / get_user_role: live definitions (2026-12-12).
+    CREATE FUNCTION has_role_or_higher(_user_id uuid, _minimum_role text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$
+      SELECT EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = _user_id AND ur.role::text = ANY(
+        CASE _minimum_role
+          WHEN 'team_member' THEN ARRAY['team_member', 'shift_manager_in_training', 'shift_manager', 'manager', 'general_manager', 'admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'shift_manager_in_training' THEN ARRAY['shift_manager_in_training', 'shift_manager', 'manager', 'general_manager', 'admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'shift_manager' THEN ARRAY['shift_manager_in_training', 'shift_manager', 'manager', 'general_manager', 'admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'manager' THEN ARRAY['manager', 'general_manager', 'admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'general_manager' THEN ARRAY['general_manager', 'admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'admin' THEN ARRAY['admin', 'org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'org_admin' THEN ARRAY['org_admin', 'fbc', 'brand_admin', 'super_admin']
+          WHEN 'fbc' THEN ARRAY['fbc', 'brand_admin', 'super_admin']
+          WHEN 'brand_admin' THEN ARRAY['brand_admin', 'super_admin']
+          WHEN 'super_admin' THEN ARRAY['super_admin']
+          ELSE ARRAY[]::text[] END)) $$;
+    CREATE FUNCTION get_user_role(_user_id uuid) RETURNS app_role LANGUAGE sql STABLE SECURITY DEFINER AS $$
+      SELECT role::app_role FROM public.user_roles WHERE user_id = _user_id
+       ORDER BY CASE role WHEN 'super_admin' THEN 0 WHEN 'brand_admin' THEN 1 WHEN 'org_admin' THEN 2 WHEN 'admin' THEN 3
+         WHEN 'manager' THEN 4 WHEN 'general_manager' THEN 4 WHEN 'shift_manager' THEN 5 WHEN 'shift_manager_in_training' THEN 6
+         WHEN 'scheduling_manager' THEN 7 WHEN 'team_member' THEN 8 END LIMIT 1 $$;
+    CREATE FUNCTION has_role(_user_id uuid, _role app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+      AS $$ SELECT has_role_or_higher(_user_id, _role::text) $$;
     CREATE FUNCTION has_brand_access_via_location(uuid, uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
     CREATE FUNCTION _org_role_permission_enabled(uuid, text, text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
     CREATE FUNCTION punch_device_location(uuid) RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
@@ -168,6 +189,9 @@ beforeAll(async () => {
   await db.exec(CLOSURES); // 0143 is a prerequisite (live has it)
   await db.exec(FX('labor_helpers_live_20261211.sql'));
   for (const n of PRE) await db.exec(FX(`${n}_pre0144.sql`) + ';');
+  for (const n of PRE_WAGE) await db.exec(FX(`${n}_pre0144.sql`) + ';');
+  await db.exec(`CREATE POLICY "Admins can view all wage history" ON public.wage_history
+    FOR SELECT USING (is_super_admin(auth.uid()) OR has_role(auth.uid(), 'admin'::app_role))`); // live policy
 
   // Stores: LOC open 7 days; LOC6 closed Sundays; LOCT gets labor from Toast (register labor); LOCX another org's store.
   await db.exec(`
@@ -181,7 +205,22 @@ beforeAll(async () => {
       ('${MGR}', 'manager'), ('${SM}', 'scheduling_manager'), ('${ADMINX}', 'admin'), ('${TM2}', 'team_member');
     INSERT INTO user_locations VALUES ('${GM}', '${LOC}'), ('${GM}', '${LOC6}'), ('${GM6}', '${LOC6}'), ('${TM}', '${LOC}'),
       ('${ADMIN}', '${LOC}'), ('${ADMIN}', '${LOC6}'), ('${ADMIN}', '${LOCT}'), ('${MGR}', '${LOC}'), ('${SM}', '${LOC}'),
-      ('${ADMINX}', '${LOCX}'), ('${TM2}', '${LOCT}');
+      ('${ADMINX}', '${LOCX}'), ('${TM2}', '${LOCT}'),
+      ('${MULTI}', '${LOC}'), ('${MULTI}', '${LOC6}'), ('${MULTI}', '${LOCT}'), ('${SHM}', '${LOC}'), ('${ADMIN2}', '${LOC}'),
+      ('${OA}', '${LOC}'), ('${OA}', '${LOC6}'), ('${OA}', '${LOCT}'), ('${OA2}', '${LOC}'), ('${GENM}', '${LOC}'), ('${BRAND}', '${LOC}'),
+      ('${FBC}', '${LOC}'), ('${SUPER}', '${LOC}'), ('${OAX}', '${LOCX}');
+    INSERT INTO profiles(id, full_name) VALUES ('${MULTI}', 'Mo Multi'), ('${SHM}', 'Shay Shift'), ('${ADMIN2}', 'Abe Admin'),
+      ('${OA}', 'Ora Org'), ('${OA2}', 'Oli Org'), ('${GENM}', 'Gus GM'), ('${BRAND}', 'Bea Brand'), ('${FBC}', 'Fay FBC'),
+      ('${SUPER}', 'Sid Super'), ('${OAX}', 'Oz Other');
+    INSERT INTO user_roles VALUES ('${MULTI}', 'manager'), ('${SHM}', 'shift_manager'), ('${SHM}', 'team_member'), ('${ADMIN2}', 'admin'),
+      ('${OA}', 'org_admin'), ('${OA}', 'team_member'), ('${OA2}', 'org_admin'), ('${GENM}', 'general_manager'), ('${BRAND}', 'brand_admin'),
+      ('${FBC}', 'fbc'), ('${SUPER}', 'super_admin'), ('${OAX}', 'org_admin');
+    -- Everyone's own hourly wage, so each visible / hidden answer is distinguishable from the 15.00 fallback.
+    INSERT INTO wage_history(user_id, hourly_wage, effective_date) VALUES
+      ('${MGR}', 22, '2026-01-01'), ('${ADMIN}', 40, '2026-01-01'), ('${SM}', 18, '2026-01-01'), ('${MULTI}', 26, '2026-01-01'),
+      ('${SHM}', 19.5, '2026-01-01'), ('${ADMIN2}', 41, '2026-01-01'), ('${OA}', 50, '2026-01-01'), ('${OA2}', 51, '2026-01-01'),
+      ('${GENM}', 33, '2026-01-01'), ('${BRAND}', 60, '2026-01-01'), ('${FBC}', 45, '2026-01-01'), ('${SUPER}', 70, '2026-01-01'),
+      ('${OAX}', 52, '2026-01-01');
     INSERT INTO sales_cache(location_id, sale_date, net_sales) VALUES
       ('${LOC}', '${addDays(TODAY, -1)}', 2000), ('${LOC}', '${TODAY}', 1500), ('${LOC6}', '${addDays(TODAY, -1)}', 1000), ('${LOCT}', '${TODAY}', 900);
     -- Yesterday cached (hourly-only, as labor-service writes it); today and 3 days ago computed from pairs.
@@ -211,8 +250,10 @@ beforeAll(async () => {
   await db.exec(MIGRATION);
 }, 60000);
 
-const save = (user: string, loc: string, weekly: number, from: string) =>
-  db.query(`SELECT public.save_employee_salary($1::uuid, $2::uuid, $3::numeric, $4::date) AS id`, [user, loc, weekly, from]);
+type Split = { location_id: string; percentage: number | string };
+const save = (user: string, loc: string | Split[], weekly: number, from: string) =>
+  db.query(`SELECT public.save_employee_salary($1::uuid, $2::numeric, $3::date, $4::jsonb) AS id`,
+    [user, weekly, from, JSON.stringify(typeof loc === 'string' ? [{ location_id: loc, percentage: 100 }] : loc)]);
 const end = (user: string, last: string) => db.query(`SELECT public.end_employee_salary($1::uuid, $2::date) AS n`, [user, last]);
 const wipe = async () => { await asOwner(); await setToday(TODAY); await db.exec(`SET app.employee_salary_internal = 'on'; DELETE FROM employee_salary; RESET app.employee_salary_internal; DELETE FROM location_closures; DELETE FROM location_holiday_closures; UPDATE profiles SET is_active = true WHERE NOT is_active`); };
 
@@ -450,7 +491,7 @@ describe('0144 employee salary migration', () => {
     await db.exec(`UPDATE profiles SET is_active = true WHERE id = '${MGR}'`);
   });
 
-  it('RLS + RPC access: admins at the store read/write; managers, team members, other orgs and anon cannot', async () => {
+  it('RLS + RPC access: admins at the store read/write a manager\'s salary; other managers, team members, other orgs and anon cannot', async () => {
     await wipe();
     await as('authenticated', ADMIN);
     await save(GM, LOC, 1050, TODAY);
@@ -468,25 +509,252 @@ describe('0144 employee salary migration', () => {
     await expect(save(GM, LOC, 900, TODAY)).rejects.toThrow(/permission denied/);
     await as('anon');
     await expect(q(`SELECT 1 FROM employee_salary`)).rejects.toThrow(/permission denied/);
-    await expect(q(`SELECT public.save_employee_salary('${GM}', '${LOC}', 1, '${TODAY}')`)).rejects.toThrow(/permission denied/);
+    await expect(q(`SELECT public.save_employee_salary('${GM}', 1, '${TODAY}', '[]')`)).rejects.toThrow(/permission denied/);
     await as('authenticated', ADMIN);
     await expect(q(`SELECT public._salary_labor_for_date('${LOC}', '${TODAY}')`)).rejects.toThrow(/permission denied/);
   });
 
-  it('get_salary_labor: per-day server dollars + who is salaried, for managers at the store only', async () => {
-    await as('authenticated', MGR);
+  it('get_salary_labor: per-day server dollars + who is salaried, only for people the caller may see', async () => {
+    await as('authenticated', ADMIN); // admin sees managers' pay (GM is a manager)
     const rows = await q(`SELECT labor_date::text AS d, salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${LOC}', '${TODAY}', '${addDays(TODAY, 6)}') ORDER BY 1`);
     expect(rows.length).toBe(7);
     expect(rows.reduce((t, r) => t + Number(r.s), 0)).toBe(1050);
     expect(rows[0].u).toEqual([GM]);
     const pastRows = await q(`SELECT salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${LOC}', '${addDays(TODAY, -7)}', '${addDays(TODAY, -1)}')`);
     expect(pastRows.length).toBe(0);
+    await as('authenticated', MGR); // manager does not see another manager's pay: salary not counted, GM not listed
+    const mgrRows = await q(`SELECT salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${LOC}', '${TODAY}', '${addDays(TODAY, 6)}')`);
+    expect(mgrRows.length).toBe(7);
+    expect(mgrRows.every((r) => Number(r.s) === 0 && r.u.length === 0)).toBe(true);
     await as('authenticated', SM); // scheduling manager: sees blended rates, never salary
     expect((await q(`SELECT 1 FROM public.get_salary_labor('${LOC}', '${TODAY}', '${addDays(TODAY, 6)}')`)).length).toBe(0);
     await as('authenticated', TM);
     expect((await q(`SELECT 1 FROM public.get_salary_labor('${LOC}', '${TODAY}', '${addDays(TODAY, 6)}')`)).length).toBe(0);
     await as('authenticated', MGR);
     await expect(q(`SELECT 1 FROM public.get_salary_labor('${LOC}', '${TODAY}', '${addDays(TODAY, 90)}')`)).rejects.toThrow(/invalid input/);
+  });
+
+  // ───────────── v2: forward-only raises, store splits, store changes, wage visibility ladder ─────────────
+
+  it('forward-only raise mid-week: earlier days keep the old amount, later days get the new one, no catch-up', async () => {
+    await wipe();
+    await as('authenticated', ADMIN);
+    await save(GM, LOC, 1050, TODAY);
+    await setToday(addDays(TODAY, 3)); // Thursday
+    await save(GM, LOC, 1400, addDays(TODAY, 3));
+    await expect(save(GM, LOC, 2000, addDays(TODAY, 2))).rejects.toThrow(/today or later/); // can't reach back
+    await asOwner();
+    const week = [];
+    for (let i = 0; i < 7; i++) week.push(await salary(LOC, addDays(TODAY, i)));
+    expect(week).toEqual([150, 150, 150, 200, 200, 200, 200]);
+    expect(week.reduce((a, b) => a! + b!, 0)).toBe(1250); // not 1050, not 1400: no catch-up to a yearly total
+    expect(await salary(LOC, addDays(TODAY, 9))).toBe(200);
+    const rows = await q(`SELECT weekly_salary::text AS w, effective_from::text AS f, effective_to::text AS t FROM employee_salary WHERE user_id = '${GM}' ORDER BY effective_from`);
+    expect(rows).toEqual([{ w: '1050.00', f: TODAY, t: addDays(TODAY, 2) }, { w: '1400.00', f: addDays(TODAY, 3), t: null }]);
+    await setToday(TODAY);
+  });
+
+  it('store split: 33.3 / 33.3 / 33.4 totals exactly 100, each store books its share of its own open days', async () => {
+    await wipe();
+    await as('authenticated', ADMIN);
+    const three = [{ location_id: LOC, percentage: 33.3 }, { location_id: LOC6, percentage: 33.3 }, { location_id: LOCT, percentage: 33.4 }];
+    await save(MULTI, three, 1050, TODAY);
+    await asOwner();
+    expect((await q(`SELECT sum(percentage)::text AS s FROM employee_salary_split`))[0].s).toBe('100.00');
+    expect((await q(`SELECT location_id FROM employee_salary WHERE user_id = '${MULTI}'`))[0].location_id).toBe(LOCT); // home = biggest share
+    expect(await salary(LOC, TODAY)).toBe(49.95);  // 1050 x 33.3% / 7
+    expect(await salary(LOC6, TODAY)).toBe(58.28); // 1050 x 33.3% / 6 (closed Sundays)
+    expect(await salary(LOCT, TODAY)).toBe(50.1);  // 1050 x 33.4% / 7
+    expect(await salary(LOC6, addDays(TODAY, 6))).toBe(0);
+    // 2 decimals also total exactly 100
+    await as('authenticated', ADMIN);
+    await save(MULTI, [{ location_id: LOC, percentage: 33.33 }, { location_id: LOC6, percentage: 33.33 }, { location_id: LOCT, percentage: 33.34 }], 1050, TODAY);
+    await asOwner();
+    expect((await q(`SELECT count(*)::int AS n, sum(percentage)::text AS s FROM employee_salary_split`))[0]).toEqual({ n: 3, s: '100.00' });
+    // rejected: not 100, a 0% store, 3 decimals, the same store twice, a store that isn't theirs, a store the admin can't reach
+    await as('authenticated', ADMIN);
+    await expect(save(MULTI, three.map((s) => ({ ...s, percentage: 33.3 })), 1050, TODAY)).rejects.toThrow(/exactly 100%.*99\.9/);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 100.1 }], 1050, TODAY)).rejects.toThrow(/above 0%/);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 100 }, { location_id: LOC6, percentage: 0 }], 1050, TODAY)).rejects.toThrow(/above 0%/);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 33.333 }, { location_id: LOC6, percentage: 66.667 }], 1050, TODAY)).rejects.toThrow(/2 decimals/);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 50 }, { location_id: LOC, percentage: 50 }], 1050, TODAY)).rejects.toThrow(/one share/);
+    await expect(save(GM6, [{ location_id: LOC6, percentage: 50 }, { location_id: LOC, percentage: 50 }], 1050, TODAY)).rejects.toThrow(/one of this person's stores/);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 50 }, { location_id: LOCX, percentage: 50 }], 1050, TODAY)).rejects.toThrow(/permission denied/);
+    await expect(save(MULTI, [], 1050, TODAY)).rejects.toThrow(/at least one store/);
+    // direct writes (service role) are held to the same total at commit, and a started split never changes
+    await as('service_role');
+    await expect(db.exec(`UPDATE employee_salary_split SET percentage = 50 WHERE location_id = '${LOC}'`)).rejects.toThrow(/exactly 100%/);
+    await expect(db.exec(`INSERT INTO employee_salary(user_id, location_id, weekly_salary, effective_from) VALUES ('${TM}', '${LOC}', 700, '${addDays(TODAY, 1)}')`)).rejects.toThrow(/exactly 100%/);
+    await setToday(addDays(TODAY, 1));
+    await expect(db.exec(`UPDATE employee_salary_split SET percentage = percentage WHERE location_id = '${LOC}'`)).rejects.toThrow(/already started cannot change/);
+    await expect(db.exec(`DELETE FROM employee_salary_split WHERE location_id = '${LOC}'`)).rejects.toThrow(/already started cannot change/);
+    await setToday(TODAY);
+    await as('authenticated', ADMIN);
+    await save(MULTI, three, 1050, TODAY);
+  });
+
+  it('split changes are forward-only: store removed, store added and deactivation keep past days as booked', async () => {
+    // Wednesday: LOCT removed from Mo's profile; the admin re-divides LOC / LOC6 from today.
+    await setToday(addDays(TODAY, 2));
+    await asOwner();
+    await db.exec(`DELETE FROM user_locations WHERE user_id = '${MULTI}' AND location_id = '${LOCT}'`);
+    await as('authenticated', ADMIN);
+    await expect(save(MULTI, [{ location_id: LOC, percentage: 50 }, { location_id: LOCT, percentage: 50 }], 1050, addDays(TODAY, 2))).rejects.toThrow(/one of this person's stores/);
+    await save(MULTI, [{ location_id: LOC, percentage: 50 }, { location_id: LOC6, percentage: 50 }], 1050, addDays(TODAY, 2));
+    await asOwner();
+    expect(await salary(LOCT, addDays(TODAY, 1))).toBe(50.1); // booked before the change: kept
+    expect(await salary(LOCT, addDays(TODAY, 2))).toBe(0);    // removed store's share ends from today
+    expect(await salary(LOC, addDays(TODAY, 1))).toBe(49.95);
+    expect(await salary(LOC, addDays(TODAY, 2))).toBe(75);
+    expect(await salary(LOC6, addDays(TODAY, 2))).toBe(87.5);
+    const first = await q(`SELECT es.effective_to::text AS t, (SELECT sum(percentage)::text FROM employee_salary_split sp WHERE sp.salary_id = es.id) AS s,
+      (SELECT count(*)::int FROM employee_salary_split sp WHERE sp.salary_id = es.id) AS n FROM employee_salary es WHERE user_id = '${MULTI}' ORDER BY effective_from LIMIT 1`);
+    expect(first).toEqual([{ t: addDays(TODAY, 1), s: '100.00', n: 3 }]); // old period + its 3-way split untouched
+    // Friday: LOCT added back; the admin adds it to the split from today.
+    await setToday(addDays(TODAY, 4));
+    await asOwner();
+    await db.exec(`INSERT INTO user_locations VALUES ('${MULTI}', '${LOCT}')`);
+    await as('authenticated', ADMIN);
+    await save(MULTI, [{ location_id: LOC, percentage: 33.3 }, { location_id: LOC6, percentage: 33.3 }, { location_id: LOCT, percentage: 33.4 }], 1050, addDays(TODAY, 4));
+    await asOwner();
+    expect(await salary(LOCT, addDays(TODAY, 3))).toBe(0);
+    expect(await salary(LOCT, addDays(TODAY, 4))).toBe(50.1);
+    expect(await salary(LOC, addDays(TODAY, 3))).toBe(75);
+    // Saturday: deactivated. Today stays posted, later days $0, earlier days never erased.
+    await setToday(addDays(TODAY, 5));
+    await db.exec(`UPDATE profiles SET is_active = false WHERE id = '${MULTI}'`);
+    expect(await salary(LOCT, addDays(TODAY, 5))).toBe(50.1);
+    expect(await salary(LOCT, addDays(TODAY, 6))).toBe(0);
+    expect(await salary(LOCT, addDays(TODAY, 1))).toBe(50.1);
+    expect(await salary(LOC, addDays(TODAY, 2))).toBe(75);
+    // Back the next Tuesday: same salary and split again from that day; the gap stays $0.
+    await setToday(addDays(TODAY, 8));
+    await db.exec(`UPDATE profiles SET is_active = true WHERE id = '${MULTI}'`);
+    expect(await salary(LOCT, addDays(TODAY, 7))).toBe(0);
+    expect(await salary(LOCT, addDays(TODAY, 8))).toBe(50.1);
+    expect(await salary(LOC6, addDays(TODAY, 8))).toBe(58.28);
+    expect((await q(`SELECT count(*)::int AS n FROM employee_salary WHERE user_id = '${MULTI}'`))[0].n).toBe(4);
+    await setToday(TODAY);
+  });
+
+  // People at LOC and their own hourly wage (wage_history); OAX / ADMINX work only at another org's store.
+  const WAGE: Record<string, number> = {
+    [TM]: 20, [SHM]: 19.5, [MGR]: 22, [GM]: 30, [MULTI]: 26, [ADMIN]: 40, [ADMIN2]: 41, [OA]: 50, [OA2]: 51,
+    [SM]: 18, [GENM]: 33, [BRAND]: 60, [FBC]: 45, [SUPER]: 70, [OAX]: 52,
+  };
+  const AT_LOC = [TM, SHM, MGR, GM, MULTI, ADMIN, ADMIN2, OA, OA2, SM, GENM, BRAND, FBC, SUPER];
+  const TARGETS = [...AT_LOC, OAX, ADMINX];
+  const LADDER: Record<string, string[]> = {
+    [TM]: [TM], [SHM]: [SHM],
+    [MGR]: [MGR, TM, SHM],                                   // manager: + shift managers and team members
+    [ADMIN]: [ADMIN, TM, SHM, MGR, GM, MULTI],               // admin: + managers, NOT other admins / org admins
+    [ADMIN2]: [ADMIN2, TM, SHM, MGR, GM, MULTI],
+    [OA]: AT_LOC, [OA2]: AT_LOC,                                            // org admins: everyone at their stores, incl. other org admins
+    [GENM]: [GENM], [BRAND]: [BRAND], [FBC]: [FBC], [SUPER]: [SUPER], [SM]: [SM], // not on the ladder yet: own only
+    [OAX]: [OAX],                                            // org admin of another store: nobody here
+  };
+  const hidden = (viewer: string) => (viewer === SM ? 17 : 15); // scheduling manager keeps the store blended rate (17 here)
+
+  it('wage ladder: hourly wages (batch + single) for every viewer x person pair, store-scoped', async () => {
+    await wipe();
+    expect(Object.keys(LADDER).length).toBe(13);
+    for (const [viewer, sees] of Object.entries(LADDER)) {
+      await as('authenticated', viewer);
+      for (const loc of [LOC, null]) {
+        const rows = await q<{ user_id: string; hourly_wage: string }>(
+          `SELECT user_id, hourly_wage FROM public.get_current_wages_batch($1::uuid[], $2::date, $3::uuid)`, [TARGETS, TODAY, loc]);
+        const got = Object.fromEntries(rows.map((r) => [r.user_id, Number(r.hourly_wage)]));
+        const want = Object.fromEntries(TARGETS.map((t) => [t, sees.includes(t) ? (WAGE[t] ?? 15) : hidden(viewer)]));
+        expect({ viewer, loc, got }).toEqual({ viewer, loc, got: want });
+      }
+      for (const t of TARGETS) {
+        const v = num((await q(`SELECT public.get_current_wage($1::uuid, $2::date, $3::uuid) AS v`, [t, TODAY, LOC]))[0].v);
+        expect({ viewer, t, v }).toEqual({ viewer, t, v: sees.includes(t) ? (WAGE[t] ?? 15) : hidden(viewer) });
+      }
+    }
+    // cross-store: the org admin asking about a store they don't have gets nothing real
+    await as('authenticated', OA);
+    expect(num((await q(`SELECT public.get_current_wage('${OAX}', '${TODAY}', '${LOCX}') AS v`))[0].v)).toBe(15);
+    expect(num((await q(`SELECT public.get_current_wage('${TM}', '${TODAY}', '${LOCX}') AS v`))[0].v)).toBe(15);
+  });
+
+  it('wage ladder: wage_history reads follow it; internal helpers are not callable by app roles', async () => {
+    const withHistory = new Set(Object.keys(WAGE));
+    for (const [viewer, sees] of Object.entries(LADDER)) {
+      await as('authenticated', viewer);
+      const rows = await q<{ user_id: string }>(`SELECT DISTINCT user_id FROM wage_history ORDER BY 1`);
+      expect({ viewer, rows: rows.map((r) => r.user_id) }).toEqual({ viewer, rows: sees.filter((s) => withHistory.has(s)).sort() });
+    }
+    await as('authenticated', ADMIN);
+    expect((await q(`SELECT public.can_view_employee_wage('${MGR}', '${LOC}') AS a, public.can_view_employee_wage('${ADMIN2}', '${LOC}') AS b`))[0]).toEqual({ a: true, b: false });
+    await expect(q(`SELECT public._can_view_employee_wage('${OA}', '${ADMIN2}', '${LOC}')`)).rejects.toThrow(/permission denied/);
+    await expect(q(`SELECT public._wage_ladder_rank_of('${OA}')`)).rejects.toThrow(/permission denied/);
+    await expect(q(`SELECT public._wage_ladder_rank('admin')`)).rejects.toThrow(/permission denied/);
+    await as('anon');
+    await expect(q(`SELECT public.can_view_employee_wage('${TM}', NULL)`)).rejects.toThrow(/permission denied/);
+    await as('service_role');
+    expect((await q(`SELECT public._can_view_employee_wage('${ADMIN}', '${ADMIN2}', '${LOC}') AS a, public._can_view_employee_wage('${OA}', '${OA2}', '${LOC}') AS b,
+      public._can_view_employee_wage('${OA}', '${OAX}', NULL) AS c, public._can_view_employee_wage('${SUPER}', '${TM}', '${LOC}') AS d`))[0])
+      .toEqual({ a: false, b: true, c: false, d: false });
+  });
+
+  it('wage ladder covers salary: salary rows, splits and get_salary_labor; setting salary follows it too', async () => {
+    await wipe();
+    await as('authenticated', OA); // org admin may set anyone's salary at their stores, incl. another org admin
+    await save(TM, LOC, 700, TODAY);
+    await save(MGR, LOC, 1050, TODAY);
+    await save(ADMIN2, LOC, 1400, TODAY);
+    await save(OA2, LOC, 2100, TODAY);
+    const SAL: Record<string, string[]> = {
+      [TM]: [TM], [SHM]: [], [MGR]: [TM, MGR], [ADMIN]: [TM, MGR], [ADMIN2]: [TM, MGR, ADMIN2], [OA]: [TM, MGR, ADMIN2, OA2],
+      [OA2]: [TM, MGR, ADMIN2, OA2], [SUPER]: [], [GENM]: [], [BRAND]: [], [FBC]: [], [SM]: [], [OAX]: [],
+    };
+    const DAY: Record<string, number> = { [TM]: 100, [MGR]: 150, [ADMIN2]: 200, [OA2]: 300 };
+    for (const [viewer, sees] of Object.entries(SAL)) {
+      await as('authenticated', viewer);
+      const rows = await q<{ user_id: string }>(`SELECT user_id FROM employee_salary ORDER BY user_id`);
+      expect({ viewer, rows: rows.map((r) => r.user_id) }).toEqual({ viewer, rows: [...sees].sort() });
+      expect({ viewer, splits: (await q(`SELECT 1 FROM employee_salary_split`)).length }).toEqual({ viewer, splits: sees.length });
+      const lab = await q(`SELECT salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${LOC}', '${TODAY}', '${TODAY}')`);
+      const rank3 = [MGR, ADMIN, ADMIN2, OA, OA2].includes(viewer);
+      if (!rank3) expect({ viewer, n: lab.length }).toEqual({ viewer, n: 0 });
+      else expect({ viewer, s: Number(lab[0].s), u: [...lab[0].u].sort() })
+        .toEqual({ viewer, s: sees.reduce((a, p) => a + DAY[p], 0), u: [...sees].sort() });
+    }
+    await as('service_role');
+    expect(await salary(LOC, TODAY)).toBe(750); // the server number never depends on who is looking
+    await as('authenticated', ADMIN);
+    await expect(save(ADMIN2, LOC, 1500, TODAY)).rejects.toThrow(/permission denied/); // admin can't touch another admin
+    await expect(end(OA2, TODAY)).rejects.toThrow(/permission denied/);
+    await save(TM, LOC, 735, TODAY);
+    await as('authenticated', MGR);
+    await expect(save(TM, LOC, 800, TODAY)).rejects.toThrow(/permission denied/);
+    for (const unplaced of [SUPER, GENM, BRAND, FBC, SM]) {
+      await as('authenticated', unplaced);
+      await expect(save(TM, LOC, 800, TODAY)).rejects.toThrow(/permission denied/);
+    }
+    await as('authenticated', OA);
+    await end(OA2, addDays(TODAY, 1));
+  });
+
+  it('payroll_hours keeps its exact pre-0144 wage fallback; any other caller gets the ladder', async () => {
+    await asOwner();
+    // Stand-in with the live signature + the same call (payroll_hours itself is never changed by 0144).
+    const body = `LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$
+      DECLARE x uuid; BEGIN
+        FOREACH x IN ARRAY ARRAY['${ADMIN}', '${OA2}', '${TM}']::uuid[] LOOP uid := x; w := public.get_current_wage(x, _end); RETURN NEXT; END LOOP;
+      END $$`;
+    await db.exec(`CREATE FUNCTION public.payroll_hours(_location_id uuid, _start date, _end date) RETURNS TABLE(uid uuid, w numeric) ${body};
+      CREATE FUNCTION public.not_payroll(_location_id uuid, _start date, _end date) RETURNS TABLE(uid uuid, w numeric) ${body};
+      GRANT EXECUTE ON FUNCTION public.payroll_hours(uuid, date, date), public.not_payroll(uuid, date, date) TO authenticated;`);
+    const run = async (fn: string) => Object.fromEntries((await q<{ uid: string; w: string }>(`SELECT uid, w FROM public.${fn}('${LOC}', '${TODAY}', '${TODAY}')`)).map((r) => [r.uid, Number(r.w)]));
+    await as('authenticated', MGR);
+    expect(await run('payroll_hours')).toEqual({ [ADMIN]: 40, [OA2]: 51, [TM]: 20 }); // pre-0144: manager+ sees all here
+    expect(await run('not_payroll')).toEqual({ [ADMIN]: 15, [OA2]: 15, [TM]: 20 });
+    await as('authenticated', SHM);
+    expect(await run('payroll_hours')).toEqual({ [ADMIN]: 15, [OA2]: 15, [TM]: 15 }); // pre-0144 rule: below manager -> 15
+    await asOwner();
+    await db.exec(`DROP FUNCTION public.payroll_hours(uuid, date, date); DROP FUNCTION public.not_payroll(uuid, date, date);`);
   });
 
   it('punches, payroll_hours, labor_shifts, labor_cache and wage_history are untouched (data)', async () => {
@@ -499,8 +767,10 @@ describe('0144 employee salary migration', () => {
     await db.exec(UNDO);
     await db.exec(UNDO); // safe twice
     const left = await q(`SELECT proname FROM pg_proc WHERE proname LIKE '%salary%'
-      UNION ALL SELECT relname FROM pg_class WHERE relname = 'employee_salary'
-      UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE '%salary%'`);
+      UNION ALL SELECT proname FROM pg_proc WHERE proname LIKE '%wage_ladder%' OR proname LIKE '%can_view%'
+      UNION ALL SELECT relname FROM pg_class WHERE relname LIKE 'employee_salary%'
+      UNION ALL SELECT tgname FROM pg_trigger WHERE tgname LIKE '%salary%'
+      UNION ALL SELECT policyname FROM pg_policies WHERE policyname LIKE '%ladder%'`);
     expect(left).toEqual([]);
     const fixtureMd5 = async (n: string) => {
       const t = FX(`${n}_pre0144.sql`);
@@ -508,6 +778,9 @@ describe('0144 employee salary migration', () => {
     };
     const names: Record<string, string> = { store_labor: '_store_labor', labor_pace_core: '_labor_pace_core', labor_scheduled_labor: '_labor_scheduled_labor', fill_labor_pace_scorecard: 'fill_labor_pace_scorecard', schedule_week_labor_check: '_schedule_week_labor_check' };
     for (const n of PRE) expect(await procSrc(names[n])).toBe(await fixtureMd5(n));
+    for (const n of PRE_WAGE) expect(await procSrc(n)).toBe(await fixtureMd5(n));
+    expect((await q(`SELECT policyname, qual FROM pg_policies WHERE tablename = 'wage_history'`)).map((r) => r.policyname))
+      .toEqual(['Admins can view all wage history']);
     expect(await untouched()).toBe(beforeHash);
     expect(await snapshot()).toEqual(before);
     await asOwner();

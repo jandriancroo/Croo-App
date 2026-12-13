@@ -1,10 +1,78 @@
--- Undo for drizzle/migrations/0144_employee_salary.sql (Salary Update, RC-123).
--- Puts the 5 server labor functions back to their exact pre-0144 live bodies (read 2026-12-11), then removes
--- only what 0144 added. Salary rows entered by admins are lost with the table (export them first if needed).
+-- Undo for drizzle/migrations/0144_employee_salary.sql (Salary Update RC-123 + v2 splits / wage visibility ladder).
+-- Puts the 5 server labor functions and the 2 wage read functions back to their exact pre-0144 live bodies
+-- (labor read 2026-12-11, wages read 2026-12-12), restores the old wage_history read policy, then removes only
+-- what 0144 added. Salary rows / splits entered by admins are lost with the tables (export them first if needed).
 -- Punches, time_punches, _labor_pair_shifts, labor_day_totals, labor_shifts, payroll_hours, labor_cache,
--- exports, wage_history and PTO were never touched, so there is nothing else to restore.
--- Revert the app code (Team -> Edit Wage salary toggle, schedule salary read) first or together: the app
--- tolerates the RPCs/table missing (salary toggle errors on save, schedule shows hourly only).
+-- exports, wage_history rows and PTO were never touched, so there is nothing else to restore.
+-- Revert the app code (Edit Wage salary + split, store-change / deactivation salary prompts, schedule salary read)
+-- first or together: the app tolerates the RPCs/tables missing (salary save errors, schedule shows hourly only).
+
+CREATE OR REPLACE FUNCTION public.get_current_wage(p_user_id uuid, p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_wage numeric; v_loc uuid;
+BEGIN
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id
+     AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NULL OR NOT public.has_location_access(auth.uid(), v_loc) THEN RETURN 15.00; END IF;
+    RETURN public.store_blended_rate(v_loc, p_date);
+  END IF;
+  IF auth.uid() IS NULL OR (auth.uid() <> p_user_id AND NOT public.has_role_or_higher(auth.uid(), 'manager')) THEN
+    RETURN 15.00;
+  END IF;
+  SELECT hourly_wage INTO v_wage FROM public.wage_history
+   WHERE user_id = p_user_id AND effective_date <= p_date
+   ORDER BY effective_date DESC LIMIT 1;
+  IF v_wage IS NULL THEN
+    SELECT hourly_wage INTO v_wage FROM public.profiles WHERE id = p_user_id;
+  END IF;
+  RETURN COALESCE(v_wage, 15.00);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_current_wages_batch(p_user_ids uuid[], p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(user_id uuid, hourly_wage numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_privileged boolean; v_sm boolean; v_loc uuid; v_blend numeric := 15.00;
+BEGIN
+  v_privileged := auth.uid() IS NOT NULL AND public.has_role_or_higher(auth.uid(), 'manager');
+  v_sm := auth.uid() IS NOT NULL AND NOT v_privileged
+          AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role;
+  IF v_sm THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NOT NULL AND public.has_location_access(auth.uid(), v_loc) THEN
+      v_blend := public.store_blended_rate(v_loc, p_date);
+    END IF;
+  END IF;
+  RETURN QUERY
+  SELECT
+    u.id AS user_id,
+    CASE WHEN v_privileged OR u.id = auth.uid() THEN
+      COALESCE(
+        (SELECT wh.hourly_wage FROM wage_history wh
+          WHERE wh.user_id = u.id AND wh.effective_date <= p_date
+          ORDER BY wh.effective_date DESC LIMIT 1),
+        p.hourly_wage, 15.00)
+    WHEN v_sm THEN v_blend
+    ELSE 15.00 END AS hourly_wage
+  FROM unnest(p_user_ids) AS u(id)
+  LEFT JOIN profiles p ON p.id = u.id;
+END;
+$function$;
+
+DROP POLICY IF EXISTS "Wage history follows the wage ladder" ON public.wage_history;
+DROP POLICY IF EXISTS "Admins can view all wage history" ON public.wage_history;
+CREATE POLICY "Admins can view all wage history" ON public.wage_history
+  FOR SELECT USING (is_super_admin(auth.uid()) OR has_role(auth.uid(), 'admin'::app_role));
 
 CREATE OR REPLACE FUNCTION public._store_labor(_location_id uuid, _date date, _live boolean)
  RETURNS TABLE(source text, hours numeric, cost numeric, net_sales numeric, labor_pct numeric, is_live boolean, as_of timestamp with time zone)
@@ -482,7 +550,9 @@ DROP TRIGGER IF EXISTS trg_zz_employee_salary_active ON public.profiles;
 DROP FUNCTION IF EXISTS public._employee_salary_on_active_change();
 DROP FUNCTION IF EXISTS public.get_salary_labor(uuid, date, date);
 DROP FUNCTION IF EXISTS public.end_employee_salary(uuid, date);
-DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, uuid, numeric, date);
+DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, numeric, date, jsonb);
+DROP FUNCTION IF EXISTS public.save_employee_salary(uuid, uuid, numeric, date);  -- v1 signature, if ever applied
+DROP FUNCTION IF EXISTS public._salary_can_manage(uuid, uuid[]);
 DROP FUNCTION IF EXISTS public._salary_can_manage(uuid);
 DROP FUNCTION IF EXISTS public._salary_labor_adjustment(uuid, date, boolean);
 DROP FUNCTION IF EXISTS public._salary_hourly_offset(uuid, date, boolean);
@@ -491,5 +561,13 @@ DROP FUNCTION IF EXISTS public._salary_labor_for_date(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_people_for_date(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_week_open_days(uuid, date);
 DROP FUNCTION IF EXISTS public._salary_store_open(uuid, date);
-DROP TABLE IF EXISTS public.employee_salary;  -- drops its policy, indexes and guard trigger
+DROP TABLE IF EXISTS public.employee_salary_split;  -- drops its policy, index and triggers
+DROP TABLE IF EXISTS public.employee_salary;  -- drops its policy, indexes and triggers
 DROP FUNCTION IF EXISTS public._employee_salary_guard();
+DROP FUNCTION IF EXISTS public._employee_salary_split_guard();
+DROP FUNCTION IF EXISTS public._employee_salary_split_total_check();
+DROP FUNCTION IF EXISTS public._can_view_salary(uuid);
+DROP FUNCTION IF EXISTS public.can_view_employee_wage(uuid, uuid);
+DROP FUNCTION IF EXISTS public._can_view_employee_wage(uuid, uuid, uuid);
+DROP FUNCTION IF EXISTS public._wage_ladder_rank_of(uuid);
+DROP FUNCTION IF EXISTS public._wage_ladder_rank(text);

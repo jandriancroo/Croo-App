@@ -1,33 +1,45 @@
--- Salary Update (RC-123). Approved by Jordan 2026-12-11 ([t3844u] "yes today forward"; defaults: today forward only,
--- multi-store managers book 100% to one chosen store in v1, register-labor stores untouched unless an admin adds a row).
+-- Salary Update (RC-123) + v2 (store splits, forward-only raises, wage visibility ladder).
+-- v1 approved by Jordan 2026-12-11 ([t3844u] "yes today forward"); v2 plan from Jordan 2026-12-12.
 -- Written by Ryan (Grok Bot) directly in git. NOT APPLIED until Jordan says go (with the 60-day zero-diff check).
+-- 0144 was never applied anywhere, so v2 is folded into this one file (one clean unapplied migration + one undo).
 --
 -- ADDITIVE. What this adds:
---   * public.employee_salary            dated weekly-salary rows (starts EMPTY), one active row per person per day,
---                                       booked 100% to one store (location_id).
+--   * public.employee_salary            dated weekly-salary periods (starts EMPTY). One period per person per day.
+--                                       A raise or a split change = a NEW period from its start date; the old period
+--                                       ends the day before, so earlier days keep the old amount forever (no catch-up).
+--                                       location_id = the home store whose clock decides "today" (always in the split).
+--   * public.employee_salary_split      each period's stores and shares (percentage numeric(5,2), > 0, <= 100),
+--                                       total exactly 100.00 per period (checked at commit). Locked once the period starts.
 --   * trg_employee_salary_guard         start date today-or-later (store business day) so past labor never shifts;
---                                       no overlapping rows per person; started rows can only be ended, not edited.
+--                                       no overlapping periods per person; started periods can only be ended, not edited.
 --   * trg_zz_employee_salary_active     on profiles.is_active: deactivate -> effective_to = today (days already posted
---                                       stay); reactivate -> same salary again from the reactivation day (gap stays empty).
+--                                       stay); reactivate -> same salary + split again from the reactivation day.
 --   * public._salary_store_open / _salary_week_open_days / _salary_people_for_date / _salary_labor_for_date
---       THE one salary math: weekly_salary / open days in that store's labor workweek (labor_rules.workweek_start_dow,
---       default Monday). Closed = location_hours.is_closed for that weekday OR _is_store_closed (0143 one-offs + holidays).
---       Closed day = $0. Posts on every open day in the row's dates, punches or not.
+--       THE one salary math: weekly_salary x store share / open days in that store's labor workweek
+--       (labor_rules.workweek_start_dow, default Monday). Closed = location_hours.is_closed for that weekday OR
+--       _is_store_closed (0143 one-offs + holidays). Closed day = $0. Posts every open day in the period, punches or not.
 --   * public._salary_covers_user / _salary_hourly_offset / _salary_labor_adjustment
---       no double count: while someone has a salary row covering a date, their own punches / shifts add $0 hourly cost.
---   * RPCs: save_employee_salary, end_employee_salary (admin+, store-scoped), get_salary_labor (schedule Labor row).
---   * Server labor wired (bodies = live definitions read 2026-12-11, only the "0144" lines added):
+--       no double count: while someone has a salary period covering a date, their own punches / shifts add $0 hourly cost.
+--   * Wage visibility ladder (Jordan 2026-12-12): public._can_view_employee_wage(viewer, target, store) is THE answer to
+--       "may this person see that person's pay?" -- team_member / shift_manager: own only; manager: + shift managers and
+--       team members; admin: + managers (not other admins); org_admin: everyone at their stores (incl. other org admins).
+--       Their stores only. Roles not on the ladder (general_manager, brand_admin, fbc, super_admin, scheduling_manager,
+--       shift_manager_in_training) see their own pay only until Jordan places them (one line: _wage_ladder_rank).
+--       Wired into get_current_wage, get_current_wages_batch, the wage_history read policy, employee_salary(+split)
+--       read policies, get_salary_labor and salary save/end. payroll_hours keeps its exact pre-0144 wage fallback.
+--   * RPCs: save_employee_salary(user, weekly, from, splits), end_employee_salary, get_salary_labor.
+--   * Server labor wired (bodies = live definitions read 2026-12-11, re-checked 2026-12-12, only "0144" lines added):
 --       _store_labor (dashboard / reports / get_store_labor / get_live_labor_totals / get_labor_totals_for_dates / pulses),
 --       _labor_pace_core + _labor_scheduled_labor + fill_labor_pace_scorecard (labor pace + scorecard),
 --       _schedule_week_labor_check (approval check, kept equal to the schedule Labor row).
---     Every added term is exactly 0 when employee_salary has no row for that date -> zero diff today.
+--     Every added labor term is exactly 0 when employee_salary has no row for that date -> zero labor diff today.
 --
 -- What it does NOT change: the punch clock, time_punches, _labor_pair_shifts, labor_day_totals, labor_day_user_totals,
--- labor_shifts, payroll_hours, labor_cache rows, payroll CSV/PDF exports, wage_history, PTO, labor_week_pay.
+-- labor_shifts, payroll_hours (function body or its output), labor_cache rows, wage_history rows, PTO, labor_week_pay.
 --
 -- Idempotent: safe to run twice. Undo: SHARED_WORKSPACE/undo/0144_employee_salary.down.sql
 
--- 0) Refuse to run if a function we replace changed on live since this file was written (or 0143 is missing).
+-- 0) Refuse to run if a function / policy we replace changed on live since this file was written (or 0143 is missing).
 DO $guard$
 DECLARE r record; v_src text;
 BEGIN
@@ -39,21 +51,27 @@ BEGIN
       ('_labor_pace_core(uuid,date,boolean,boolean)',    '5a8cc760d1c230e50fcfa0024e40429e'),
       ('_labor_scheduled_labor(uuid,date)',              'fe7697ebb392e2104cb5acd3fd1ed5c9'),
       ('fill_labor_pace_scorecard()',                    '7a6cc3c8a44b1f46f42455b807ff767d'),
-      ('_schedule_week_labor_check(uuid)',               '54a39b84a72ca08e6e38de999902f3b5')) v(sig, pre_md5)
+      ('_schedule_week_labor_check(uuid)',               '54a39b84a72ca08e6e38de999902f3b5'),
+      ('get_current_wage(uuid,date,uuid)',               'bba484129c98309af6d623bb4cc5aeb6'),
+      ('get_current_wages_batch(uuid[],date,uuid)',      'e97963ade4029b83af2bc2944ed3c44e')) v(sig, pre_md5)
   LOOP
     SELECT p.prosrc INTO v_src FROM pg_proc p WHERE p.oid = to_regprocedure('public.' || r.sig);
     IF v_src IS NULL THEN RAISE EXCEPTION '0144: public.% is missing', r.sig; END IF;
     IF md5(v_src) <> r.pre_md5 AND position('0144' IN v_src) = 0 THEN
-      RAISE EXCEPTION '0144: live public.% changed since this migration was written (2026-12-11); re-read it before applying', r.sig;
+      RAISE EXCEPTION '0144: live public.% changed since this migration was written (2026-12-12); re-read it before applying', r.sig;
     END IF;
   END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'wage_history' AND cmd = 'SELECT'
+                    AND policyname IN ('Admins can view all wage history', 'Wage history follows the wage ladder')) THEN
+    RAISE EXCEPTION '0144: the wage_history read policy changed since this migration was written; re-read it before applying';
+  END IF;
 END $guard$;
 
--- 1) Table
+-- 1) Tables
 CREATE TABLE IF NOT EXISTS public.employee_salary (
   id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id               uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  location_id           uuid NOT NULL REFERENCES public.locations(id) ON DELETE CASCADE,
+  location_id           uuid NOT NULL REFERENCES public.locations(id) ON DELETE CASCADE,  -- home store (its clock = "today"); always in the split
   weekly_salary         numeric(12,2) NOT NULL CONSTRAINT employee_salary_weekly_check CHECK (weekly_salary > 0 AND weekly_salary <= 100000),
   effective_from        date NOT NULL,
   effective_to          date,            -- last salaried day, inclusive; NULL = open
@@ -67,19 +85,117 @@ CREATE TABLE IF NOT EXISTS public.employee_salary (
 CREATE INDEX IF NOT EXISTS employee_salary_user_from_idx ON public.employee_salary (user_id, effective_from);
 CREATE INDEX IF NOT EXISTS employee_salary_location_from_idx ON public.employee_salary (location_id, effective_from);
 
--- Access: read = super admin, or admin-and-above with access to the booked store (same people who see wage history).
--- No direct writes from the app: only save_employee_salary / end_employee_salary (checked) and the service role.
+-- Each period's stores. numeric(5,2): 33.3 / 33.3 / 33.4 (and 33.33 / 33.33 / 33.34) total exactly 100.00.
+CREATE TABLE IF NOT EXISTS public.employee_salary_split (
+  salary_id   uuid NOT NULL REFERENCES public.employee_salary(id) ON DELETE CASCADE,
+  location_id uuid NOT NULL REFERENCES public.locations(id) ON DELETE CASCADE,
+  percentage  numeric(5,2) NOT NULL CONSTRAINT employee_salary_split_pct_check CHECK (percentage > 0 AND percentage <= 100),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (salary_id, location_id)
+);
+CREATE INDEX IF NOT EXISTS employee_salary_split_location_idx ON public.employee_salary_split (location_id);
+
+-- 2) Wage visibility ladder. THE one server answer to "may this person see that person's pay (hourly or salary)?"
+-- Ladder rank of one role. Roles Jordan has not placed yet return NULL = own pay only (fail closed).
+CREATE OR REPLACE FUNCTION public._wage_ladder_rank(_role text)
+RETURNS integer LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
+  SELECT CASE _role
+    WHEN 'team_member'   THEN 1
+    WHEN 'shift_manager' THEN 2
+    WHEN 'manager'       THEN 3
+    WHEN 'admin'         THEN 4
+    WHEN 'org_admin'     THEN 5
+    ELSE NULL  -- general_manager, brand_admin, fbc, super_admin, scheduling_manager, shift_manager_in_training: not placed
+  END
+$$;
+
+-- A person's ladder rank = their highest placed role (NULL when they hold no placed role).
+CREATE OR REPLACE FUNCTION public._wage_ladder_rank_of(_user_id uuid)
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT max(public._wage_ladder_rank(ur.role::text)) FROM public.user_roles ur WHERE ur.user_id = _user_id
+$$;
+
+-- _location_id given: viewer must have access to that store AND the person must be assigned to it.
+-- _location_id NULL: the person must be assigned to at least one store the viewer has access to.
+-- Target side fails closed too: someone holding a role not on the ladder (or no role) is visible only to themselves
+-- and to org admins at their stores.
+CREATE OR REPLACE FUNCTION public._can_view_employee_wage(_viewer_id uuid, _target_user_id uuid, _location_id uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_rank int; t_rank int; t_unplaced boolean;
+BEGIN
+  IF _viewer_id IS NULL OR _target_user_id IS NULL THEN RETURN false; END IF;
+  IF _viewer_id = _target_user_id THEN RETURN true; END IF;
+  v_rank := public._wage_ladder_rank_of(_viewer_id);
+  IF coalesce(v_rank, 0) < 3 THEN RETURN false; END IF;
+  IF _location_id IS NOT NULL THEN
+    IF NOT public.has_location_access(_viewer_id, _location_id)
+       OR NOT EXISTS (SELECT 1 FROM public.user_locations ul
+                       WHERE ul.user_id = _target_user_id AND ul.location_id = _location_id) THEN
+      RETURN false;
+    END IF;
+  ELSIF NOT EXISTS (SELECT 1 FROM public.user_locations ul
+                     WHERE ul.user_id = _target_user_id AND public.has_location_access(_viewer_id, ul.location_id)) THEN
+    RETURN false;
+  END IF;
+  IF v_rank >= 5 THEN RETURN true; END IF;
+  SELECT max(public._wage_ladder_rank(ur.role::text)), bool_or(public._wage_ladder_rank(ur.role::text) IS NULL)
+    INTO t_rank, t_unplaced
+    FROM public.user_roles ur WHERE ur.user_id = _target_user_id;
+  IF t_rank IS NULL OR coalesce(t_unplaced, true) THEN RETURN false; END IF;
+  RETURN (v_rank = 3 AND t_rank <= 2) OR (v_rank = 4 AND t_rank <= 3);
+END $$;
+
+-- Caller-only wrapper for RLS policies and "can I see this?" checks: answers only for auth.uid().
+CREATE OR REPLACE FUNCTION public.can_view_employee_wage(_target_user_id uuid, _location_id uuid DEFAULT NULL)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT public._can_view_employee_wage(auth.uid(), _target_user_id, _location_id)
+$$;
+
+REVOKE ALL ON FUNCTION public._wage_ladder_rank(text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._wage_ladder_rank_of(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._can_view_employee_wage(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.can_view_employee_wage(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public._wage_ladder_rank(text), public._wage_ladder_rank_of(uuid),
+  public._can_view_employee_wage(uuid, uuid, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.can_view_employee_wage(uuid, uuid) TO authenticated, service_role;
+
+-- Salary period visible to the caller: they may see that person's pay at one of the period's stores.
+CREATE OR REPLACE FUNCTION public._can_view_salary(_salary_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.employee_salary es
+                   JOIN public.employee_salary_split sp ON sp.salary_id = es.id
+                  WHERE es.id = _salary_id
+                    AND public._can_view_employee_wage(auth.uid(), es.user_id, sp.location_id))
+      OR EXISTS (SELECT 1 FROM public.employee_salary es WHERE es.id = _salary_id AND es.user_id = auth.uid())
+$$;
+REVOKE ALL ON FUNCTION public._can_view_salary(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public._can_view_salary(uuid) TO authenticated, service_role;
+
+-- Access: read follows the ladder. No direct writes from the app: only the checked RPCs and the service role.
 ALTER TABLE public.employee_salary ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.employee_salary FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.employee_salary TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.employee_salary TO service_role;
 DROP POLICY IF EXISTS "Admins read salaries at their stores" ON public.employee_salary;
-CREATE POLICY "Admins read salaries at their stores" ON public.employee_salary
-  FOR SELECT TO authenticated
-  USING (public.is_super_admin(auth.uid())
-         OR (public.has_role_or_higher(auth.uid(), 'admin') AND public.has_location_access(auth.uid(), location_id)));
+DROP POLICY IF EXISTS "Salary follows the wage ladder" ON public.employee_salary;
+CREATE POLICY "Salary follows the wage ladder" ON public.employee_salary
+  FOR SELECT TO authenticated USING (public._can_view_salary(id));
 
--- 2) Guard: today forward only, no overlaps, started rows only end.
+ALTER TABLE public.employee_salary_split ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.employee_salary_split FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.employee_salary_split TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.employee_salary_split TO service_role;
+DROP POLICY IF EXISTS "Salary split follows the wage ladder" ON public.employee_salary_split;
+CREATE POLICY "Salary split follows the wage ladder" ON public.employee_salary_split
+  FOR SELECT TO authenticated USING (public._can_view_salary(salary_id));
+
+-- wage_history reads follow the same ladder (was: admin-and-above, every store). Writes unchanged.
+DROP POLICY IF EXISTS "Admins can view all wage history" ON public.wage_history;
+DROP POLICY IF EXISTS "Wage history follows the wage ladder" ON public.wage_history;
+CREATE POLICY "Wage history follows the wage ladder" ON public.wage_history
+  FOR SELECT TO authenticated USING (public.can_view_employee_wage(user_id, NULL));
+
+-- 3) Guards: today forward only, no overlaps, started periods only end, started splits never change, total = 100.
 -- Our own SECURITY DEFINER code (deactivation trigger, tests seeding history) may set
 -- app.employee_salary_internal = 'on' for its transaction; app roles can never use it.
 CREATE OR REPLACE FUNCTION public._employee_salary_guard()
@@ -138,12 +254,75 @@ CREATE TRIGGER trg_employee_salary_guard
   BEFORE INSERT OR UPDATE OR DELETE ON public.employee_salary
   FOR EACH ROW EXECUTE FUNCTION public._employee_salary_guard();
 
--- 3) Deactivate / reactivate. Deactivate: open rows end today (today's salary already posted at the start of the day);
--- a row that hadn't started becomes empty. Reactivate: the latest row ended that way comes back -- reopened when there
--- is no gap, otherwise a new row from the reactivation day (the inactive days stay at $0, never backfilled).
+-- A started period's split is history: it never changes (save a new split from today instead).
+CREATE OR REPLACE FUNCTION public._employee_salary_split_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  v_internal boolean := coalesce(current_setting('app.employee_salary_internal', true), '') = 'on'
+                        AND current_user NOT IN ('authenticated', 'anon');
+  v_sid uuid; r record;
+BEGIN
+  IF TG_OP = 'DELETE' THEN v_sid := OLD.salary_id; ELSE v_sid := NEW.salary_id; END IF;
+  IF TG_OP = 'UPDATE' AND NEW.salary_id <> OLD.salary_id THEN
+    RAISE EXCEPTION 'a store share cannot move to another salary' USING ERRCODE = '22023';
+  END IF;
+  IF NOT v_internal THEN
+    SELECT es.effective_from, es.location_id INTO r FROM public.employee_salary es WHERE es.id = v_sid;
+    IF FOUND AND r.effective_from < public.business_date(r.location_id) THEN
+      RAISE EXCEPTION 'a store split that already started cannot change; save a new split from today (past days keep what was booked)' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._employee_salary_split_guard() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_employee_salary_split_guard ON public.employee_salary_split;
+CREATE TRIGGER trg_employee_salary_split_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON public.employee_salary_split
+  FOR EACH ROW EXECUTE FUNCTION public._employee_salary_split_guard();
+
+-- At commit: every salary period's shares total exactly 100.00 and include its home store.
+CREATE OR REPLACE FUNCTION public._employee_salary_split_total_check()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE v_sid uuid; v_home uuid; v_total numeric;
+BEGIN
+  IF TG_TABLE_NAME = 'employee_salary' THEN
+    v_sid := NEW.id;
+  ELSIF TG_OP = 'DELETE' THEN
+    v_sid := OLD.salary_id;
+  ELSE
+    v_sid := NEW.salary_id;
+  END IF;
+  SELECT es.location_id INTO v_home FROM public.employee_salary es WHERE es.id = v_sid;
+  IF NOT FOUND THEN RETURN NULL; END IF;   -- period deleted in the same transaction
+  SELECT coalesce(sum(sp.percentage), 0) INTO v_total FROM public.employee_salary_split sp WHERE sp.salary_id = v_sid;
+  IF v_total <> 100 THEN
+    RAISE EXCEPTION 'salary store split must add up to exactly 100%% (it adds up to %)', v_total USING ERRCODE = '23514';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.employee_salary_split sp WHERE sp.salary_id = v_sid AND sp.location_id = v_home) THEN
+    RAISE EXCEPTION 'salary home store must be one of its split stores' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public._employee_salary_split_total_check() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_employee_salary_split_total ON public.employee_salary_split;
+CREATE CONSTRAINT TRIGGER trg_employee_salary_split_total
+  AFTER INSERT OR UPDATE OR DELETE ON public.employee_salary_split
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION public._employee_salary_split_total_check();
+DROP TRIGGER IF EXISTS trg_employee_salary_has_split ON public.employee_salary;
+CREATE CONSTRAINT TRIGGER trg_employee_salary_has_split
+  AFTER INSERT OR UPDATE OF location_id ON public.employee_salary
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION public._employee_salary_split_total_check();
+
+-- 4) Deactivate / reactivate. Deactivate: open periods end today (today's salary already posted at the start of the
+-- day); a period that hadn't started becomes empty. Reactivate: the latest period ended that way comes back --
+-- reopened when there is no gap, otherwise a new period (same salary + split) from the reactivation day
+-- (the inactive days stay at $0, never backfilled).
 CREATE OR REPLACE FUNCTION public._employee_salary_on_active_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE r record; v_today date;
+DECLARE r record; v_today date; v_new uuid;
 BEGIN
   IF NEW.is_active IS NOT DISTINCT FROM OLD.is_active THEN RETURN NEW; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.employee_salary s WHERE s.user_id = NEW.id) THEN RETURN NEW; END IF;
@@ -169,7 +348,10 @@ BEGIN
       ELSE
         UPDATE public.employee_salary s SET ended_by_deactivation = false WHERE s.id = r.id;
         INSERT INTO public.employee_salary (user_id, location_id, weekly_salary, effective_from, created_by)
-        VALUES (r.user_id, r.location_id, r.weekly_salary, v_today, auth.uid());
+        VALUES (r.user_id, r.location_id, r.weekly_salary, v_today, auth.uid())
+        RETURNING id INTO v_new;
+        INSERT INTO public.employee_salary_split (salary_id, location_id, percentage)
+        SELECT v_new, sp.location_id, sp.percentage FROM public.employee_salary_split sp WHERE sp.salary_id = r.id;
       END IF;
     END IF;
   END IF;
@@ -183,7 +365,7 @@ CREATE TRIGGER trg_zz_employee_salary_active
   AFTER UPDATE OF is_active ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public._employee_salary_on_active_change();
 
--- 4) The one salary math.
+-- 5) The one salary math.
 -- Open = not a closed weekday in location_hours and not a Store Closure / repeating holiday (0143).
 CREATE OR REPLACE FUNCTION public._salary_store_open(_location_id uuid, _date date)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -207,7 +389,9 @@ RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, p
    WHERE public._salary_store_open(_location_id, w.ws + i)
 $$;
 
--- Each salaried person's posted salary for one store-day: weekly_salary / open days that week, $0 (no row) when closed.
+-- Each salaried person's posted salary for one store-day: weekly_salary x that period's share for this store
+-- / this store's open days that week; $0 (no row) when closed. The period covering the date decides the amount
+-- and the share, so raises and split changes only move days from their start date on.
 CREATE OR REPLACE FUNCTION public._salary_people_for_date(_location_id uuid, _date date)
 RETURNS TABLE(user_id uuid, salary_id uuid, amount numeric)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -215,15 +399,17 @@ DECLARE v_n int;
 BEGIN
   IF _location_id IS NULL OR _date IS NULL THEN RETURN; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.employee_salary es
-                  WHERE es.location_id = _location_id AND es.effective_from <= _date
+                   JOIN public.employee_salary_split sp ON sp.salary_id = es.id
+                  WHERE sp.location_id = _location_id AND es.effective_from <= _date
                     AND (es.effective_to IS NULL OR es.effective_to >= _date)) THEN RETURN; END IF;
   IF NOT public._salary_store_open(_location_id, _date) THEN RETURN; END IF;
   v_n := public._salary_week_open_days(_location_id, _date);
   IF coalesce(v_n, 0) = 0 THEN RETURN; END IF;
   RETURN QUERY
-    SELECT es.user_id, es.id, round(es.weekly_salary / v_n, 2)
+    SELECT es.user_id, es.id, round(es.weekly_salary * sp.percentage / 100 / v_n, 2)
       FROM public.employee_salary es
-     WHERE es.location_id = _location_id AND es.effective_from <= _date
+      JOIN public.employee_salary_split sp ON sp.salary_id = es.id
+     WHERE sp.location_id = _location_id AND es.effective_from <= _date
        AND (es.effective_to IS NULL OR es.effective_to >= _date);
 END $$;
 
@@ -282,36 +468,56 @@ GRANT EXECUTE ON FUNCTION public._salary_store_open(uuid, date), public._salary_
   public._salary_covers_user(uuid, date), public._salary_hourly_offset(uuid, date, boolean),
   public._salary_labor_adjustment(uuid, date, boolean) TO service_role;
 
--- 5) App RPCs.
--- Caller may manage salary at a store: service role, super admin, or admin-and-above with access to that store.
-CREATE OR REPLACE FUNCTION public._salary_can_manage(_location_id uuid)
+-- 6) App RPCs.
+-- Caller may set / end this person's salary on these stores: service role, or an admin / org admin (ladder rank >= 4)
+-- who may see this person's pay (the ladder) and has access to every one of the stores.
+CREATE OR REPLACE FUNCTION public._salary_can_manage(_user_id uuid, _location_ids uuid[])
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT coalesce(auth.role(), '') = 'service_role'
-      OR (auth.uid() IS NOT NULL AND (public.is_super_admin(auth.uid())
-          OR (public.has_role_or_higher(auth.uid(), 'admin') AND public.has_location_access(auth.uid(), _location_id))))
+      OR (auth.uid() IS NOT NULL
+          AND coalesce(public._wage_ladder_rank_of(auth.uid()), 0) >= 4
+          AND public._can_view_employee_wage(auth.uid(), _user_id, NULL)
+          AND coalesce(array_length(_location_ids, 1), 0) > 0
+          AND NOT EXISTS (SELECT 1 FROM unnest(_location_ids) l(id)
+                           WHERE l.id IS NULL OR NOT public.has_location_access(auth.uid(), l.id)))
 $$;
-REVOKE ALL ON FUNCTION public._salary_can_manage(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._salary_can_manage(uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 
--- Put someone on salary (or give a raise / move the booking) from a start date (today or later, store time).
--- Their earlier salary ends the day before; a not-yet-started one is replaced.
-CREATE OR REPLACE FUNCTION public.save_employee_salary(_user_id uuid, _location_id uuid, _weekly_salary numeric, _effective_from date)
+-- Put someone on salary, give a raise, or change the store split, from a start date (today or later, store time).
+-- _splits = [{"location_id": "...", "percentage": 33.3}, ...]: the person's stores, each > 0%, at most 2 decimals,
+-- total exactly 100. Their earlier period ends the day before (keeps its amount and split forever); a not-yet-started
+-- one is replaced. No catch-up math: the new amount only applies from its start date.
+CREATE OR REPLACE FUNCTION public.save_employee_salary(_user_id uuid, _weekly_salary numeric, _effective_from date, _splits jsonb)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE r record; v_id uuid;
+DECLARE r record; v_id uuid; v_locs uuid[]; v_total numeric; v_n int; v_distinct int; v_bad int;
 BEGIN
-  IF _user_id IS NULL OR _location_id IS NULL OR _effective_from IS NULL
-     OR _weekly_salary IS NULL OR _weekly_salary <= 0 OR _weekly_salary > 100000 THEN
-    RAISE EXCEPTION 'enter a weekly salary above $0, a store and a start date' USING ERRCODE = '22023';
+  IF _user_id IS NULL OR _effective_from IS NULL
+     OR _weekly_salary IS NULL OR _weekly_salary <= 0 OR _weekly_salary > 100000
+     OR _splits IS NULL OR jsonb_typeof(_splits) <> 'array' OR jsonb_array_length(_splits) = 0 THEN
+    RAISE EXCEPTION 'enter a weekly salary above $0, a start date and at least one store' USING ERRCODE = '22023';
   END IF;
-  IF NOT public._salary_can_manage(_location_id) THEN
+  SELECT array_agg(s.loc ORDER BY s.pct DESC, s.ord), sum(s.pct), count(*), count(DISTINCT s.loc),
+         count(*) FILTER (WHERE s.loc IS NULL OR s.pct IS NULL OR s.pct <= 0 OR s.pct > 100 OR s.pct <> round(s.pct, 2))
+    INTO v_locs, v_total, v_n, v_distinct, v_bad
+    FROM (SELECT nullif(x.e->>'location_id', '')::uuid AS loc, (x.e->>'percentage')::numeric AS pct, x.ord
+            FROM jsonb_array_elements(_splits) WITH ORDINALITY AS x(e, ord)) s;
+  IF v_bad > 0 OR v_distinct <> v_n THEN
+    RAISE EXCEPTION 'each store needs one share above 0%% and up to 100%% (at most 2 decimals)' USING ERRCODE = '22023';
+  END IF;
+  IF v_total <> 100 THEN
+    RAISE EXCEPTION 'store split must add up to exactly 100%% (it adds up to %)', v_total USING ERRCODE = '22023';
+  END IF;
+  IF NOT public._salary_can_manage(_user_id, v_locs) THEN
     RAISE EXCEPTION 'permission denied' USING ERRCODE = '42501';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.user_locations ul WHERE ul.user_id = _user_id AND ul.location_id = _location_id) THEN
-    RAISE EXCEPTION 'book the salary to one of this person''s stores' USING ERRCODE = '22023';
+  IF EXISTS (SELECT 1 FROM unnest(v_locs) l(id)
+              WHERE NOT EXISTS (SELECT 1 FROM public.user_locations ul WHERE ul.user_id = _user_id AND ul.location_id = l.id)) THEN
+    RAISE EXCEPTION 'every store in the split must be one of this person''s stores' USING ERRCODE = '22023';
   END IF;
   IF NOT coalesce((SELECT p.is_active FROM public.profiles p WHERE p.id = _user_id), false) THEN
     RAISE EXCEPTION 'this person is inactive' USING ERRCODE = '22023';
   END IF;
-  IF _effective_from < public.business_date(_location_id) THEN
+  IF _effective_from < public.business_date(v_locs[1]) THEN
     RAISE EXCEPTION 'salary start date must be today or later (store time) so past labor never changes' USING ERRCODE = '22023';
   END IF;
 
@@ -319,7 +525,8 @@ BEGIN
   FOR r IN SELECT s.* FROM public.employee_salary s
             WHERE s.user_id = _user_id AND (s.effective_to IS NULL OR s.effective_to >= _effective_from)
               AND (s.effective_to IS NULL OR s.effective_to >= s.effective_from) LOOP
-    IF NOT public._salary_can_manage(r.location_id) THEN
+    IF NOT public._salary_can_manage(_user_id,
+             ARRAY(SELECT sp.location_id FROM public.employee_salary_split sp WHERE sp.salary_id = r.id)) THEN
       RAISE EXCEPTION 'permission denied' USING ERRCODE = '42501';
     END IF;
     IF r.effective_from >= _effective_from THEN
@@ -330,8 +537,11 @@ BEGIN
   END LOOP;
 
   INSERT INTO public.employee_salary (user_id, location_id, weekly_salary, effective_from, created_by)
-  VALUES (_user_id, _location_id, round(_weekly_salary, 2), _effective_from, auth.uid())
+  VALUES (_user_id, v_locs[1], round(_weekly_salary, 2), _effective_from, auth.uid())
   RETURNING id INTO v_id;
+  INSERT INTO public.employee_salary_split (salary_id, location_id, percentage)
+  SELECT v_id, nullif(x.e->>'location_id', '')::uuid, (x.e->>'percentage')::numeric
+    FROM jsonb_array_elements(_splits) x(e);
   RETURN v_id;
 END $$;
 
@@ -344,7 +554,8 @@ BEGIN
   FOR r IN SELECT s.* FROM public.employee_salary s
             WHERE s.user_id = _user_id AND (s.effective_to IS NULL OR s.effective_to > _last_day)
               AND (s.effective_to IS NULL OR s.effective_to >= s.effective_from) LOOP
-    IF NOT public._salary_can_manage(r.location_id) THEN
+    IF NOT public._salary_can_manage(_user_id,
+             ARRAY(SELECT sp.location_id FROM public.employee_salary_split sp WHERE sp.salary_id = r.id)) THEN
       RAISE EXCEPTION 'permission denied' USING ERRCODE = '42501';
     END IF;
     IF r.effective_from > _last_day THEN
@@ -358,17 +569,19 @@ BEGIN
 END $$;
 
 -- Schedule Labor row: the server's salary dollars per day for a store and who is salaried (their shifts cost $0).
--- Same audience that sees real wages there (manager and above at the store); everyone else gets no rows,
--- matching get_current_wage / _schedule_week_labor_check.
+-- Manager / admin / org admin at the store (ladder rank >= 3), or the service role. Each person's salary is only
+-- counted (and listed) when the caller may see that person's pay -- hidden people stay at the hidden hourly rate,
+-- exactly like hidden hourly wages in get_current_wages_batch.
 CREATE OR REPLACE FUNCTION public.get_salary_labor(_location_id uuid, _start date, _end date)
 RETURNS TABLE(labor_date date, salary_dollars numeric, salaried_user_ids uuid[])
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v_all boolean := coalesce(auth.role(), '') = 'service_role';
 BEGIN
   IF _location_id IS NULL OR _start IS NULL OR _end IS NULL OR _end < _start OR _end - _start > 62 THEN
     RAISE EXCEPTION 'invalid input' USING ERRCODE = '22023';
   END IF;
-  IF NOT (coalesce(auth.role(), '') = 'service_role'
-          OR (auth.uid() IS NOT NULL AND public.has_role_or_higher(auth.uid(), 'manager')
+  IF NOT (v_all
+          OR (auth.uid() IS NOT NULL AND coalesce(public._wage_ladder_rank_of(auth.uid()), 0) >= 3
               AND public.has_location_access(auth.uid(), _location_id))) THEN
     RETURN;
   END IF;
@@ -378,24 +591,98 @@ BEGIN
   END IF;
   RETURN QUERY
     SELECT g::date,
-           public._salary_labor_for_date(_location_id, g::date),
+           coalesce((SELECT sum(p.amount) FROM public._salary_people_for_date(_location_id, g::date) p
+                      WHERE v_all OR public._can_view_employee_wage(auth.uid(), p.user_id, _location_id)), 0)::numeric,
            ARRAY(SELECT DISTINCT es.user_id FROM public.employee_salary es
                   WHERE es.effective_from <= g::date AND (es.effective_to IS NULL OR es.effective_to >= g::date)
-                    AND (es.location_id = _location_id
+                    AND (EXISTS (SELECT 1 FROM public.employee_salary_split sp
+                                  WHERE sp.salary_id = es.id AND sp.location_id = _location_id)
                          OR EXISTS (SELECT 1 FROM public.user_locations ul
                                      WHERE ul.user_id = es.user_id AND ul.location_id = _location_id))
+                    AND (v_all OR public._can_view_employee_wage(auth.uid(), es.user_id, _location_id))
                   ORDER BY es.user_id)
       FROM generate_series(_start::timestamp, _end::timestamp, interval '1 day') g;
 END $$;
 
-REVOKE ALL ON FUNCTION public.save_employee_salary(uuid, uuid, numeric, date) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.save_employee_salary(uuid, numeric, date, jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.end_employee_salary(uuid, date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.get_salary_labor(uuid, date, date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.save_employee_salary(uuid, uuid, numeric, date) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.save_employee_salary(uuid, numeric, date, jsonb) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.end_employee_salary(uuid, date) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_salary_labor(uuid, date, date) TO authenticated, service_role;
 
--- 6) Server labor functions: live bodies (2026-12-11) + only the lines marked 0144. CREATE OR REPLACE keeps grants.
+-- 7) Hourly wage reads follow the ladder. Live bodies (read 2026-12-12) + only the lines marked 0144.
+-- Hidden wages answer exactly what they answered before for people who could not see them (15.00, or the store
+-- blended rate for a scheduling manager). payroll_hours (never changed) keeps its pre-0144 wage fallback rule.
+CREATE OR REPLACE FUNCTION public.get_current_wage(p_user_id uuid, p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_wage numeric; v_loc uuid; v_ctx text;
+BEGIN
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id
+     AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NULL OR NOT public.has_location_access(auth.uid(), v_loc) THEN RETURN 15.00; END IF;
+    RETURN public.store_blended_rate(v_loc, p_date);
+  END IF;
+  IF auth.uid() IS NULL THEN RETURN 15.00; END IF;                                   -- 0144 (same answer as before)
+  IF auth.uid() <> p_user_id THEN                                                     -- 0144
+    GET DIAGNOSTICS v_ctx = PG_CONTEXT;                                               -- 0144
+    IF v_ctx ~ 'function (public\.)?payroll_hours\(uuid,date,date\)' THEN            -- 0144 payroll_hours: pre-0144 rule
+      IF NOT public.has_role_or_higher(auth.uid(), 'manager') THEN RETURN 15.00; END IF; -- 0144
+    ELSIF NOT public._can_view_employee_wage(auth.uid(), p_user_id, _location_id) THEN  -- 0144 the ladder
+      RETURN 15.00;                                                                   -- 0144
+    END IF;                                                                           -- 0144
+  END IF;                                                                             -- 0144
+  SELECT hourly_wage INTO v_wage FROM public.wage_history
+   WHERE user_id = p_user_id AND effective_date <= p_date
+   ORDER BY effective_date DESC LIMIT 1;
+  IF v_wage IS NULL THEN
+    SELECT hourly_wage INTO v_wage FROM public.profiles WHERE id = p_user_id;
+  END IF;
+  RETURN COALESCE(v_wage, 15.00);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_current_wages_batch(p_user_ids uuid[], p_date date DEFAULT CURRENT_DATE, _location_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(user_id uuid, hourly_wage numeric)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE v_privileged boolean; v_sm boolean; v_loc uuid; v_blend numeric := 15.00;
+BEGIN
+  v_privileged := auth.uid() IS NOT NULL AND public.has_role_or_higher(auth.uid(), 'manager');
+  v_sm := auth.uid() IS NOT NULL AND NOT v_privileged
+          AND public.get_user_role(auth.uid()) = 'scheduling_manager'::public.app_role;
+  IF v_sm THEN
+    v_loc := coalesce(_location_id,
+      (SELECT ul.location_id FROM public.user_locations ul WHERE ul.user_id = auth.uid() ORDER BY ul.created_at, ul.id LIMIT 1));
+    IF v_loc IS NOT NULL AND public.has_location_access(auth.uid(), v_loc) THEN
+      v_blend := public.store_blended_rate(v_loc, p_date);
+    END IF;
+  END IF;
+  RETURN QUERY
+  SELECT
+    u.id AS user_id,
+    CASE WHEN u.id = auth.uid() OR public._can_view_employee_wage(auth.uid(), u.id, _location_id) THEN  -- 0144 the ladder
+      COALESCE(
+        (SELECT wh.hourly_wage FROM wage_history wh
+          WHERE wh.user_id = u.id AND wh.effective_date <= p_date
+          ORDER BY wh.effective_date DESC LIMIT 1),
+        p.hourly_wage, 15.00)
+    WHEN v_sm THEN v_blend
+    ELSE 15.00 END AS hourly_wage
+  FROM unnest(p_user_ids) AS u(id)
+  LEFT JOIN profiles p ON p.id = u.id;
+END;
+$function$;
+
+-- 8) Server labor functions: live bodies (2026-12-11, unchanged on 2026-12-12) + only the lines marked 0144. CREATE OR REPLACE keeps grants.
 
 CREATE OR REPLACE FUNCTION public._store_labor(_location_id uuid, _date date, _live boolean)
  RETURNS TABLE(source text, hours numeric, cost numeric, net_sales numeric, labor_pct numeric, is_live boolean, as_of timestamp with time zone)
