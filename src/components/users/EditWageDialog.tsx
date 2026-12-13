@@ -7,11 +7,14 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2 } from 'lucide-react';
 import { salaryRpc } from '@/lib/salaryRpc';
 import { useToast } from '@/hooks/use-toast';
 import { useEmployeeSalary } from '@/hooks/useEmployeeSalary';
 import { salaryFormError, shiftDate, yearlyFromWeekly } from '@/lib/salaryLabor';
+import { evenSplit, fromServerSplits, splitError, toRpcSplits, type SplitRow } from '@/lib/salarySplit';
+import { SalarySplitEditor } from './SalarySplitEditor';
 
 type PayType = 'hourly' | 'salary';
 
@@ -40,7 +43,9 @@ const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', curr
 
 /**
  * Team -> Edit Wage. Hourly (unchanged) or Salary (RC-123): weekly salary, start date (today forward only),
- * and the one store it books to. All salary labor math is on the server (public._salary_labor_for_date).
+ * and the store it books to -- or "Split between stores" (v2) with shares that total exactly 100%.
+ * A raise or split change starts on its start date; earlier days keep what was booked (server: one dated period
+ * per change). All salary labor math is on the server (public._salary_labor_for_date).
  */
 export function EditWageDialog({ open, onOpenChange, user, today, locations, defaultLocationId, hourly, onCancel, onSaved }: EditWageDialogProps) {
   const { toast } = useToast();
@@ -56,6 +61,8 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
   const [weekly, setWeekly] = useState('');
   const [startDate, setStartDate] = useState(today);
   const [locationId, setLocationId] = useState<string | null>(null);
+  const [splitOn, setSplitOn] = useState(false);
+  const [splitRows, setSplitRows] = useState<SplitRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +72,9 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
     setPayType(current ? 'salary' : 'hourly');
     setWeekly(current ? String(current.weekly_salary) : '');
     setStartDate(current && current.effective_from > today ? current.effective_from : today);
+    const multi = !!current && current.splits.length > 1;
+    setSplitOn(multi);
+    setSplitRows(multi ? fromServerSplits(current!.splits) : []);
     setError(null);
   }, [open, user?.id, current?.id, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,17 +87,28 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
   }, [open, current?.location_id, defaultLocationId, stores]);
 
   const weeklyNum = Number(weekly);
-  const unchangedSalary = !!current && Number(current.weekly_salary) === weeklyNum && current.location_id === locationId
+  const wantedSplits = splitOn ? splitRows : (locationId ? [{ location_id: locationId, percentage: '100' }] : []);
+  const sameSplit = !!current && JSON.stringify(fromServerSplits(current.splits).map((s) => [s.location_id, s.percentage]).sort())
+    === JSON.stringify(wantedSplits.map((s) => [s.location_id, s.percentage]).sort());
+  const unchangedSalary = !!current && Number(current.weekly_salary) === weeklyNum && sameSplit
     && startDate <= (current.effective_from > today ? current.effective_from : today);
+
+  const toggleSplit = (on: boolean) => {
+    setSplitOn(on);
+    setError(null);
+    if (on) setSplitRows(evenSplit(stores.map((s) => s.id))); // default: even across every store they work at
+  };
 
   const saveSalary = async () => {
     if (!user) return;
-    const msg = salaryFormError({ weekly, startDate, today, locationId });
+    const msg = salaryFormError({ weekly, startDate, today, locationId: splitOn ? 'split' : locationId })
+      ?? (splitOn ? splitError(splitRows) : null);
     if (msg) { setError(msg); return; }
     if (unchangedSalary) { onOpenChange(false); return; }
     setSaving(true); setError(null);
     const { error: rpcError } = await salaryRpc('save_employee_salary', {
-      _user_id: user.id, _location_id: locationId, _weekly_salary: Math.round(weeklyNum * 100) / 100, _effective_from: startDate,
+      _user_id: user.id, _weekly_salary: Math.round(weeklyNum * 100) / 100, _effective_from: startDate,
+      _splits: toRpcSplits(wantedSplits),
     });
     setSaving(false);
     if (rpcError) { setError(rpcError.message || 'Could not save the salary'); return; }
@@ -176,20 +197,31 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
                 <Input id="salary-start" type="date" min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
                 <p className="text-xs text-muted-foreground">Today or later, so past labor never changes.</p>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="salary-store">Book to store</Label>
-                {stores.length === 0 && !isLoading ? (
-                  <p className="text-sm text-muted-foreground">Assign this person to a store first.</p>
-                ) : (
-                  <Select value={locationId ?? ''} onValueChange={setLocationId}>
-                    <SelectTrigger id="salary-store" aria-label="Book to store"><SelectValue placeholder="Pick a store" /></SelectTrigger>
-                    <SelectContent>
-                      {stores.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                )}
-                {stores.length > 1 && <p className="text-xs text-muted-foreground">Works at more than one store? 100% of the salary books to the store you pick.</p>}
-              </div>
+              {stores.length > 1 && (
+                <label htmlFor="salary-split-toggle" className="flex items-center gap-2 min-h-11 text-sm text-foreground cursor-pointer">
+                  <Checkbox id="salary-split-toggle" checked={splitOn} onCheckedChange={(c) => toggleSplit(!!c)} />
+                  <span>Split between stores<span className="block text-xs text-muted-foreground">Shares must add up to exactly 100%.</span></span>
+                </label>
+              )}
+              {splitOn ? (
+                <SalarySplitEditor stores={stores} rows={splitRows} onChange={(r) => { setSplitRows(r); setError(null); }} weekly={weeklyNum} />
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="salary-store">Book to store</Label>
+                  {stores.length === 0 && !isLoading ? (
+                    <p className="text-sm text-muted-foreground">Assign this person to a store first.</p>
+                  ) : (
+                    <Select value={locationId ?? ''} onValueChange={setLocationId}>
+                      <SelectTrigger id="salary-store" aria-label="Book to store"><SelectValue placeholder="Pick a store" /></SelectTrigger>
+                      <SelectContent>
+                        {stores.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {stores.length > 1 && <p className="text-xs text-muted-foreground">100% of the salary books to this store.</p>}
+                </div>
+              )}
+              {current && <p className="text-xs text-muted-foreground">Changes start on the start date; earlier days keep what was booked.</p>}
             </>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
