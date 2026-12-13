@@ -31,6 +31,12 @@ import { ChevronDown as AccessChevron } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { getTodayInPST } from '@/utils/dateUtils';
+import { useEmployeeSalary } from '@/hooks/useEmployeeSalary';
+import { salaryRpc } from '@/lib/salaryRpc';
+import { toRpcSplits } from '@/lib/salarySplit';
+import { shiftDate } from '@/lib/salaryLabor';
+import { SalaryStoreChangeDialog, type SalaryStoreDecision } from './SalaryStoreChangeDialog';
+import { SalaryDeactivateDialog } from './SalaryDeactivateDialog';
 import { DateTime } from 'luxon';
 import { useOriginalShiftStats, type OriginalShiftOutcome } from '@/hooks/useOriginalShiftStats';
 import {
@@ -194,6 +200,15 @@ export function EmployeeProfileDialog({
   const [accessReady, setAccessReady] = useState(false);
   const [confirmNoStores, setConfirmNoStores] = useState(false);
   const [crossWarning, setCrossWarning] = useState<{ warning: CrossScopeWarning; confirmedNoStores: boolean } | null>(null);
+  // Salary (RC-123 v2): store added / removed or deactivation while salaried -> ask the admin first.
+  const salaryToday = getTodayInPST();
+  const { data: salaryInfo, isLoading: salaryLoading } = useEmployeeSalary(user?.id, salaryToday, open);
+  const activeSalary = salaryInfo?.current ?? null;
+  const canManageSalary = viewerRole === 'admin' || viewerRole === 'org_admin'; // wage ladder rank >= 4; server re-checks
+  const [salaryPrompt, setSalaryPrompt] = useState<{ added: string[]; removed: string[] } | null>(null);
+  const salaryDecision = useRef<SalaryStoreDecision | null>(null);
+  const [salaryBusy, setSalaryBusy] = useState(false);
+  const [confirmSalaryDeactivate, setConfirmSalaryDeactivate] = useState(false);
   const [accessSearch, setAccessSearch] = useState('');
   const [accessExpanded, setAccessExpanded] = useState<Record<string, boolean>>({});
   const { data: scopeLocations = [], isLoading: scopeLoading } = useQuery({
@@ -463,8 +478,9 @@ export function EmployeeProfileDialog({
     }
   };
 
-  const handleToggleStatus = async () => {
+  const handleToggleStatus = async (confirmedSalary = false) => {
     if (!user) return;
+    if (isActive && activeSalary && !confirmedSalary) { setConfirmSalaryDeactivate(true); return; }
 
     try {
       const { error } = await supabase.functions.invoke('user-service', {
@@ -475,6 +491,8 @@ export function EmployeeProfileDialog({
 
       setIsActive(!isActive);
       toast({ title: `User ${!isActive ? 'activated' : 'deactivated'}` });
+      queryClient.invalidateQueries({ queryKey: ['employee-salary'] });
+      queryClient.invalidateQueries({ queryKey: ['salary-labor'] });
     } catch (error: any) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     }
@@ -573,6 +591,18 @@ export function EmployeeProfileDialog({
       });
       if (warning) { setCrossWarning({ warning, confirmedNoStores }); return; }
     }
+    const decision = salaryDecision.current;
+    salaryDecision.current = null;
+    if (!decision) {
+      if (salaryLoading) { toast({ title: 'One moment', description: 'Still loading pay details. Try Save again.' }); return; }
+      const splitIds = activeSalary?.splits.map(s => s.location_id) ?? [];
+      const added = changes.inserts.map(row => row.location_id);
+      const removed = changes.deletes.map(row => row.location_id);
+      if (activeSalary && (added.length > 0 || removed.some(id => splitIds.includes(id)))) {
+        setSalaryPrompt({ added, removed });
+        return;
+      }
+    }
 
     try {
       setSaving(true);
@@ -611,6 +641,18 @@ export function EmployeeProfileDialog({
           .eq('user_id', user.id).in('location_id', changes.deletes.map(row => row.location_id));
         if (deleteError) throw deleteError;
         loadedAccess.current.assignments = loadedAccess.current.assignments.filter(row => !changes.deletes.some(deleted => deleted.location_id === row.location_id));
+      }
+
+      if (decision && decision.kind !== 'keep' && activeSalary) {
+        const from = activeSalary.effective_from > salaryToday ? activeSalary.effective_from : salaryToday;
+        const { error: salaryError } = decision.kind === 'split'
+          ? await salaryRpc('save_employee_salary', { _user_id: user.id, _weekly_salary: Number(activeSalary.weekly_salary), _effective_from: from, _splits: toRpcSplits(decision.rows) })
+          : await salaryRpc('end_employee_salary', { _user_id: user.id, _last_day: shiftDate(salaryToday, -1) });
+        queryClient.invalidateQueries({ queryKey: ['employee-salary'] });
+        queryClient.invalidateQueries({ queryKey: ['salary-labor'] });
+        if (salaryError) {
+          toast({ title: 'Profile saved, salary not updated', description: salaryError.message, variant: 'destructive' });
+        }
       }
 
       toast({ title: 'Profile saved' });
@@ -1086,7 +1128,7 @@ export function EmployeeProfileDialog({
                   <div className="space-y-3">
                   <Label className="text-sm font-medium text-foreground">Admin Controls</Label>
                   <div className="grid grid-cols-2 gap-2">
-                    <Button variant="outline" onClick={handleToggleStatus}>
+                    <Button variant="outline" onClick={() => handleToggleStatus()}>
                       {isActive ? 'Deactivate' : 'Activate'}
                     </Button>
 
@@ -1157,6 +1199,38 @@ export function EmployeeProfileDialog({
       </Dialog>
       )}
 
+      {salaryPrompt && activeSalary && user && (
+        <SalaryStoreChangeDialog
+          open
+          personName={fullName.trim() || user.full_name || 'This person'}
+          salary={activeSalary}
+          added={salaryPrompt.added}
+          removed={salaryPrompt.removed}
+          keptStores={accessLocations.filter(l => userLocations.includes(l.id)).map(l => ({ id: l.id, name: l.name }))}
+          storeName={(id) => accessLocations.find(l => l.id === id)?.name ?? 'Store'}
+          changeDate={activeSalary.effective_from > salaryToday ? activeSalary.effective_from : salaryToday}
+          canManage={canManageSalary}
+          busy={salaryBusy}
+          onCancel={() => setSalaryPrompt(null)}
+          onDecide={async (d) => {
+            salaryDecision.current = d;
+            setSalaryBusy(true);
+            await handleSave(true, true);
+            setSalaryBusy(false);
+            setSalaryPrompt(null);
+          }}
+        />
+      )}
+      {activeSalary && user && (
+        <SalaryDeactivateDialog
+          open={confirmSalaryDeactivate}
+          personName={fullName.trim() || user.full_name || 'This person'}
+          weeklySalary={Number(activeSalary.weekly_salary)}
+          today={salaryToday}
+          onCancel={() => setConfirmSalaryDeactivate(false)}
+          onConfirm={() => { setConfirmSalaryDeactivate(false); handleToggleStatus(true); }}
+        />
+      )}
       <AlertDialog open={!!crossWarning} onOpenChange={(next) => { if (!next) setCrossWarning(null); }}>
         <AlertDialogContent>
           {crossWarning && (() => { const text = crossScopeWarningText(crossWarning.warning); return (
