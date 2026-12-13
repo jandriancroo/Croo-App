@@ -23,8 +23,10 @@
 --   * Wage visibility ladder (Jordan 2026-12-12): public._can_view_employee_wage(viewer, target, store) is THE answer to
 --       "may this person see that person's pay?" -- team_member / shift_manager: own only; manager: + shift managers and
 --       team members; admin: + managers (not other admins); org_admin: everyone at their stores (incl. other org admins).
---       Their stores only. Roles not on the ladder (general_manager, brand_admin, fbc, super_admin, scheduling_manager,
---       shift_manager_in_training) see their own pay only until Jordan places them (one line: _wage_ladder_rank).
+--       Their stores only. super_admin (Jordan 2026-12-12) sits at the TOP, level with org_admin (rank 5, viewer AND target
+--       side), and sees / manages every wage and salary everywhere, with or without user_locations rows (is_super_admin).
+--       Roles not on the ladder (general_manager, brand_admin, fbc, scheduling_manager, shift_manager_in_training)
+--       see their own pay only until Jordan places them (one line: _wage_ladder_rank).
 --       Wired into get_current_wage, get_current_wages_batch, the wage_history read policy, employee_salary(+split)
 --       read policies, get_salary_labor and salary save/end. payroll_hours keeps its exact pre-0144 wage fallback.
 --   * RPCs: save_employee_salary(user, weekly, from, splits), end_employee_salary, get_salary_labor.
@@ -105,7 +107,8 @@ RETURNS integer LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
     WHEN 'manager'       THEN 3
     WHEN 'admin'         THEN 4
     WHEN 'org_admin'     THEN 5
-    ELSE NULL  -- general_manager, brand_admin, fbc, super_admin, scheduling_manager, shift_manager_in_training: not placed
+    WHEN 'super_admin'   THEN 5  -- top of the ladder, level with org_admin (Jordan 2026-12-12)
+    ELSE NULL  -- general_manager, brand_admin, fbc, scheduling_manager, shift_manager_in_training: not placed
   END
 $$;
 
@@ -118,7 +121,7 @@ $$;
 -- _location_id given: viewer must have access to that store AND the person must be assigned to it.
 -- _location_id NULL: the person must be assigned to at least one store the viewer has access to.
 -- Target side fails closed too: someone holding a role not on the ladder (or no role) is visible only to themselves
--- and to org admins at their stores.
+-- and to org admins at their stores (and super admins, everywhere).
 CREATE OR REPLACE FUNCTION public._can_view_employee_wage(_viewer_id uuid, _target_user_id uuid, _location_id uuid)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_rank int; t_rank int; t_unplaced boolean;
@@ -127,6 +130,7 @@ BEGIN
   IF _viewer_id = _target_user_id THEN RETURN true; END IF;
   v_rank := public._wage_ladder_rank_of(_viewer_id);
   IF coalesce(v_rank, 0) < 3 THEN RETURN false; END IF;
+  IF v_rank >= 5 AND public.is_super_admin(_viewer_id) THEN RETURN true; END IF;  -- super admin: every person, every store
   IF _location_id IS NOT NULL THEN
     IF NOT public.has_location_access(_viewer_id, _location_id)
        OR NOT EXISTS (SELECT 1 FROM public.user_locations ul
@@ -470,7 +474,7 @@ GRANT EXECUTE ON FUNCTION public._salary_store_open(uuid, date), public._salary_
 
 -- 6) App RPCs.
 -- Caller may set / end this person's salary on these stores: service role, or an admin / org admin (ladder rank >= 4)
--- who may see this person's pay (the ladder) and has access to every one of the stores.
+-- who may see this person's pay (the ladder) and has access to every one of the stores (a super admin has all stores).
 CREATE OR REPLACE FUNCTION public._salary_can_manage(_user_id uuid, _location_ids uuid[])
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   SELECT coalesce(auth.role(), '') = 'service_role'
@@ -479,7 +483,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, p
           AND public._can_view_employee_wage(auth.uid(), _user_id, NULL)
           AND coalesce(array_length(_location_ids, 1), 0) > 0
           AND NOT EXISTS (SELECT 1 FROM unnest(_location_ids) l(id)
-                           WHERE l.id IS NULL OR NOT public.has_location_access(auth.uid(), l.id)))
+                           WHERE l.id IS NULL
+                              OR NOT (public.is_super_admin(auth.uid()) OR public.has_location_access(auth.uid(), l.id))))
 $$;
 REVOKE ALL ON FUNCTION public._salary_can_manage(uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 
@@ -582,7 +587,7 @@ BEGIN
   END IF;
   IF NOT (v_all
           OR (auth.uid() IS NOT NULL AND coalesce(public._wage_ladder_rank_of(auth.uid()), 0) >= 3
-              AND public.has_location_access(auth.uid(), _location_id))) THEN
+              AND (public.is_super_admin(auth.uid()) OR public.has_location_access(auth.uid(), _location_id)))) THEN
     RETURN;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.employee_salary es

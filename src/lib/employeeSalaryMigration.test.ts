@@ -650,7 +650,8 @@ describe('0144 employee salary migration', () => {
     [ADMIN]: [ADMIN, TM, SHM, MGR, GM, MULTI],               // admin: + managers, NOT other admins / org admins
     [ADMIN2]: [ADMIN2, TM, SHM, MGR, GM, MULTI],
     [OA]: AT_LOC, [OA2]: AT_LOC,                                            // org admins: everyone at their stores, incl. other org admins
-    [GENM]: [GENM], [BRAND]: [BRAND], [FBC]: [FBC], [SUPER]: [SUPER], [SM]: [SM], // not on the ladder yet: own only
+    [SUPER]: TARGETS,                                        // super_admin (no org_admin role): top of the ladder, sees everyone, every store
+    [GENM]: [GENM], [BRAND]: [BRAND], [FBC]: [FBC], [SM]: [SM], // not on the ladder yet: own only
     [OAX]: [OAX],                                            // org admin of another store: nobody here
   };
   const hidden = (viewer: string) => (viewer === SM ? 17 : 15); // scheduling manager keeps the store blended rate (17 here)
@@ -695,7 +696,7 @@ describe('0144 employee salary migration', () => {
     await as('service_role');
     expect((await q(`SELECT public._can_view_employee_wage('${ADMIN}', '${ADMIN2}', '${LOC}') AS a, public._can_view_employee_wage('${OA}', '${OA2}', '${LOC}') AS b,
       public._can_view_employee_wage('${OA}', '${OAX}', NULL) AS c, public._can_view_employee_wage('${SUPER}', '${TM}', '${LOC}') AS d`))[0])
-      .toEqual({ a: false, b: true, c: false, d: false });
+      .toEqual({ a: false, b: true, c: false, d: true });
   });
 
   it('wage ladder covers salary: salary rows, splits and get_salary_labor; setting salary follows it too', async () => {
@@ -707,7 +708,7 @@ describe('0144 employee salary migration', () => {
     await save(OA2, LOC, 2100, TODAY);
     const SAL: Record<string, string[]> = {
       [TM]: [TM], [SHM]: [], [MGR]: [TM, MGR], [ADMIN]: [TM, MGR], [ADMIN2]: [TM, MGR, ADMIN2], [OA]: [TM, MGR, ADMIN2, OA2],
-      [OA2]: [TM, MGR, ADMIN2, OA2], [SUPER]: [], [GENM]: [], [BRAND]: [], [FBC]: [], [SM]: [], [OAX]: [],
+      [OA2]: [TM, MGR, ADMIN2, OA2], [SUPER]: [TM, MGR, ADMIN2, OA2], [GENM]: [], [BRAND]: [], [FBC]: [], [SM]: [], [OAX]: [],
     };
     const DAY: Record<string, number> = { [TM]: 100, [MGR]: 150, [ADMIN2]: 200, [OA2]: 300 };
     for (const [viewer, sees] of Object.entries(SAL)) {
@@ -716,7 +717,7 @@ describe('0144 employee salary migration', () => {
       expect({ viewer, rows: rows.map((r) => r.user_id) }).toEqual({ viewer, rows: [...sees].sort() });
       expect({ viewer, splits: (await q(`SELECT 1 FROM employee_salary_split`)).length }).toEqual({ viewer, splits: sees.length });
       const lab = await q(`SELECT salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${LOC}', '${TODAY}', '${TODAY}')`);
-      const rank3 = [MGR, ADMIN, ADMIN2, OA, OA2].includes(viewer);
+      const rank3 = [MGR, ADMIN, ADMIN2, OA, OA2, SUPER].includes(viewer);
       if (!rank3) expect({ viewer, n: lab.length }).toEqual({ viewer, n: 0 });
       else expect({ viewer, s: Number(lab[0].s), u: [...lab[0].u].sort() })
         .toEqual({ viewer, s: sees.reduce((a, p) => a + DAY[p], 0), u: [...sees].sort() });
@@ -729,12 +730,96 @@ describe('0144 employee salary migration', () => {
     await save(TM, LOC, 735, TODAY);
     await as('authenticated', MGR);
     await expect(save(TM, LOC, 800, TODAY)).rejects.toThrow(/permission denied/);
-    for (const unplaced of [SUPER, GENM, BRAND, FBC, SM]) {
+    for (const unplaced of [GENM, BRAND, FBC, SM]) {
       await as('authenticated', unplaced);
       await expect(save(TM, LOC, 800, TODAY)).rejects.toThrow(/permission denied/);
     }
     await as('authenticated', OA);
     await end(OA2, addDays(TODAY, 1));
+  });
+
+  it('super_admin (NO org_admin role, NO user_locations rows) sits at the top: sees and manages every wage and salary everywhere', async () => {
+    await wipe();
+    const SUPER2 = U(30);
+    await asOwner();
+    await db.exec(`
+      INSERT INTO profiles(id, full_name) VALUES ('${SUPER2}', 'Sol Super');
+      INSERT INTO user_roles VALUES ('${SUPER2}', 'super_admin');
+      INSERT INTO wage_history(user_id, hourly_wage, effective_date) VALUES ('${SUPER2}', 80, '2026-01-01');`);
+    expect((await q(`SELECT count(*)::int AS n FROM user_locations WHERE user_id = '${SUPER2}'`))[0].n).toBe(0);
+    expect((await q(`SELECT count(*)::int AS n FROM user_roles WHERE user_id = '${SUPER2}' AND role <> 'super_admin'`))[0].n).toBe(0);
+    expect((await q(`SELECT public._wage_ladder_rank('super_admin') AS a, public._wage_ladder_rank('org_admin') AS b, public._wage_ladder_rank_of('${SUPER2}') AS c`))[0])
+      .toEqual({ a: 5, b: 5, c: 5 });
+
+    // hourly wages: batch + single, with a store, without, and at another org's store (LOCX)
+    await as('authenticated', SUPER2);
+    for (const loc of [LOC, LOCX, null]) {
+      const rows = await q<{ user_id: string; hourly_wage: string }>(
+        `SELECT user_id, hourly_wage FROM public.get_current_wages_batch($1::uuid[], $2::date, $3::uuid)`, [[...TARGETS, SUPER2], TODAY, loc]);
+      const got = Object.fromEntries(rows.map((r) => [r.user_id, Number(r.hourly_wage)]));
+      expect({ loc, got }).toEqual({ loc, got: Object.fromEntries([...TARGETS, SUPER2].map((t) => [t, t === SUPER2 ? 80 : (WAGE[t] ?? 15)])) });
+    }
+    for (const t of [...TARGETS, SUPER2]) {
+      const v = num((await q(`SELECT public.get_current_wage($1::uuid, $2::date, $3::uuid) AS v`, [t, TODAY, LOCX]))[0].v);
+      expect({ t, v }).toEqual({ t, v: t === SUPER2 ? 80 : (WAGE[t] ?? 15) });
+    }
+    expect((await q<{ n: number }>(`SELECT count(DISTINCT user_id)::int AS n FROM wage_history`))[0].n).toBe(Object.keys(WAGE).length + 1);
+
+    // salaries: set one at a store the super admin has no user_locations row for, read all, end some
+    await save(OAX, LOCX, 1400, TODAY); // OAX works only at LOCX (another org's store)
+    await save(TM, LOC, 700, TODAY);
+    await save(ADMIN2, LOC, 1400, TODAY);
+    expect((await q(`SELECT user_id FROM employee_salary ORDER BY user_id`)).map((r) => r.user_id)).toEqual([TM, ADMIN2, OAX].sort());
+    expect((await q(`SELECT 1 FROM employee_salary_split`)).length).toBe(3);
+    const lab = async (loc: string) => (await q(`SELECT salary_dollars AS s, salaried_user_ids AS u FROM public.get_salary_labor('${loc}', '${TODAY}', '${TODAY}')`))[0];
+    const lx = await lab(LOCX);
+    expect({ s: Number(lx.s), u: lx.u }).toEqual({ s: 200, u: [OAX] });
+    const l1 = await lab(LOC);
+    expect({ s: Number(l1.s), u: [...l1.u].sort() }).toEqual({ s: 300, u: [TM, ADMIN2].sort() });
+    expect((await end(TM, addDays(TODAY, 1))).rows[0].n).toBe(1);
+    await end(OAX, addDays(TODAY, 1));
+    expect((await q(`SELECT effective_to::text AS e FROM employee_salary WHERE user_id = '${OAX}'`))[0].e).toBe(addDays(TODAY, 1));
+    await as('service_role');
+    expect(await salary(LOCX, TODAY)).toBe(200); // the server number never depends on who is looking
+
+    // same person without the super_admin role (general_manager, unplaced): none of it works (so the above is not passing by accident)
+    await asOwner();
+    await db.exec(`DELETE FROM user_roles WHERE user_id = '${SUPER2}'; INSERT INTO user_roles VALUES ('${SUPER2}', 'general_manager');`);
+    await as('authenticated', SUPER2);
+    expect(num((await q(`SELECT public.get_current_wage('${TM}', '${TODAY}', '${LOC}') AS v`))[0].v)).toBe(15);
+    expect((await q(`SELECT 1 FROM employee_salary`)).length).toBe(0);
+    await expect(save(ADMIN2, LOC, 1500, TODAY)).rejects.toThrow(/permission denied/);
+    await asOwner();
+    await db.exec(`DELETE FROM wage_history WHERE user_id = '${SUPER2}'; DELETE FROM user_roles WHERE user_id = '${SUPER2}'; DELETE FROM profiles WHERE id = '${SUPER2}'`);
+    await wipe();
+  });
+
+  it('a super_admin TARGET is visible only as the ladder allows: super_admin and org_admin (shared store) yes; admin, manager, shift manager, team member no', async () => {
+    await wipe();
+    await as('authenticated', OA);
+    await save(SUPER, LOC, 3500, TODAY); // org admin (shared store LOC) may set a super admin's salary
+    const wantYes = [SUPER, OA, OA2];
+    const wantNo = [ADMIN, ADMIN2, MGR, MULTI, SHM, TM, GM, GENM, BRAND, FBC, SM, OAX];
+    for (const viewer of [...wantYes, ...wantNo]) {
+      await as('authenticated', viewer);
+      const yes = wantYes.includes(viewer);
+      const hide = viewer === SM ? 17 : 15;
+      const w = num((await q(`SELECT public.get_current_wage('${SUPER}', '${TODAY}', '${LOC}') AS v`))[0].v);
+      expect({ viewer, w }).toEqual({ viewer, w: yes ? 70 : hide });
+      const b = (await q(`SELECT hourly_wage FROM public.get_current_wages_batch(ARRAY['${SUPER}']::uuid[], '${TODAY}', '${LOC}')`))[0].hourly_wage;
+      expect({ viewer, b: Number(b) }).toEqual({ viewer, b: yes ? 70 : hide });
+      expect({ viewer, can: (await q(`SELECT public.can_view_employee_wage('${SUPER}', '${LOC}') AS c`))[0].c }).toEqual({ viewer, can: yes });
+      expect({ viewer, hist: (await q(`SELECT 1 FROM wage_history WHERE user_id = '${SUPER}'`)).length > 0 }).toEqual({ viewer, hist: yes });
+      expect({ viewer, sal: (await q(`SELECT 1 FROM employee_salary WHERE user_id = '${SUPER}'`)).length }).toEqual({ viewer, sal: yes ? 1 : 0 });
+    }
+    // store-scoped: an org admin who does not share a store with the super admin still can't see them
+    await as('service_role');
+    expect((await q(`SELECT public._can_view_employee_wage('${OAX}', '${SUPER}', NULL) AS a, public._can_view_employee_wage('${OA}', '${SUPER}', '${LOCX}') AS b`))[0]).toEqual({ a: false, b: false });
+    // an admin can't change a super admin's salary
+    await as('authenticated', ADMIN);
+    await expect(end(SUPER, addDays(TODAY, 1))).rejects.toThrow(/permission denied/);
+    await expect(save(SUPER, LOC, 4000, TODAY)).rejects.toThrow(/permission denied/);
+    await wipe();
   });
 
   it('payroll_hours keeps its exact pre-0144 wage fallback; any other caller gets the ladder', async () => {
