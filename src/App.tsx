@@ -61,6 +61,7 @@ const Tasks = lazyWithRetry(() => import("./pages/Tasks"));
 const LogBook = lazyWithRetry(() => import("./pages/LogBook"));
 const Certifications = lazyWithRetry(() => import("./pages/Certifications"));
 const Alerts = lazyWithRetry(() => import("./pages/Alerts"));
+const MyAlerts = lazyWithRetry(() => import("./pages/MyAlerts"));
 const LocationProfile = lazyWithRetry(() => import("./pages/LocationProfile"));
 const FontPreviewPage = lazyWithRetry(() => import("./pages/FontPreviewPage"));
 const DashboardPreview = lazyWithRetry(() => import("./pages/DashboardPreview"));
@@ -270,6 +271,7 @@ const AppContent = () => {
         <Route path="/brand/:brandId/inventory/auto-deploy-log" element={<ProtectedRoute><BrandAutoDeployLog /></ProtectedRoute>} />
         <Route path="/certifications" element={<ProtectedRoute><Certifications /></ProtectedRoute>} />
         <Route path="/alerts" element={<ProtectedRoute><Alerts /></ProtectedRoute>} />
+        <Route path="/my-alerts" element={<ProtectedRoute><MyAlerts /></ProtectedRoute>} />
         <Route path="/font-preview" element={<ProtectedRoute><FontPreviewPage /></ProtectedRoute>} />
         <Route path="/dashboard-preview" element={<DashboardPreview />} />
         <Route path="/dashboard-preview-restaurant" element={<DashboardPreviewRestaurant />} />

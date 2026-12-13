@@ -54,6 +54,30 @@ export const PULSE_KEYS = new Set(['day_part_pulse', 'hourly_sales_pulse']);
 
 const FLOOR_ROLES = new Set(['team_member', 'shift_manager', 'shift_manager_in_training']);
 
+/** Do-not-disturb ("off-the-clock") rule, California: alerts that ask the person to DO something are held
+ *  (not pushed, not emailed) while they are not clocked in. Held alerts go to the person's alerts list instead.
+ *  Matches by the exact sent type (not settingsKey), so up-for-grabs offers (shift_offer 'offered') stay safe. */
+export const DND_BLOCKED_TYPES = new Set([
+  // task / checklist alerts
+  'overdue_checklists', 'overdue_checklist', 'monthly_checklist', 'checklist_nudge',
+  'task_assigned', 'alarm_task', 'quick_task', 'quick_nudge', 'qr_task_report',
+  // things to read / sign / approve / check
+  'read_and_sign', 'training_approval', 'equipment_check', 'employee_write_up', 'logbook_employee_write_up',
+  'announcement_reminder', 'unread_announcement',
+  // chat (cannot tell what kind of message it is) and hiring paperwork
+  'chat_messages', 'hiring_message', 'hiring_doc_uploaded',
+]);
+
+/** Roles never held by DND: the owner's own roles. */
+export const DND_EXEMPT_ROLES = new Set(['org_admin', 'super_admin']);
+
+/** True when this exact alert is one DND may hold. A manager approving a claimed shift is blocked; offers are not. */
+export function isDndBlocked(type: string, data?: Record<string, unknown> | null): boolean {
+  if (DND_BLOCKED_TYPES.has(type)) return true;
+  const kind = data?.kind;
+  return (type === 'shift_approvals' || type === 'shift_offer') && (data?.type === 'shift_offer' || type === 'shift_offer') && kind === 'claimed';
+}
+
 export const isLocked = (type: string) => LOCKED_KEYS.has(settingsKey(type));
 
 /** Role default for "From home" when no saved role row exists. */
@@ -80,12 +104,20 @@ export type GateInput = {
   teamMemberViewSales?: boolean;
   /** null = unknown (no store on the alert, or the lookup failed): the clock check is skipped. */
   clockedIn: boolean | null;
+  /** DND is switched on for this person's role in their organization. */
+  dndOn?: boolean;
+  /** The alert's data payload (only its `type`/`kind` are read). */
+  data?: Record<string, unknown> | null;
 };
 
 export type GateResult = { send: boolean; reason: string };
 
 export function gateRecipient(i: GateInput): GateResult {
   const key = settingsKey(i.type);
+  // Off the clock (or can't tell) + DND on + a blocked kind of alert: hold it for the alerts list. Overrides "locked".
+  if (i.dndOn && !DND_EXEMPT_ROLES.has(i.role || '') && isDndBlocked(i.type, i.data) && i.clockedIn !== true) {
+    return { send: false, reason: 'dnd_held' };
+  }
   if (LOCKED_KEYS.has(key)) return { send: true, reason: 'locked' };
   if (PULSE_KEYS.has(key) && !roleCanSeeSales(i.role, !!i.teamMemberViewSales)) return { send: false, reason: 'no_view_sales' };
   const enabled = i.userPush ?? i.roleEnabled ?? true;

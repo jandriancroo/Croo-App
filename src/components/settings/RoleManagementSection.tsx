@@ -3,7 +3,9 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Shield, User, Bell } from 'lucide-react';
+import { Shield, User, Bell, Info } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { useUserRole } from '@/hooks/useUserRole';
 import { Checkbox } from '@/components/ui/checkbox';
 import { isLogbookNotificationType } from '@/lib/logbookNotificationTypes';
 
@@ -37,6 +39,9 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
   const [loading, setLoading] = useState(true);
   const [selectedRole, setSelectedRole] = useState<AppRole>('org_admin');
   const [savingId, setSavingId] = useState<string | null>(null);
+  // Off-the-clock mode (DND), per role. No row = off. Only org admins / super admins can change it (RLS enforces).
+  const { isOrgAdmin } = useUserRole();
+  const [dndRoles, setDndRoles] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     fetchData();
@@ -68,6 +73,9 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
       if (permRes.error) throw permRes.error;
       if (notifRes.error) throw notifRes.error;
 
+      const { data: dndRows } = await (supabase as any)
+        .from('role_dnd_settings').select('role, enabled').eq('organization_id', organizationId);
+      setDndRoles(Object.fromEntries((dndRows || []).map((r: any) => [r.role, !!r.enabled])));
       setPermissions((permRes.data || []) as RolePermission[]);
       setNotifications((notifRes.data || []) as NotificationSetting[]);
     } catch (error: any) {
@@ -121,6 +129,24 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
     } catch (error: any) {
       console.error('Error updating notification:', error);
       toast.error('Failed to update notification setting');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleDndToggle = async (role: string, next: boolean) => {
+    if (!organizationId) return;
+    setSavingId(`dnd:${role}`);
+    try {
+      const { error } = await (supabase as any)
+        .from('role_dnd_settings')
+        .upsert({ organization_id: organizationId, role, enabled: next }, { onConflict: 'organization_id,role' });
+      if (error) throw error;
+      setDndRoles(prev => ({ ...prev, [role]: next }));
+      toast.success(next ? 'Do not disturb is on for this role' : 'Do not disturb is off for this role');
+    } catch (error: any) {
+      console.error('Error updating do-not-disturb:', error);
+      toast.error('Failed to update do not disturb');
     } finally {
       setSavingId(null);
     }
@@ -204,6 +230,29 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
             )}
           </div>
         </div>
+
+        {/* Off-the-clock mode: owner roles are never held, so no toggle for them */}
+        {selectedRole !== 'org_admin' && selectedRole !== 'super_admin' && (
+          <div className="border rounded-lg p-4 bg-muted/50" data-testid="dnd-role-card">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="font-semibold flex items-center gap-2">
+                <Shield className="h-4 w-4" />
+                Do not disturb when off the clock
+              </h4>
+              <Switch
+                checked={!!dndRoles[selectedRole]}
+                disabled={!isOrgAdmin || savingId === `dnd:${selectedRole}`}
+                onCheckedChange={(v) => handleDndToggle(selectedRole, v)}
+                aria-label={`Do not disturb for ${getRoleLabel(selectedRole)}`}
+              />
+            </div>
+            <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-background border px-2 py-0.5 text-xs text-muted-foreground">
+              <Info className="h-3 w-3" />
+              Holds alerts that ask for action when this role isn't clocked in
+            </p>
+            {!isOrgAdmin && <p className="mt-2 text-xs text-muted-foreground">Only your organization's owner can change this.</p>}
+          </div>
+        )}
 
         {/* Notifications Column */}
         <div className="border rounded-lg p-4 bg-muted/50">
