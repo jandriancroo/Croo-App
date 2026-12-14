@@ -8,21 +8,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, X, Plus, Trash2, Edit, Image, Cake, Sparkles, ArrowLeft, Eye, Calendar, Check, Crop } from "lucide-react";
+import { Upload, X, Plus, Cake, ArrowLeft, Eye, Crop } from "lucide-react";
 import { compressImage } from "@/utils/imageCompression";
-import { format, addDays, addHours } from "date-fns";
 
 import { ImageCropDialog } from "@/components/ImageCropDialog";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
-import { toISOStringInTimezone } from "@/utils/timezoneUtils";
-import { dateTimeInTimezone } from "@/lib/punchClockTheme";
+import { PunchClockThemeRow } from "@/components/punchclock/settings/PunchClockThemeRow";
+import { activeThemeId, buildScheduleWindow, themeTiming, type ScheduleDraft } from "@/lib/punchClockSettings";
 import { TabletModeToggle } from "@/components/punchclock/TabletModeToggle";
 
 interface ThemeSlide {
@@ -87,29 +85,23 @@ export default function PunchClockCustomization() {
   const fileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
   
   const [locationName, setLocationName] = useState("");
-  const [loading, setLoading] = useState(false);
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const [birthdayEventsEnabled, setBirthdayEventsEnabled] = useState(true);
+  const [birthdaySaving, setBirthdaySaving] = useState(false);
   const [uploading, setUploading] = useState<number | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [previewSlideIndex, setPreviewSlideIndex] = useState(0);
-  const [activeTab, setActiveTab] = useState<string>("themes");
 
-  // Themes list
+  // Themes list. The store's current theme is ONLY what location_settings saved
+  // (punch_clock_background_url) — never "first in list". Settings and themes load together so the
+  // Active marker can't race.
   const [themes, setThemes] = useState<PunchClockTheme[]>([]);
   const [themesLoading, setThemesLoading] = useState(true);
-  const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
-  const [savedThemeId, setSavedThemeId] = useState<string | null>(null);
-  
-  // Timing settings for selected theme (in Themes tab)
-  const [timingMode, setTimingMode] = useState<"always" | "scheduled">("always");
-  const [timingStartDate, setTimingStartDate] = useState("");
-  const [timingStartTime, setTimingStartTime] = useState("00:00");
-  const [timingEndDate, setTimingEndDate] = useState("");
-  const [timingEndTime, setTimingEndTime] = useState("23:59");
-  const [timingDuration, setTimingDuration] = useState<string>("custom");
-  
-  // Theme editor state (Edit tab)
+  const [savedValue, setSavedValue] = useState<string | null>(null);
+  const [savingThemeId, setSavingThemeId] = useState<string | null>(null);
+  const activeId = activeThemeId(savedValue, themes);
+
+  // Theme editor state (edit dialog)
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTheme, setEditingTheme] = useState<PunchClockTheme | null>(null);
   
@@ -129,8 +121,7 @@ export default function PunchClockCustomization() {
   useEffect(() => {
     if (locationId) {
       fetchLocation();
-      fetchSettings();
-      fetchThemes();
+      loadAll();
     }
   }, [locationId]);
 
@@ -145,25 +136,26 @@ export default function PunchClockCustomization() {
 
   const fetchSettings = async () => {
     if (!locationId) return;
-
-    try {
-      const { data, error } = await supabase
-        .from("location_settings")
-        .select("id, punch_clock_background_url, birthday_events_enabled")
-        .eq("location_id", locationId)
-        .maybeSingle();
-
-      if (error) throw error;
-
-      if (data) {
-        setSettingsId(data.id);
-        setBirthdayEventsEnabled(data.birthday_events_enabled ?? true);
-        if (data.punch_clock_background_url) {
-          setSavedThemeId(data.punch_clock_background_url);
-        }
-      }
-    } catch (error) {
+    const { data, error } = await supabase
+      .from("location_settings")
+      .select("id, punch_clock_background_url, birthday_events_enabled")
+      .eq("location_id", locationId)
+      .maybeSingle();
+    if (error) {
       console.error("Error fetching settings:", error);
+      return;
+    }
+    setSettingsId(data?.id ?? null);
+    setBirthdayEventsEnabled(data?.birthday_events_enabled ?? true);
+    setSavedValue(data?.punch_clock_background_url ?? null);
+  };
+
+  const loadAll = async () => {
+    setThemesLoading(true);
+    try {
+      await Promise.all([fetchSettings(), fetchThemes()]);
+    } finally {
+      setThemesLoading(false);
     }
   };
 
@@ -225,57 +217,9 @@ export default function PunchClockCustomization() {
       
       setThemes(formattedThemes);
       
-      // Auto-select the saved theme or first theme
-      if (formattedThemes.length > 0 && !selectedThemeId) {
-        const toSelect = savedThemeId && formattedThemes.find(t => t.id === savedThemeId)
-          ? savedThemeId
-          : formattedThemes[0].id;
-        setSelectedThemeId(toSelect);
-        loadTimingFromTheme(formattedThemes.find(t => t.id === toSelect));
-      }
     } catch (error) {
       console.error("Error fetching themes:", error);
-    } finally {
-      setThemesLoading(false);
     }
-  };
-
-  const loadTimingFromTheme = (theme: PunchClockTheme | undefined) => {
-    if (!theme) return;
-    
-    const start = theme.start_at ? new Date(theme.start_at) : null;
-    const end = theme.end_at ? new Date(theme.end_at) : null;
-    
-    // "Always" = no window. Legacy rows may still carry the old 2000-2099
-    // sentinel window, so keep reading those as "always" too.
-    const isAlways = (!start || !end) ||
-      (start.getFullYear() <= 2001 && end.getFullYear() >= 2098);
-    
-    if (isAlways) {
-      setTimingMode("always");
-      setTimingStartDate("");
-      setTimingEndDate("");
-    } else if (start && end) {
-      setTimingMode("scheduled");
-      const s = dateTimeInTimezone(theme.start_at!, storeTimezone);
-      const e = dateTimeInTimezone(theme.end_at!, storeTimezone);
-      setTimingStartDate(s.date);
-      setTimingStartTime(s.time);
-      setTimingEndDate(e.date);
-      setTimingEndTime(e.time);
-    }
-  };
-
-  // The store's time zone can arrive after the themes; re-read the selected theme's window in it.
-  useEffect(() => {
-    if (selectedThemeId) loadTimingFromTheme(themes.find(t => t.id === selectedThemeId));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storeTimezone]);
-
-  const handleThemeSelect = (themeId: string) => {
-    setSelectedThemeId(themeId);
-    const theme = themes.find(t => t.id === themeId);
-    loadTimingFromTheme(theme);
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, slideIndex: number) => {
@@ -333,131 +277,150 @@ export default function PunchClockCustomization() {
     setCropDialogOpen(true);
   };
 
-  const handleApplyTheme = async () => {
-    if (!locationId || !selectedThemeId) return;
-    
-    setLoading(true);
+  // ---- Instant saves (no Apply button). Every save checks the error AND that a row changed, and
+  // never says success when it failed. RLS decides who may write.
+  const fail = (title: string, description?: string) => toast({ title, description, variant: "destructive" });
+
+  /** Write location_settings fields for this store; true only when a row really changed. */
+  const saveSettings = async (fields: Record<string, unknown>): Promise<boolean> => {
+    if (!locationId) return false;
+    const payload = { ...fields, updated_at: new Date().toISOString() };
+    if (settingsId) {
+      const { data, error } = await supabase
+        .from("location_settings")
+        .update(payload)
+        .eq("location_id", locationId)
+        .select("id");
+      if (error) throw error;
+      return (data?.length ?? 0) > 0;
+    }
+    const { data, error } = await supabase
+      .from("location_settings")
+      .insert({ location_id: locationId, ...payload })
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (data?.id) setSettingsId(data.id);
+    return !!data?.id;
+  };
+
+  /** Update one theme row's window; true only when the row really changed. */
+  const saveThemeWindow = async (themeId: string, start_at: string | null, end_at: string | null): Promise<boolean> => {
+    const { data, error } = await supabase
+      .from("punch_clock_templates")
+      .update({ start_at, end_at })
+      .eq("id", themeId)
+      .select("id");
+    if (error) throw error;
+    return (data?.length ?? 0) > 0;
+  };
+
+  // Tap a row = make it the store's saved theme. Only Always Active themes can be the saved theme;
+  // a scheduled theme is a temporary takeover and never overwrites it (theme wiring fix 2).
+  const handleSelectTheme = async (theme: PunchClockTheme) => {
+    if (theme.id === activeId || savingThemeId) return;
+    if (themeTiming(theme) === "scheduled") {
+      toast({ title: "This theme is scheduled", description: "It shows during its dates. Set it to Always Active to make it the store's theme." });
+      return;
+    }
+    setSavingThemeId(theme.id);
     try {
-      // Update timing on the theme itself.
-      // "Always" stores NO window (null/null) — the tablet then uses this theme
-      // as the location default. A real window only ever means a limited-time
-      // takeover.
-      let startAt: string | null = null;
-      let endAt: string | null = null;
-      
-      if (timingMode !== "always") {
-        if (!timingStartDate || !timingEndDate) {
-          toast({ title: "Please set start and end dates", variant: "destructive" });
-          setLoading(false);
-          return;
-        }
-        startAt = toISOStringInTimezone(timingStartDate, timingStartTime, storeTimezone);
-        endAt = toISOStringInTimezone(timingEndDate, timingEndTime, storeTimezone);
-
-        if (new Date(endAt) <= new Date(startAt)) {
-          toast({ title: "End date must be after the start date", variant: "destructive" });
-          setLoading(false);
-          return;
-        }
-
-        // Block a scheduled window that collides with another scheduled theme
-        // at this location — overlapping takeovers are ambiguous on the floor.
-        const { data: clashes } = await supabase
-          .from("punch_clock_templates")
-          .select("name, start_at, end_at")
-          .eq("location_id", locationId)
-          .eq("is_active", true)
-          .neq("id", selectedThemeId)
-          .not("start_at", "is", null)
-          .not("end_at", "is", null)
-          .lt("start_at", endAt)
-          .gt("end_at", startAt);
-
-        if (clashes && clashes.length > 0) {
-          toast({
-            title: `Those dates overlap "${clashes[0].name}"`,
-            description: "Pick dates that don't clash, or set the other theme to Always.",
-            variant: "destructive",
-          });
-          setLoading(false);
-          return;
-        }
-      }
-      
-      // Update theme timing
-      const { error: timingError } = await supabase
-        .from("punch_clock_templates")
-        .update({ start_at: startAt, end_at: endAt })
-        .eq("id", selectedThemeId);
-      if (timingError) throw timingError;
-
-      // "Always" = this theme becomes the store's saved default.
-      // "Scheduled" = a temporary takeover only: the saved default is NOT overwritten, so the
-      // punch clock goes back to it by itself when the window ends (theme wiring fix 2).
-      const isScheduled = timingMode !== "always";
-      const settingsData = {
-        ...(isScheduled ? {} : { punch_clock_background_url: selectedThemeId }),
-        birthday_events_enabled: birthdayEventsEnabled,
-        updated_at: new Date().toISOString(),
-      };
-
-      if (settingsId) {
-        const { error } = await supabase
-          .from("location_settings")
-          .update(settingsData)
-          .eq("location_id", locationId);
-        if (error) throw error;
-      } else {
-        const { data, error } = await supabase
-          .from("location_settings")
-          .insert({ location_id: locationId, ...settingsData })
-          .select()
-          .single();
-        if (error) throw error;
-        setSettingsId(data.id);
-      }
-
-      if (isScheduled) {
-        toast({
-          title: "Theme scheduled",
-          description: "It shows on the punch clock during its dates, then the store's saved theme comes back.",
-        });
-      } else {
-        setSavedThemeId(selectedThemeId);
-        toast({ title: "Theme applied!" });
-      }
-      fetchThemes();
+      const ok = await saveSettings({ punch_clock_background_url: theme.id });
+      if (!ok) return fail("Couldn't change the theme", "Nothing was saved. You may not have access to this store's settings.");
+      setSavedValue(theme.id);
+      toast({ title: "Theme updated", description: theme.name + " is now on the punch clock." });
     } catch (error) {
-      console.error("Error applying theme:", error);
-      toast({ title: "Failed to apply theme", variant: "destructive" });
+      console.error("Error selecting theme:", error);
+      fail("Couldn't change the theme");
     } finally {
-      setLoading(false);
+      setSavingThemeId(null);
     }
   };
 
-  const handleDurationChange = (duration: string) => {
-    setTimingDuration(duration);
-    
-    if (duration !== "custom" && timingStartDate && timingStartTime) {
-      const startDateTime = new Date(`${timingStartDate}T${timingStartTime}`);
-      let endDateTime: Date;
-      
-      switch (duration) {
-        case "24h":
-          endDateTime = addHours(startDateTime, 24);
-          break;
-        case "3d":
-          endDateTime = addDays(startDateTime, 3);
-          break;
-        case "5d":
-          endDateTime = addDays(startDateTime, 5);
-          break;
-        default:
-          return;
+  const handleSetAlways = async (theme: PunchClockTheme) => {
+    if (savingThemeId) return;
+    setSavingThemeId(theme.id);
+    try {
+      const ok = await saveThemeWindow(theme.id, null, null);
+      if (!ok) return fail("Couldn't change the timing", "Nothing was saved.");
+      setThemes(prev => prev.map(t => t.id === theme.id ? { ...t, start_at: null, end_at: null } : t));
+      toast({ title: "Set to Always Active" });
+    } catch (error) {
+      console.error("Error saving timing:", error);
+      fail("Couldn't change the timing");
+    } finally {
+      setSavingThemeId(null);
+    }
+  };
+
+  // The store's current theme can't be scheduled: when the dates ended there would be nothing to go back to.
+  const canSchedule = (theme: PunchClockTheme) => {
+    if (theme.id !== activeId) return true;
+    toast({ title: "This is the store's current theme", description: "Pick a different theme first, then schedule this one." });
+    return false;
+  };
+
+  const handleSaveSchedule = async (theme: PunchClockTheme, draft: ScheduleDraft): Promise<boolean> => {
+    if (!locationId) return false;
+    const win = buildScheduleWindow(draft, storeTimezone);
+    if (win.ok === false) {
+      fail(win.error);
+      return false;
+    }
+    setSavingThemeId(theme.id);
+    try {
+      // Block a window that collides with another scheduled theme at this store —
+      // overlapping takeovers are ambiguous on the floor.
+      const { data: clashes, error: clashError } = await supabase
+        .from("punch_clock_templates")
+        .select("name, start_at, end_at")
+        .eq("location_id", locationId)
+        .eq("is_active", true)
+        .neq("id", theme.id)
+        .not("start_at", "is", null)
+        .not("end_at", "is", null)
+        .lt("start_at", win.end_at)
+        .gt("end_at", win.start_at);
+      if (clashError) throw clashError;
+      if (clashes && clashes.length > 0) {
+        fail('Those dates overlap "' + clashes[0].name + '"', "Pick dates that don't clash, or set the other theme to Always Active.");
+        return false;
       }
-      
-      setTimingEndDate(format(endDateTime, "yyyy-MM-dd"));
-      setTimingEndTime(format(endDateTime, "HH:mm"));
+      const ok = await saveThemeWindow(theme.id, win.start_at, win.end_at);
+      if (!ok) {
+        fail("Couldn't save the schedule", "Nothing was saved.");
+        return false;
+      }
+      setThemes(prev => prev.map(t => t.id === theme.id ? { ...t, start_at: win.start_at, end_at: win.end_at } : t));
+      toast({ title: "Theme scheduled", description: "It shows on the punch clock during its dates, then the store's saved theme comes back." });
+      return true;
+    } catch (error) {
+      console.error("Error saving schedule:", error);
+      fail("Couldn't save the schedule");
+      return false;
+    } finally {
+      setSavingThemeId(null);
+    }
+  };
+
+  // Birthday Events: one store-wide switch, saved on its own.
+  const handleBirthdayToggle = async (next: boolean) => {
+    const prev = birthdayEventsEnabled;
+    setBirthdayEventsEnabled(next);
+    setBirthdaySaving(true);
+    try {
+      const ok = await saveSettings({ birthday_events_enabled: next });
+      if (!ok) {
+        setBirthdayEventsEnabled(prev);
+        return fail("Couldn't save Birthday Events", "Nothing was saved.");
+      }
+      toast({ title: next ? "Birthday Events on" : "Birthday Events off" });
+    } catch (error) {
+      console.error("Error saving birthday events:", error);
+      setBirthdayEventsEnabled(prev);
+      fail("Couldn't save Birthday Events");
+    } finally {
+      setBirthdaySaving(false);
     }
   };
 
@@ -580,22 +543,21 @@ export default function PunchClockCustomization() {
     if (!confirm("Delete this theme?")) return;
 
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("punch_clock_templates")
         .delete()
-        .eq("id", id);
+        .eq("id", id)
+        .select("id");
 
       if (error) throw error;
-      
-      if (selectedThemeId === id) {
-        setSelectedThemeId(themes.find(t => t.id !== id)?.id || null);
-      }
-      if (savedThemeId === id) {
-        setSavedThemeId(null);
+      if (!data?.length) {
+        toast({ title: "Failed to delete theme", description: "Nothing was deleted.", variant: "destructive" });
+        return;
       }
       
+      setThemes(prev => prev.filter(t => t.id !== id));
       toast({ title: "Theme deleted" });
-      fetchThemes();
+      loadAll();
     } catch (error) {
       console.error("Error deleting theme:", error);
       toast({ title: "Failed to delete theme", variant: "destructive" });
@@ -604,7 +566,7 @@ export default function PunchClockCustomization() {
 
   // Get preview data based on current selection
   const getPreviewData = () => {
-    const theme = themes.find(t => t.id === selectedThemeId);
+    const theme = themes.find(t => t.id === activeId);
     if (theme) {
       const validUrls = theme.background_urls.filter(url => url && url.trim() !== "");
       const slideCount = Math.max(validUrls.length, theme.overlay_texts.length, 1);
@@ -654,272 +616,79 @@ export default function PunchClockCustomization() {
           }
           subtitle={<>{locationName} • Customize how the punch clock looks for employees</>}
           action={
-            <Button variant="outline" onClick={() => setShowPreview(true)} disabled={!selectedThemeId}>
+            <Button variant="outline" onClick={() => setShowPreview(true)} disabled={!activeId}>
               <Eye className="h-4 w-4 mr-2" />
               Preview
             </Button>
           }
         >Punch clock settings</PageTitle>
 
-        {/* Tablet mode (shared tablet sign-in) — own component, above the theme list */}
+        {/* 1. Tablet mode — the tablet sign-in ship's own toggle (org-admin only, audit-logged); this page doesn't own it */}
         <TabletModeToggle locationId={locationId} />
 
-        {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="themes">Themes</TabsTrigger>
-            <TabsTrigger value="edit">Edit</TabsTrigger>
-          </TabsList>
+        {/* 2. One merged Themes list */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Themes</CardTitle>
+            <CardDescription>Tap a theme to use it on the punch clock</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {themesLoading ? (
+              <p className="text-sm text-muted-foreground">Loading themes...</p>
+            ) : themes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No themes yet. Create your first theme.</p>
+            ) : (
+              themes.map((theme) => (
+                <PunchClockThemeRow
+                  key={theme.id}
+                  theme={theme}
+                  active={theme.id === activeId}
+                  timezone={storeTimezone}
+                  busy={savingThemeId !== null}
+                  onSelect={() => handleSelectTheme(theme)}
+                  onAlways={() => handleSetAlways(theme)}
+                  canSchedule={() => canSchedule(theme)}
+                  onSaveSchedule={(draft) => handleSaveSchedule(theme, draft)}
+                  onEdit={() => openEditDialog(theme)}
+                  onDelete={() => handleDeleteTheme(theme.id)}
+                />
+              ))
+            )}
 
-          {/* Themes Tab - Select and Apply */}
-          <TabsContent value="themes" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Select Theme</CardTitle>
-                <CardDescription>
-                  Choose a theme and set when it should be active
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                {themesLoading ? (
-                  <p className="text-sm text-muted-foreground">Loading themes...</p>
-                ) : themes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No themes yet. Go to Edit tab to create one.</p>
-                ) : (
-                  <>
-                    {/* Theme Grid */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {themes.map((theme) => (
-                        <div
-                          key={theme.id}
-                          onClick={() => handleThemeSelect(theme.id)}
-                          className={`relative cursor-pointer rounded-lg border-2 transition-all overflow-hidden ${
-                            selectedThemeId === theme.id 
-                              ? "border-primary ring-2 ring-primary/20" 
-                              : "border-border hover:border-primary/50"
-                          }`}
-                        >
-                          {/* Thumbnail */}
-                          <div
-                            className="aspect-video bg-cover bg-center"
-                            style={{ 
-                              backgroundImage: theme.background_urls[0] 
-                                ? `url(${theme.background_urls[0]})` 
-                                : 'linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary)/0.7) 100%)'
-                            }}
-                          >
-                            <div className="absolute inset-0 bg-black/30" />
-                          </div>
-                          
-                          {/* Name */}
-                          <div className="p-2 bg-card">
-                            <p className="text-sm font-medium truncate">{theme.name}</p>
-                            {theme.background_urls.length > 1 && (
-                              <p className="text-xs text-muted-foreground">
-                                {theme.background_urls.length} slides
-                              </p>
-                            )}
-                          </div>
-                          
-                          {/* Active badge */}
-                          {savedThemeId === theme.id && (
-                            <div className="absolute top-2 right-2 bg-green-500 text-white text-xs px-2 py-0.5 rounded-full flex items-center gap-1">
-                              <Check className="h-3 w-3" />
-                              Active
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+            {/* 3. New theme */}
+            <button
+              type="button"
+              onClick={openCreateDialog}
+              className="w-full flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/40 py-3 text-sm font-medium text-primary hover:bg-primary/5 transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              New theme
+            </button>
+          </CardContent>
+        </Card>
 
-                    {/* Timing Settings */}
-                    {selectedThemeId && (
-                      <div className="space-y-4 p-4 rounded-lg bg-muted/30">
-                        <Label className="text-base font-medium">Timing</Label>
-                        
-                        <div className="flex gap-2">
-                          <Button
-                            variant={timingMode === "always" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setTimingMode("always")}
-                          >
-                            Always Active
-                          </Button>
-                          <Button
-                            variant={timingMode === "scheduled" ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => setTimingMode("scheduled")}
-                          >
-                            <Calendar className="h-4 w-4 mr-1" />
-                            Scheduled
-                          </Button>
-                        </div>
-
-                        {timingMode === "scheduled" && (
-                          <div className="space-y-3 pl-4 border-l-2 border-primary/30">
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="space-y-1">
-                                <Label className="text-xs">Start Date</Label>
-                                <Input
-                                  type="date"
-                                  value={timingStartDate}
-                                  onChange={(e) => {
-                                    setTimingStartDate(e.target.value);
-                                    if (timingDuration !== "custom") handleDurationChange(timingDuration);
-                                  }}
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <Label className="text-xs">Start Time</Label>
-                                <Input
-                                  type="time"
-                                  value={timingStartTime}
-                                  onChange={(e) => {
-                                    setTimingStartTime(e.target.value);
-                                    if (timingDuration !== "custom") handleDurationChange(timingDuration);
-                                  }}
-                                />
-                              </div>
-                            </div>
-
-                            <div className="space-y-1">
-                              <Label className="text-xs">Duration</Label>
-                              <Select value={timingDuration} onValueChange={handleDurationChange}>
-                                <SelectTrigger>
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="24h">Next 24 hours</SelectItem>
-                                  <SelectItem value="3d">Next 3 days</SelectItem>
-                                  <SelectItem value="5d">Next 5 days</SelectItem>
-                                  <SelectItem value="custom">Custom end date</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="space-y-1">
-                                <Label className="text-xs">End Date</Label>
-                                <Input
-                                  type="date"
-                                  value={timingEndDate}
-                                  onChange={(e) => setTimingEndDate(e.target.value)}
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <Label className="text-xs">End Time</Label>
-                                <Input
-                                  type="time"
-                                  value={timingEndTime}
-                                  onChange={(e) => setTimingEndTime(e.target.value)}
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Birthday Events Toggle */}
-                    <div className="flex items-center justify-between p-4 rounded-lg bg-muted/30">
-                      <div className="flex items-center gap-3">
-                        <Cake className="h-5 w-5 text-primary" />
-                        <div>
-                          <Label>Birthday Events</Label>
-                          <p className="text-xs text-muted-foreground">
-                            Birthday messages override all themes when active
-                          </p>
-                        </div>
-                      </div>
-                      <Switch
-                        checked={birthdayEventsEnabled}
-                        onCheckedChange={setBirthdayEventsEnabled}
-                      />
-                    </div>
-
-                    {/* Apply Button */}
-                    <Button 
-                      onClick={handleApplyTheme} 
-                      disabled={loading || !selectedThemeId}
-                      className="w-full"
-                      size="lg"
-                    >
-                      {loading ? "Applying..." : "Apply Theme"}
-                    </Button>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Edit Tab - Create/Edit/Delete themes */}
-          <TabsContent value="edit" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <CardTitle>Manage Themes</CardTitle>
-                    <CardDescription>
-                      Create, edit, or delete themes
-                    </CardDescription>
-                  </div>
-                  <Button onClick={openCreateDialog} size="sm">
-                    <Plus className="h-4 w-4 mr-1" />
-                    New Theme
-                  </Button>
+        {/* 4. Birthday Events — store-wide, saved on its own */}
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between p-4 rounded-lg bg-muted/30">
+              <div className="flex items-center gap-3">
+                <Cake className="h-5 w-5 text-primary" />
+                <div>
+                  <Label htmlFor="birthday-events">Birthday Events</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Birthday messages override all themes when active
+                  </p>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {themesLoading ? (
-                  <p className="text-sm text-muted-foreground">Loading themes...</p>
-                ) : themes.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No themes yet. Create your first theme.</p>
-                ) : (
-                  themes.map((theme) => (
-                    <div
-                      key={theme.id}
-                      className="flex items-center gap-3 p-3 rounded-lg border bg-card"
-                    >
-                      {theme.background_urls[0] ? (
-                        <div
-                          className="w-20 h-12 rounded bg-cover bg-center flex-shrink-0"
-                          style={{ backgroundImage: `url(${theme.background_urls[0]})` }}
-                        />
-                      ) : (
-                        <div className="w-20 h-12 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                          <Image className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-medium truncate">{theme.name}</span>
-                          {theme.background_urls.length > 1 && (
-                            <span className="text-xs text-muted-foreground">
-                              ({theme.background_urls.length} slides)
-                            </span>
-                          )}
-                          {savedThemeId === theme.id && (
-                            <span className="text-xs px-2 py-0.5 rounded-full text-white bg-green-500">
-                              Active
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex gap-1">
-                        <Button size="icon-sm" variant="ghost" className="" onClick={() => openEditDialog(theme)}>
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button size="icon-sm" variant="ghost" className="" onClick={() => handleDeleteTheme(theme.id)}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+              </div>
+              <Switch
+                id="birthday-events"
+                checked={birthdayEventsEnabled}
+                disabled={birthdaySaving}
+                onCheckedChange={handleBirthdayToggle}
+              />
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Preview Dialog */}
