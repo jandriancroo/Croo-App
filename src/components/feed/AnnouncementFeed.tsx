@@ -6,6 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useAnnouncementFeed, type FeedPost } from '@/hooks/useAnnouncementFeed';
 import { useOpenShiftOffers } from '@/hooks/useOpenShiftOffers';
+import { useOptionalLocation } from '@/hooks/useLocation';
+import { announcementScopeLocations } from '@/lib/announcementLocations';
 import { PostCard } from './PostCard';
 import { PostComposer } from './PostComposer';
 
@@ -45,7 +47,15 @@ function useCurrentProfile(userId: string | null) {
 
 export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpenChange, focusPostId, onFocusPostHandled }: AnnouncementFeedProps = {}) {
   const { user } = useAuth();
-  const { isAdmin, isManager, isSuperAdmin, isShiftManager } = useUserRole();
+  const { isAdmin, isOrgAdmin, isManager, isSuperAdmin, isShiftManager } = useUserRole();
+  const locationCtx = useOptionalLocation();
+  const currentLocation = locationCtx?.currentLocation ?? null;
+  const myLocations = locationCtx?.locations;
+  // Locations row: admin tier only, capped to their own stores in this org (managers: current store only).
+  const composerLocations = useMemo(
+    () => announcementScopeLocations(myLocations ?? [], currentLocation, { isAdmin, isOrgAdmin, isSuperAdmin }),
+    [myLocations, currentLocation, isAdmin, isOrgAdmin, isSuperAdmin],
+  );
   const canAnnounce = isAdmin || isManager || isSuperAdmin;
   const canCreateBadges = isAdmin || isManager || isSuperAdmin;
   const canModerate = isAdmin || isSuperAdmin;
@@ -247,6 +257,8 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
         canCreateBadges={canCreateBadges}
         onSubmit={createPost}
         onCreateBadge={createBadge}
+        locationOptions={composerLocations}
+        currentLocationId={currentLocation?.id ?? null}
       />
 
 

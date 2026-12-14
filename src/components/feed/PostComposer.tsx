@@ -7,12 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Image as ImageIcon, X, Loader2, Pin, Paperclip, FileText, Plus, Megaphone } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useDuoSafeAutoFocus } from '@/hooks/useDuo';
 import { toast } from 'sonner';
 import type { FeedBadge, FeedChannel, FeedMedia } from '@/hooks/useAnnouncementFeed';
+import {
+  capToScope, clearAnnouncementLocations, defaultAnnouncementLocationIds, selectAllAnnouncementLocations,
+  toggleAnnouncementLocation, type ScopeLocation,
+} from '@/lib/announcementLocations';
 
 interface PostComposerProps {
   open: boolean;
@@ -30,13 +35,17 @@ interface PostComposerProps {
     badgeId: string | null;
     isAnnouncement: boolean;
     requireConfirm: boolean;
+    locationIds?: string[];
   }) => Promise<any>;
   onCreateBadge?: (input: { label: string; color?: string | null }) => Promise<any>;
+  /** Stores the poster may send to (announcementScopeLocations). More than one shows the Locations row. */
+  locationOptions?: ScopeLocation[];
+  currentLocationId?: string | null;
 }
 
 export function PostComposer({
   open, onOpenChange, channels, badges, canAnnounce, canCreateBadges,
-  onSubmit, onCreateBadge,
+  onSubmit, onCreateBadge, locationOptions = [], currentLocationId = null,
 }: PostComposerProps) {
   const duo = useDuo();
   const { user } = useAuth();
@@ -56,6 +65,9 @@ export function PostComposer({
   const [submitting, setSubmitting] = useState(false);
   const [badgeDialogOpen, setBadgeDialogOpen] = useState(false);
   const [newBadgeLabel, setNewBadgeLabel] = useState('');
+  const showLocations = !!currentLocationId && locationOptions.length > 1;
+  const [locationIds, setLocationIds] = useState<string[]>(() => defaultAnnouncementLocationIds(currentLocationId));
+  const allLocationsSelected = showLocations && locationIds.length === locationOptions.length;
   const defaultChannelId = channels.find(c => c.slug === 'all')?.id
     ?? channels.find(c => c.audience_type === 'everyone')?.id
     ?? null;
@@ -63,7 +75,13 @@ export function PostComposer({
   const reset = () => {
     setBody(''); setSubject(''); setMedia([]); setChannelId(defaultChannelId); setBadgeId(null);
     setIsAnnouncement(false); setPinned(false); setRequireConfirm(false);
+    setLocationIds(defaultAnnouncementLocationIds(currentLocationId));
   };
+
+  // New store or new scope: start again from just the current store.
+  useEffect(() => {
+    setLocationIds(defaultAnnouncementLocationIds(currentLocationId));
+  }, [currentLocationId, locationOptions.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,6 +139,9 @@ export function PostComposer({
         badgeId,
         isAnnouncement: canAnnounce ? isAnnouncement : false,
         requireConfirm: canAnnounce && isAnnouncement && requireConfirm,
+        ...(showLocations && currentLocationId
+          ? { locationIds: capToScope([currentLocationId, ...locationIds], locationOptions) }
+          : {}),
       });
       reset();
       onOpenChange(false);
@@ -270,6 +291,43 @@ export function PostComposer({
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {showLocations && currentLocationId && (
+                <div className="space-y-1.5" data-testid="composer-locations">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs uppercase tracking-wide text-muted-foreground">Locations</Label>
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-primary"
+                      onClick={() => setLocationIds(allLocationsSelected
+                        ? clearAnnouncementLocations(currentLocationId)
+                        : selectAllAnnouncementLocations(locationOptions))}
+                    >
+                      {allLocationsSelected ? 'Clear' : 'Select all'}
+                    </button>
+                  </div>
+                  <div className="rounded-lg border border-border divide-y divide-border">
+                    {locationOptions.map(l => {
+                      const isHome = l.id === currentLocationId;
+                      return (
+                        <label key={l.id} className="flex items-center gap-3 px-3 min-h-[44px] text-sm cursor-pointer">
+                          <Checkbox
+                            checked={isHome || locationIds.includes(l.id)}
+                            disabled={isHome}
+                            aria-label={l.name}
+                            onCheckedChange={() => setLocationIds(ids => toggleAnnouncementLocation(ids, l.id, locationOptions, currentLocationId))}
+                          />
+                          <span className="flex-1 min-w-0 truncate">{l.name}</span>
+                          {isHome && <span className="text-xs text-muted-foreground shrink-0">This store</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {locationIds.length > 1 && (
+                    <p className="text-xs text-muted-foreground">Sending to {locationIds.length} stores. Each person gets it once.</p>
+                  )}
                 </div>
               )}
 
