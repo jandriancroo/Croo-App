@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Off-the-clock mode (migration 0145): switch rules, alerts list privacy, on a real Postgres (PGlite).
+// Off-the-clock mode (migration 0142_off_the_clock_notifications): switch rules, alerts list privacy, on a real Postgres (PGlite).
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -11,13 +11,13 @@ const GM = '00000000-0000-0000-0000-0000000000a2';      // admin (Joey)
 const CREW = '00000000-0000-0000-0000-0000000000a3';    // team_member
 const OTHER_CREW = '00000000-0000-0000-0000-0000000000a4'; // team_member in another org
 
-const sql = readFileSync('drizzle/migrations/0145_dnd_mode.sql', 'utf8');
-const head = sql.slice(0, sql.indexOf('-- 3) shift offer alert now carries'));
-const seed = sql.slice(sql.indexOf('-- DDM Pizza: ON'));
+const sql = readFileSync('drizzle/migrations/0142_off_the_clock_notifications.sql', 'utf8');
+const head = sql.slice(0, sql.indexOf('CREATE OR REPLACE FUNCTION public._shift_offer_push'));
+const seed = sql.slice(sql.indexOf('INSERT INTO public.role_dnd_settings'));
 
 async function setup() {
   const db = new PGlite();
-  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated;
+  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
     CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
     GRANT USAGE ON SCHEMA auth TO authenticated; GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
