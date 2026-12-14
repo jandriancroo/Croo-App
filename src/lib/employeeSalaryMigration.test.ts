@@ -876,7 +876,7 @@ describe('0144 employee salary migration', () => {
     expect({ s: Number(lx.s), u: lx.u }).toEqual({ s: 200, u: [OAX] });
     const l1 = await lab(LOC);
     expect({ s: Number(l1.s), u: [...l1.u].sort() }).toEqual({ s: 300, u: [TM, ADMIN2].sort() });
-    expect((await end(TM, addDays(TODAY, 1))).rows[0].n).toBe(1);
+    expect(((await end(TM, addDays(TODAY, 1))).rows[0] as { n: number }).n).toBe(1);
     await end(OAX, addDays(TODAY, 1));
     expect((await q(`SELECT effective_to::text AS e FROM employee_salary WHERE user_id = '${OAX}'`))[0].e).toBe(addDays(TODAY, 1));
     await as('service_role');
