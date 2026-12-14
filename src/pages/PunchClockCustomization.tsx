@@ -659,7 +659,7 @@ export default function PunchClockCustomization() {
               Preview
             </Button>
           }
-        >Punch Clock Customization</PageTitle>
+        >Punch clock settings</PageTitle>
 
         {/* Tablet mode (shared tablet sign-in) — own component, above the theme list */}
         <TabletModeToggle locationId={locationId} />
