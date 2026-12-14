@@ -608,6 +608,43 @@ export type Database = {
           },
         ]
       }
+      announcement_post_locations: {
+        Row: {
+          audience_type: string
+          created_at: string
+          location_id: string
+          post_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience_type?: string
+          created_at?: string
+          location_id: string
+          post_id: string
+        }
+        Update: {
+          audience_type?: string
+          created_at?: string
+          location_id?: string
+          post_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcement_post_locations_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "announcement_post_locations_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "announcement_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       announcement_posts: {
         Row: {
           allow_comments: boolean
@@ -9710,6 +9747,8 @@ export type Database = {
           schedule_approval_roles: Database["public"]["Enums"]["app_role"][]
           short_staffed_threshold: number
           stations_enabled: boolean
+          tablet_mode_enabled: boolean
+          tablet_mode_min_pin_length: number
           team_member_sales_view_enabled: boolean
           time_off_cutoff_day: number
           time_off_cutoff_days_before: number
@@ -9753,6 +9792,8 @@ export type Database = {
           schedule_approval_roles?: Database["public"]["Enums"]["app_role"][]
           short_staffed_threshold?: number
           stations_enabled?: boolean
+          tablet_mode_enabled?: boolean
+          tablet_mode_min_pin_length?: number
           team_member_sales_view_enabled?: boolean
           time_off_cutoff_day?: number
           time_off_cutoff_days_before?: number
@@ -9795,6 +9836,8 @@ export type Database = {
           schedule_approval_roles?: Database["public"]["Enums"]["app_role"][]
           short_staffed_threshold?: number
           stations_enabled?: boolean
+          tablet_mode_enabled?: boolean
+          tablet_mode_min_pin_length?: number
           team_member_sales_view_enabled?: boolean
           time_off_cutoff_day?: number
           time_off_cutoff_days_before?: number
@@ -15215,6 +15258,133 @@ export type Database = {
         }
         Relationships: []
       }
+      tablet_mode_audit_log: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          location_id: string
+          new_value: string | null
+          old_value: string | null
+          organization_id: string | null
+          setting: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          location_id: string
+          new_value?: string | null
+          old_value?: string | null
+          organization_id?: string | null
+          setting?: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          location_id?: string
+          new_value?: string | null
+          old_value?: string | null
+          organization_id?: string | null
+          setting?: string
+        }
+        Relationships: []
+      }
+      tablet_session_attempts: {
+        Row: {
+          attempted_at: string
+          device_id: string | null
+          id: string
+          location_id: string | null
+          matched_user_id: string | null
+          outcome: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          device_id?: string | null
+          id?: string
+          location_id?: string | null
+          matched_user_id?: string | null
+          outcome: string
+        }
+        Update: {
+          attempted_at?: string
+          device_id?: string | null
+          id?: string
+          location_id?: string | null
+          matched_user_id?: string | null
+          outcome?: string
+        }
+        Relationships: []
+      }
+      tablet_session_lockouts: {
+        Row: {
+          device_id: string
+          location_id: string
+          locked_until: string | null
+          miss_count: number
+          updated_at: string
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          device_id: string
+          location_id: string
+          locked_until?: string | null
+          miss_count?: number
+          updated_at?: string
+          window_start?: string
+        }
+        Update: {
+          device_id?: string
+          location_id?: string
+          locked_until?: string | null
+          miss_count?: number
+          updated_at?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
+      tablet_sessions: {
+        Row: {
+          auth_session_id: string | null
+          created_at: string
+          device_id: string
+          end_reason: string | null
+          ended_at: string | null
+          expires_at: string
+          id: string
+          location_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth_session_id?: string | null
+          created_at?: string
+          device_id: string
+          end_reason?: string | null
+          ended_at?: string | null
+          expires_at: string
+          id?: string
+          location_id: string
+          user_id: string
+        }
+        Update: {
+          auth_session_id?: string | null
+          created_at?: string
+          device_id?: string
+          end_reason?: string | null
+          ended_at?: string | null
+          expires_at?: string
+          id?: string
+          location_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       task_subtask_completions: {
         Row: {
           completed_at: string
@@ -17985,6 +18155,26 @@ export type Database = {
       }
     }
     Functions: {
+      _announcement_post_audience: {
+        Args: { _channel_id: string }
+        Returns: string
+      }
+      _announcement_post_visible_via_targets: {
+        Args: { _post_id: string; _user: string }
+        Returns: boolean
+      }
+      _announcement_target_allowed: {
+        Args: {
+          _home_location: string
+          _target_location: string
+          _user: string
+        }
+        Returns: boolean
+      }
+      _announcement_target_row_ok: {
+        Args: { _audience: string; _location_id: string; _post_id: string }
+        Returns: boolean
+      }
       _apply_schedule_state: {
         Args: {
           _batch: string
@@ -18054,6 +18244,10 @@ export type Database = {
           _state: Json
         }
         Returns: Json
+      }
+      _is_announcement_post_author: {
+        Args: { _post_id: string; _user: string }
+        Returns: boolean
       }
       _is_shift_manager_plus: { Args: { _user_id: string }; Returns: boolean }
       _is_store_closed: {
@@ -18611,6 +18805,14 @@ export type Database = {
           source: string
         }[]
       }
+      _tablet_mode_can_manage: {
+        Args: { _location_id: string; _uid: string }
+        Returns: boolean
+      }
+      _tablet_session_revoke_auth: {
+        Args: { _auth_session_id: string }
+        Returns: undefined
+      }
       _temporary_availability_day_ranges: {
         Args: { _dow: string; _w: Json }
         Returns: unknown[]
@@ -18697,6 +18899,12 @@ export type Database = {
       admin_unsend_message: {
         Args: { _message_id: string }
         Returns: undefined
+      }
+      announcement_post_recipients: {
+        Args: { _post_id: string }
+        Returns: {
+          user_id: string
+        }[]
       }
       applicant_get_hiring_chat: { Args: { _token: string }; Returns: Json }
       applicant_send_hiring_message: {
@@ -18854,6 +19062,10 @@ export type Database = {
         Args: { _organization_id: string; _user_id: string }
         Returns: boolean
       }
+      can_manage_tablet_mode: {
+        Args: { _location_id: string }
+        Returns: boolean
+      }
       can_manage_temporary_availability: {
         Args: { _user_id: string }
         Returns: boolean
@@ -19006,6 +19218,46 @@ export type Database = {
           _target_week_start: string
         }
         Returns: Json
+      }
+      create_announcement_post: {
+        Args: {
+          _badge_id?: string
+          _body?: string
+          _channel_id?: string
+          _is_announcement?: boolean
+          _location_id: string
+          _location_ids: string[]
+          _media?: Json
+          _pinned?: boolean
+          _require_confirm?: boolean
+          _subject?: string
+        }
+        Returns: {
+          allow_comments: boolean
+          author_id: string
+          badge_id: string | null
+          body: string
+          brand_id: string | null
+          channel_id: string | null
+          chat_id: string | null
+          created_at: string
+          deleted_at: string | null
+          edited_at: string | null
+          id: string
+          is_announcement: boolean
+          location_id: string | null
+          media: NonNullable<Json>
+          pinned: boolean
+          require_confirm: boolean
+          subject: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "announcement_posts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       create_dashboard_widget: {
         Args: {
@@ -20432,6 +20684,10 @@ export type Database = {
         Returns: number
       }
       set_store_goal_template: { Args: { _template_id: string }; Returns: Json }
+      set_tablet_mode: {
+        Args: { _enabled: boolean; _location_id: string }
+        Returns: boolean
+      }
       shift_flags: {
         Args: { _end: string; _location_id: string; _start: string }
         Returns: {
@@ -20473,6 +20729,28 @@ export type Database = {
         Returns: Json
       }
       sweep_pos_sales_backfills: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      tablet_session_check_code: {
+        Args: { _code: string; _device_id: string }
+        Returns: Json
+      }
+      tablet_session_end: {
+        Args: { _reason: string; _tablet_session_id: string; _user_id: string }
+        Returns: boolean
+      }
+      tablet_session_record: {
+        Args: {
+          _auth_session_id: string
+          _device_id: string
+          _location_id: string
+          _ttl_seconds?: number
+          _user_id: string
+        }
+        Returns: Json
+      }
+      tablet_sessions_expire: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
