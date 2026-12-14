@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-13 · Author: Ryan (Grok Bot), direct edit, Jordan's voice ask] Profile menu: "My Alerts" link to the My Alerts page — STATUS: merged to main; NOT published; no DB change, edge functions unchanged, punch clock not touched
+- Ask (Jordan, Dec 13 voice call): add an "Alerts" item to the profile menu (the avatar menu that has Settings). Label changed by Jordan to "My Alerts".
+- Target page already on main: /my-alerts (src/pages/MyAlerts.tsx), from Claude's feat/dnd-mode, merged in 2d789bf87. Route is ProtectedRoute only (any signed-in user; the page lists only the caller's own notification_inbox rows), so the link has no role gating.
+- src/components/Layout.tsx: desktop profile dropdown gets a "My Alerts" DropdownMenuItem (Bell icon) between Knowledge Base and Settings, navigating with navigate('/my-alerts') like Settings. Mobile profile sheet gets a matching full-width "My Alerts" button above Knowledge Base / Settings, which also closes the sheet.
+- Tests (new): src/components/Layout.myAlertsLink.test.tsx (2: desktop dropdown and mobile sheet each show "My Alerts" and land on /my-alerts; both fail on the old Layout). Full unit suite: only failures that also fail on clean origin/main (blogDemoCtas x2, autoDeactivate + dndModeMigration setup "window is not defined" because those node-env DB tests aren't excluded from the jsdom config) plus the known flaky payPeriods timeout, which passes alone. DB suite 301/301. npm run build OK.
+- Not touched: My Alerts page, notification_inbox, DND settings, /alerts (store-wide Alert Feed), While you were gone card.
+- OPEN: Publish to croohq.com (Jordan taps Publish). Optional follow-up: an unseen-count badge on the menu item (not requested).
+- Undo: git revert this commit.
+
 ## [2026-12-12 · Author: Ryan (Grok Bot), direct edit, Jordan's decisions [pt3863u] + [t3864u] + [t3865u]] Salary v2 follow-up: Option A real wages for labor, schedule $ follow the wage ladder (totals stay real), payroll Rate/Gross only for org admin + super admin — STATUS: BUILT + TESTED on branch feat/salary-v2-splits-and-visibility (pushed, NOT merged). Migration 0144 still NOT APPLIED; NOT published; Lovable not touched.
 - Supersedes OPEN (2) + (3) and the PG_CONTEXT note in the entry below.
 - DB (still in the one unapplied 0144 + its undo):

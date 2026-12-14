@@ -13,7 +13,7 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { resolveDisplayName, resolveFirstName } from '@/lib/displayName';
 import { Button } from '@/components/ui/button';
-import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type, BookOpen } from 'lucide-react';
+import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type, BookOpen, Bell } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -1232,6 +1232,10 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                     <BookOpen className="h-4 w-4" />
                     Knowledge Base
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/my-alerts')} className="gap-2 cursor-pointer">
+                    <Bell className="h-4 w-4" />
+                    My Alerts
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate('/settings')} className="gap-2 cursor-pointer">
                     <SettingsIcon className="h-4 w-4" />
                     Settings
@@ -1577,6 +1581,15 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                   )}
                 </div>
 
+                {/* My Alerts: this person's own alerts list (all signed-in roles) */}
+                <Button
+                  variant={location.pathname === '/my-alerts' ? 'secondary' : 'outline'}
+                  onClick={() => { navigate('/my-alerts'); setMenuOpen(false); }}
+                  className="justify-start gap-3 h-12 px-4"
+                >
+                  <Bell className="h-5 w-5" />
+                  <span className="text-base">My Alerts</span>
+                </Button>
                 {/* Settings + Sign out row */}
                 <Button
                   variant={location.pathname === '/knowledge-base' ? 'secondary' : 'outline'}
