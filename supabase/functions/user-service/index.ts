@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
+import { setUserRole } from "../_shared/userRoleWrite.ts";
 import { runDeleteAuthUser, runPermDelete } from "./permDelete.ts";
 
 const corsHeaders = {
@@ -286,6 +287,9 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
       full_name: fullName,
       profile_photo_url: profilePhotoUrl,
     },
+    // Service-role-only metadata (users cannot edit app_metadata): handle_new_user_role (drizzle 0152) seeds
+    // this already-checked role as the person's ONE role instead of team_member. Older DB: ignored.
+    app_metadata: { invite_role: role },
   });
 
   if (createError) {
@@ -324,25 +328,10 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     });
   }
 
-  // Assign role: insert first so a failure never leaves the user role-less, then
-  // drop the team_member row the handle_new_user_role trigger auto-inserted.
-  const { error: roleAssignError } = await supabaseAdmin
-    .from('user_roles')
-    .upsert({ user_id: userId, role }, { onConflict: 'user_id,role' });
-
-  if (roleAssignError) throw roleAssignError;
-
-  if (role !== 'team_member') {
-    const { error: roleDeleteError } = await supabaseAdmin
-      .from('user_roles')
-      .delete()
-      .eq('user_id', userId)
-      .neq('role', role);
-    if (roleDeleteError) {
-      console.error('Invite role cleanup failed:', roleDeleteError.message);
-      throw roleDeleteError;
-    }
-  }
+  // One person = one role. The signup trigger already seeded a row (the invited role with drizzle 0152,
+  // team_member before it): setUserRole updates that ONE row in place (no-op when it already matches),
+  // inserts if there is none, and collapses any extra rows. Works before and after the one-role index.
+  await setUserRole(supabaseAdmin, userId, role);
 
   // Assign location if provided
   if (locationId) {

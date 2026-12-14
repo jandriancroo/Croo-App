@@ -2,6 +2,7 @@ import { resolveGoal } from "../_shared/cubeMetrics.ts";
 import { DateTime } from "npm:luxon@3";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { getWageVisibility, getBlendedRate } from "../_shared/wageVisibility.ts";
+import { highestRoleByUser } from "../_shared/appRoles.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -192,10 +193,8 @@ export async function handleAutoSchedule(req: Request, supabase: any) {
 
   if (roleError) throw roleError;
 
-  const roleByUserId = new Map<string, string>();
-  (roleRows || []).forEach((r: any) => {
-    if (r?.user_id && r?.role) roleByUserId.set(r.user_id, r.role);
-  });
+  // Highest role per person (was: the LAST row read won). Dec 14, 2026 one-role cleanup.
+  const roleByUserId = highestRoleByUser(roleRows);
 
   const employeesWithRoles: Employee[] = (employees || []).map((emp: any) => ({
     id: emp.id,

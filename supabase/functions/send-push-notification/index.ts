@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { gateRecipient, settingsKey, isLocked, isDndBlocked, PULSE_KEYS } from "../_shared/notificationGate.ts";
 import { clockedInUserIds } from "../_shared/onClock.ts";
+import { highestRoleByUser } from "../_shared/appRoles.ts";
 import { requireCaller, type Caller } from "../_shared/callerAuth.ts";
 import { notifyEmail, EMAIL_ALWAYS_KEYS, type NotifyEmailInput, type PushOutcome } from '../_shared/notifyEmail.ts';
 
@@ -705,6 +706,8 @@ return async (req: Request): Promise<Response> => {
     if (rolesError) {
       console.error('Error fetching user roles:');
     }
+    // One role per person: the HIGHEST row, never whichever row came back first (Dec 14, 2026).
+    const roleByUser = highestRoleByUser(userRoles);
 
     // Role notification settings are per organization (D3). Resolve the org from the
     // request's location, else from each recipient; fall back to the default template
@@ -814,7 +817,7 @@ return async (req: Request): Promise<Response> => {
 
       const skipped: Record<string, number> = {};
       finalUserIds = user_ids.filter((userId: string) => {
-        const role = userRoles?.find((r: { user_id: string; role: string }) => r.user_id === userId)?.role ?? null;
+        const role = roleByUser.get(userId) ?? null;
         const org = requestOrgId ?? recipientOrg.get(userId) ?? null;
         const roleRow = role
           ? (org ? pick(orgSettings, rs => rs.organization_id === org && rs.role === role) : undefined)
