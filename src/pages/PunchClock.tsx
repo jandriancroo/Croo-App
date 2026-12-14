@@ -14,7 +14,8 @@ import crooLogoInverted from '/croo-logo-inverted-transparent.png';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
-import { getTodayInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
+import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
+import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
 import { PostClockInTasks } from '@/components/punchclock/PostClockInTasks';
 import { AlarmTaskOverlay } from '@/components/punchclock/AlarmTaskOverlay';
 import { QRTaskReportOverlay } from '@/components/punchclock/QRTaskReportOverlay';
@@ -206,6 +207,7 @@ export default function PunchClock() {
   const lastKeyPressRef = useRef<number>(0);
   const DEBOUNCE_MS = 150;
   const [birthdayEmployees, setBirthdayEmployees] = useState<any[]>([]);
+  const birthdayRequestRef = useRef(0); // newest birthday check wins
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   
   // Post clock-in task display
@@ -577,13 +579,18 @@ export default function PunchClock() {
     }
   };
 
+  // Birthdays (theme wiring fix 1): re-check when the store loads, when Birthday Events turns on,
+  // and when the store's calendar date rolls over at midnight. Display only.
+  const birthdayDayKey = getDateInTimezone(currentTime, timezone || DEFAULT_TIMEZONE);
   useEffect(() => {
     if (birthdayEventsEnabled) {
       checkAllBirthdays();
     } else {
+      birthdayRequestRef.current += 1; // drop any in-flight answer
       setBirthdayEmployees([]);
     }
-  }, [birthdayEventsEnabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [birthdayEventsEnabled, currentLocation?.id, birthdayDayKey]);
 
   const fetchPunchClockSettings = async () => {
     if (!currentLocation?.id) return;
@@ -824,44 +831,15 @@ export default function PunchClock() {
 
 
   const checkAllBirthdays = async () => {
+    const locationId = currentLocation?.id;
+    if (!locationId) return;
+    const requestId = ++birthdayRequestRef.current;
     try {
-      if (!currentLocation?.id) return;
-
-      // Only fetch profiles assigned to this location
-      const { data: locationUsers, error: luError } = await supabase
-        .from('user_locations')
-        .select('user_id')
-        .eq('location_id', currentLocation.id);
-
-      if (luError) throw luError;
-      const userIds = (locationUsers || []).map(u => u.user_id);
-      if (userIds.length === 0) {
-        setBirthdayEmployees([]);
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, full_name, birthday')
-        .eq('is_active', true)
-        .not('birthday', 'is', null)
-        .in('id', userIds);
-
-      if (error) throw error;
-
+      // Paired tablets use the narrow punch_clock_store_birthdays RPC (own store, names + month/day).
+      const rows = await fetchStoreBirthdayRows(supabase as any, locationId, isPaired());
+      if (requestId !== birthdayRequestRef.current) return; // a newer check started
       // Use timezone-aware today to avoid date drift
-      const todayStr = getTodayInTimezone(timezone);
-      const [, todayMonthStr, todayDayStr] = todayStr.split('-');
-      const todayMonth = parseInt(todayMonthStr, 10);
-      const todayDay = parseInt(todayDayStr, 10);
-
-      const employeesWithBirthdays = (data || []).filter(profile => {
-        if (!profile.birthday) return false;
-        const [year, month, day] = profile.birthday.split('-').map(Number);
-        return month === todayMonth && day === todayDay;
-      });
-
-      setBirthdayEmployees(employeesWithBirthdays);
+      setBirthdayEmployees(birthdaysOn(rows, getTodayInTimezone(timezone || DEFAULT_TIMEZONE)));
     } catch (error) {
       console.error('Error checking birthdays:', error);
     }
