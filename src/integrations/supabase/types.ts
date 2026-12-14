@@ -19993,6 +19993,16 @@ export type Database = {
         Args: { _pin: string; _token: string }
         Returns: Json
       }
+      punch_clock_store_birthdays: {
+        Args: { _location_id: string }
+        Returns: {
+          birth_day: number
+          birth_month: number
+          display_name: string
+          first_name: string
+          id: string
+        }[]
+      }
       punch_device_location: { Args: { _user_id: string }; Returns: string }
       purge_completed_week_change_log: {
         Args: Record<PropertyKey, never>
