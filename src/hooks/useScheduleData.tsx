@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { highestRoleByUser } from '../../supabase/functions/_shared/appRoles';
+import { setUserRole } from '../../supabase/functions/_shared/userRoleWrite';
 import { useUserRole } from "@/hooks/useUserRole";
 import { useTeamScheduleVisibility } from "@/hooks/useTeamScheduleVisibility";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -755,8 +756,8 @@ export function useScheduleData() {
   // Handle role change from drag
   const handleRoleChange = useCallback(async (userId: string, newRole: string, userName: string) => {
     try {
-      const { error } = await supabase.from('user_roles').update({ role: newRole as any }).eq('user_id', userId);
-      if (error) throw error;
+      // One safe write: update in place, checks a row really changed (a silent 0-row update used to toast success).
+      await setUserRole(supabase, userId, newRole);
       fetchScheduleData(false);
       const roleDisplayName = newRole === 'team_member' ? 'Team Member' : newRole === 'shift_manager' ? 'Shift Manager' : newRole === 'shift_manager_in_training' ? 'Shift Manager in Training' : newRole === 'manager' ? 'Manager' : newRole;
       toast.success(`${userName}'s role changed to ${roleDisplayName}`);

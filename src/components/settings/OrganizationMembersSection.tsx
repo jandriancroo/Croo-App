@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { highestRole } from '../../../supabase/functions/_shared/appRoles';
+import { setUserRole } from '../../../supabase/functions/_shared/userRoleWrite';
 
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -144,18 +146,18 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
       }
 
       // 3. Update their app role to org_admin if not already higher
-      const { data: currentRole } = await supabase
+      // Highest role (was .single(), which errors when someone has 2 rows and silently skipped the upgrade),
+      // then the one safe role write (checks a row really changed).
+      const { data: roleRows, error: roleReadError } = await supabase
         .from('user_roles')
         .select('role')
-        .eq('user_id', selectedUserId)
-        .single();
+        .eq('user_id', selectedUserId);
+      if (roleReadError) throw roleReadError;
+      const currentRole = highestRole((roleRows || []).map((r) => r.role));
 
-      const higherRoles = ['org_admin', 'brand_admin', 'super_admin'];
-      if (currentRole && !higherRoles.includes(currentRole.role)) {
-        await supabase
-          .from('user_roles')
-          .update({ role: 'org_admin' })
-          .eq('user_id', selectedUserId);
+      const higherRoles = ['org_admin', 'fbc', 'brand_admin', 'super_admin'];
+      if (currentRole && !higherRoles.includes(currentRole)) {
+        await setUserRole(supabase, selectedUserId, 'org_admin');
       }
 
       toast.success('Org Admin added — assigned to all locations');

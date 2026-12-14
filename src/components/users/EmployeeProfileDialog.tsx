@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { setUserRole } from '../../../supabase/functions/_shared/userRoleWrite';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -468,9 +469,8 @@ export function EmployeeProfileDialog({
     if (!user) return;
 
     try {
-      await supabase.from('user_roles').delete().eq('user_id', user.id);
-      const { error } = await supabase.from('user_roles').insert({ user_id: user.id, role: newRole });
-      if (error) throw error;
+      // One safe write (update in place; throws if nothing saved). Was delete-all + insert with the delete unchecked.
+      await setUserRole(supabase, user.id, newRole);
 
       setRole(newRole);
       toast({ title: 'Role updated' });

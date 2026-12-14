@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import React from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { highestRoleByUser } from '../../supabase/functions/_shared/appRoles';
+import { setUserRole } from '../../supabase/functions/_shared/userRoleWrite';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { useUserRole, type AppRole } from '@/hooks/useUserRole';
@@ -318,9 +319,8 @@ export const useUserManagementData = () => {
 
   const handleRoleChange = async (userId: string, newRole: AppRole) => {
     try {
-      await supabase.from('user_roles').delete().eq('user_id', userId);
-      const { error } = await supabase.from('user_roles').insert({ user_id: userId, role: newRole });
-      if (error) throw error;
+      // One safe write (update in place; throws if nothing saved). Was delete-all + insert with the delete unchecked.
+      await setUserRole(supabase, userId, newRole);
       toast({ title: 'Success', description: 'User role updated successfully' });
       fetchUsers();
     } catch (error) {
