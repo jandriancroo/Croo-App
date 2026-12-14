@@ -187,3 +187,6 @@ verify_jwt = false
 
 [functions.intake-questionnaire]
 verify_jwt = false
+
+[functions.tablet-session-service]
+verify_jwt = false

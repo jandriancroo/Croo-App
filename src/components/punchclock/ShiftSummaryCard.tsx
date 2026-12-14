@@ -4,7 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 
 import { Badge } from '@/components/ui/badge';
-import { Clock, Coffee, LogOut, Play, Check, ArrowLeft, DoorOpen } from 'lucide-react';
+import { Clock, Coffee, LogOut, Play, Check, ArrowLeft, DoorOpen, Smartphone } from 'lucide-react';
 import { format, differenceInMinutes } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -49,6 +49,10 @@ interface ShiftSummaryCardProps {
   isSaving?: boolean;
   /** Shown under the buttons while a punch request is in flight. */
   savingLabel?: string | null;
+  /** Tablet mode only: shows "Open app" under End Shift. Omitted = the card is exactly as before. */
+  onOpenApp?: () => void;
+  /** True while Open app is signing the employee in. */
+  openAppBusy?: boolean;
 }
 
 interface BreakRecord {
@@ -80,6 +84,8 @@ export function ShiftSummaryCard({
   onExitPunchClock,
   isSaving = false,
   savingLabel = null,
+  onOpenApp,
+  openAppBusy = false,
 }: ShiftSummaryCardProps) {
   const canExitPunchClock = !!onExitPunchClock && !!userRole &&
     ['manager', 'admin', 'org_admin', 'brand_admin', 'super_admin'].includes(userRole);
@@ -363,6 +369,17 @@ export function ShiftSummaryCard({
                     <LogOut className="mr-2 h-6 w-6" />
                     End Shift
                   </Button>
+                  {onOpenApp && (
+                    <Button
+                      variant="outline"
+                      className="w-full h-16 text-lg border-2"
+                      onClick={onOpenApp}
+                      disabled={isSaving || openAppBusy}
+                    >
+                      <Smartphone className="mr-2 h-6 w-6" />
+                      {openAppBusy ? 'Opening…' : 'Open app'}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>

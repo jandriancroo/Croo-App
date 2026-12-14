@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useClock } from '@/hooks/useClock';
+import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,9 @@ import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { parsePinLookup, lockoutMessage, lockoutSecondsLeft, type PinLookupResult, type PinLookupMatch } from '@/lib/punchPinLookup';
 import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
 import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
+import { useTabletModeSetting } from '@/hooks/useTabletModeSetting';
+import { shouldShowOpenApp } from '@/lib/tabletMode';
+import { startTabletSession } from '@/lib/tabletSession';
 
 const THEME_TICK_MS = 60 * 1000; // re-check scheduled theme windows every minute
 
@@ -183,6 +187,16 @@ export default function PunchClock() {
   // Matched with a 4-digit PIN but no 6-digit PIN yet → blocking prompt. currentPin stays in memory only.
   const [pinUpgrade, setPinUpgrade] = useState<{ match: PinLookupMatch; token: string | null; currentPin: string } | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  // Tablet mode (shared tablet sign-in). Read when a person opens the punch screen; off / error = today's screen.
+  const tabletModeEnabled = useTabletModeSetting(currentLocation?.id, currentUser?.id);
+  // The code just typed, kept in memory ONLY while that person's punch screen is open AND only for Open app.
+  // Never logged, never stored. Cleared when the screen closes.
+  const tabletCodeRef = useRef<string | null>(null);
+  const [openAppBusy, setOpenAppBusy] = useState(false);
+  const navigateTo = useNavigate();
+  useEffect(() => {
+    if (!currentUser) tabletCodeRef.current = null;
+  }, [currentUser]);
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [todayShift, setTodayShift] = useState<any>(null);
   const [lastPunch, setLastPunch] = useState<any>(null);
@@ -912,6 +926,7 @@ export default function PunchClock() {
     const data = result.match;
     setPinLockedUntil(null);
     setPinNotice(null);
+    tabletCodeRef.current = pinValue;
 
     // No 6-digit PIN yet: blocking prompt first; the punch screen opens only after it's saved.
     if (result.upgrade.needed) {
@@ -1540,6 +1555,34 @@ export default function PunchClock() {
 // User is considered "clocked in" if last punch is clock_in OR break_end (returned from break)
 const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_type === 'break_end';
 
+  // Tablet mode: "Open app" signs this clocked-in employee into the app on this tablet. The server
+  // re-checks the tablet, Tablet mode, the code (this store only), the role and clocked-in state.
+  // Punch writes, the tap guard, PIN lookup and lockouts are not involved.
+  const showOpenApp = shouldShowOpenApp({
+    tabletModeEnabled,
+    isClockedIn,
+    isOnBreak,
+    hasCode: !!tabletCodeRef.current,
+  });
+  const handleOpenApp = async () => {
+    const code = tabletCodeRef.current;
+    if (!code || openAppBusy) return;
+    setOpenAppBusy(true);
+    const res = await startTabletSession(code).catch(() => null);
+    setOpenAppBusy(false);
+    if (res?.status === 'ok') {
+      tabletCodeRef.current = null;
+      navigateTo('/dashboard', { replace: true });
+      return;
+    }
+    if (res?.status === 'locked') {
+      tabletCodeRef.current = null;
+      toast.error(res.message || 'Too many tries. Wait a minute.');
+      return;
+    }
+    toast.error(res?.message || "Couldn't open the app. Try again.");
+  };
+
   return (
     <>
       
@@ -1951,6 +1994,8 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               onExitPunchClock={handleMasterExit}
               isSaving={punchLockHeld}
               savingLabel={punchSaving ? 'Saving your punch…' : null}
+              onOpenApp={showOpenApp ? handleOpenApp : undefined}
+              openAppBusy={openAppBusy}
             />
 
           )}

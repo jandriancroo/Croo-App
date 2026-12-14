@@ -23,6 +23,7 @@ import { ImageCropDialog } from "@/components/ImageCropDialog";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { toISOStringInTimezone } from "@/utils/timezoneUtils";
 import { dateTimeInTimezone } from "@/lib/punchClockTheme";
+import { TabletModeToggle } from "@/components/punchclock/TabletModeToggle";
 
 interface ThemeSlide {
   imageUrl: string;
@@ -659,6 +660,9 @@ export default function PunchClockCustomization() {
             </Button>
           }
         >Punch Clock Customization</PageTitle>
+
+        {/* Tablet mode (shared tablet sign-in) — own component, above the theme list */}
+        <TabletModeToggle locationId={locationId} />
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>

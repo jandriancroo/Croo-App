@@ -25,6 +25,7 @@ import {
   ensureDeviceSecret,
   isPairingLockBusy,
 } from '@/lib/punchDevicePairing';
+import { getTabletSession } from '@/lib/tabletSession';
 
 // Cold-boot restore must never strand the tablet on a login screen because the
 // network happened to be down at launch. Retry with backoff, and immediately
@@ -58,6 +59,9 @@ export const KioskAutoRestore = () => {
     // revoked. A failed token restore is retryable (reissue handles it), so we
     // no longer bail out on a one-off failure.
     if (isPairingDead()) return;
+    // Shared tablet mode: an employee opened the app from this punch clock. TabletSessionShell owns
+    // that session (idle / Exit / expiry) and puts the device session back itself.
+    if (getTabletSession()) return;
 
 
     const path = location.pathname;

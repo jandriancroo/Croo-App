@@ -30,6 +30,7 @@ import { AppSplashScreen } from "@/components/AppSplashScreen";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { usePrefetchDashboard } from "@/hooks/usePrefetchDashboard";
 import { KioskAutoRestore } from "@/components/KioskAutoRestore";
+import { TabletSessionShell } from "@/components/tablet/TabletSessionShell";
 
 
 // Critical routes - loaded eagerly (auth flow)
@@ -173,6 +174,7 @@ const AppWithSplash = () => {
       <ForceReloadHandler />
       <PushNavigationHandler />
       <KioskAutoRestore />
+      <TabletSessionShell />
       {showSplash && <AppSplashScreen onComplete={handleSplashComplete} />}
       <AppContent />
       

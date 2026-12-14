@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { getPairing } from '@/lib/punchDevicePairing';
+import { getTabletSession } from '@/lib/tabletSession';
 
 interface Location {
   id: string;
@@ -114,6 +115,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
       if (userLocsResult.error) throw userLocsResult.error;
 
       let locs: Location[] = [];
+      const tabletSession = getTabletSession();
 
       // Standard behavior: use already-fetched user_locations
       locs = (userLocData || [])
@@ -127,6 +129,13 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
           };
         })
         .filter(Boolean) as Location[];
+
+      // Shared tablet mode: an employee session opened from a punch clock tablet stays on that
+      // tablet's store (only that store is offered and selected).
+      if (tabletSession && tabletSession.userId === user.id) {
+        const pinned = locs.filter((l) => l.id === tabletSession.locationId);
+        if (pinned.length > 0) locs = pinned;
+      }
 
       if (locs.length > 0 && locs[0].organization_id) {
         setOrganizationId(locs[0].organization_id);
@@ -193,6 +202,9 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
   const setCurrentLocation = useCallback((location: Location, destination?: string, forceNavigate?: boolean) => {
     const previousId = currentLocation?.id;
     if (previousId === location.id && !forceNavigate) return; // No-op if same location (unless forced)
+    // Shared tablet mode: no switching away from the tablet's store during a tablet session.
+    const tabletSession = getTabletSession();
+    if (tabletSession && tabletSession.userId === user?.id && location.id !== tabletSession.locationId) return;
 
     // Enrich with organization_id from the locations roster if the caller
     // didn't include it (LocationSelector/LocationPickerDialog often omit it).
@@ -274,7 +286,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
       setIsSwitching(false);
       setSwitchingTo(null);
     }, 1800);
-  }, [queryClient, navigate, currentLocation?.id, locations]);
+  }, [queryClient, navigate, currentLocation?.id, locations, user?.id]);
 
   const isChecklistOnlyLocation = currentLocation?.location_type === 'checklist_only';
 
