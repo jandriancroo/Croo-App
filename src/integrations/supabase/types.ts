@@ -10588,6 +10588,46 @@ export type Database = {
         }
         Relationships: []
       }
+      notification_inbox: {
+        Row: {
+          created_at: string
+          dedupe_key: string
+          headline: string
+          held: boolean
+          id: string
+          link_url: string | null
+          location_id: string | null
+          notification_type: string
+          seen_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dedupe_key: string
+          headline: string
+          held?: boolean
+          id?: string
+          link_url?: string | null
+          location_id?: string | null
+          notification_type: string
+          seen_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          dedupe_key?: string
+          headline?: string
+          held?: boolean
+          id?: string
+          link_url?: string | null
+          location_id?: string | null
+          notification_type?: string
+          seen_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           announcements: boolean
@@ -13706,6 +13746,39 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "report_templates_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      role_dnd_settings: {
+        Row: {
+          enabled: boolean
+          organization_id: string
+          role: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          organization_id: string
+          role: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          organization_id?: string
+          role?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "role_dnd_settings_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -19746,6 +19819,7 @@ export type Database = {
       location_is_live: { Args: { _location_id: string }; Returns: boolean }
       location_pos_source: { Args: { _location_id: string }; Returns: string }
       log_pin_nudge: { Args: { p_target_user_id: string }; Returns: Json }
+      mark_inbox_seen: { Args: { _ids?: string[] }; Returns: undefined }
       mark_theo_read: {
         Args: { p_location_id: string; p_message_id: string }
         Returns: undefined
@@ -19769,6 +19843,7 @@ export type Database = {
         }
         Returns: number
       }
+      my_dnd_on: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_labor_rules_access: { Args: { _location_id: string }; Returns: Json }
       next_customer_review_question_set: {
         Args: Record<PropertyKey, never>
