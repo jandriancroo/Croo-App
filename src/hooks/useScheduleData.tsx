@@ -2,6 +2,7 @@ import { periodGoal } from "@/lib/goalResolver";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { highestRoleByUser } from '../../supabase/functions/_shared/appRoles';
 import { useUserRole } from "@/hooks/useUserRole";
 import { useTeamScheduleVisibility } from "@/hooks/useTeamScheduleVisibility";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -203,8 +204,9 @@ export function useScheduleData() {
 
       const locationProfiles = allProfilesResult.data || [];
 
+      const roleByUser = highestRoleByUser(rolesResult.data);
       const profilesWithRoles = locationProfiles.map(profile => {
-        const userRole = rolesResult.data?.find(r => r.user_id === profile.id);
+        const userRole = { role: roleByUser.get(profile.id) as NonNullable<typeof rolesResult.data>[number]['role'] | undefined };
         return {
           ...profile,
           weekly_availability: profile.weekly_availability as WeeklyAvailability | null,
@@ -330,8 +332,9 @@ export function useScheduleData() {
           const { data: shiftProfiles } = await supabase.from('profiles').select('id, full_name, nickname, profile_photo_url, display_order, appears_on_schedule, weekly_availability, min_weekly_hours, max_weekly_hours').in('id', shiftUserIds);
           const { data: roles } = await supabase.from("user_roles").select("user_id, role").in("user_id", shiftUserIds);
           const shiftWages = await fetchScheduleWages(shiftUserIds, currentLocation?.id, canViewAllWages ? 'full' : 'none');
+          const shiftRoleByUser = highestRoleByUser(roles);
           profilesWithRoles = (shiftProfiles || []).map(profile => {
-            const userRole = roles?.find(r => r.user_id === profile.id);
+            const userRole = { role: shiftRoleByUser.get(profile.id) as NonNullable<typeof roles>[number]['role'] | undefined };
             return { ...profile, weekly_availability: profile.weekly_availability as WeeklyAvailability | null, ...scheduleWageFields(shiftWages, profile.id, canViewAllWages ? 'full' : 'none'), role: userRole?.role || 'team_member', display_order: profile.display_order ?? 0 };
           });
         }

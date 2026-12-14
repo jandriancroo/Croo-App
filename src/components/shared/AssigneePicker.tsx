@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
 import { supabase } from '@/integrations/supabase/client';
+import { highestRoleByUser } from '../../../supabase/functions/_shared/appRoles';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -79,11 +80,12 @@ export function AssigneePicker({
         supabase.from('user_roles').select('user_id, role').in('user_id', userIds),
       ]);
       if (cancelled) return;
+      const roleByUser = highestRoleByUser(roles as any);
       const merged: Profile[] = (profs ?? []).map((p: any) => ({
         id: p.id,
         full_name: p.full_name ?? '(no name)',
         profile_photo_url: p.profile_photo_url,
-        role: roles?.find((r: any) => r.user_id === p.id)?.role ?? 'team_member',
+        role: roleByUser.get(p.id) ?? 'team_member',
       }));
       setProfiles(merged);
       setLoading(false);

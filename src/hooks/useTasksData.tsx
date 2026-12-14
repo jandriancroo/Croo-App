@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { highestRole } from '../../supabase/functions/_shared/appRoles';
 import { format } from "date-fns";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -49,7 +50,8 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
         .select('role')
         .eq('user_id', user!.id);
 
-      const userRole = userRoles?.[0]?.role;
+      // Highest role, never whichever row came back first (one-role cleanup, Dec 14 2026).
+      const userRole = (highestRole((userRoles || []).map((r) => r.role)) ?? undefined) as NonNullable<typeof userRoles>[number]['role'] | undefined;
 
       const { data, error } = await supabase
         .from('checklists')
