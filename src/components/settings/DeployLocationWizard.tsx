@@ -447,24 +447,35 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
         console.error('Inventory auto-deploy error:', invDeployErr);
       }
 
-      // 7. Auto-seed default logbook categories (Waste Log)
+      // 7. Auto-seed default logbook categories (Waste Log).
+      // New stores now get Waste Log from the server-side logbook template (0153), so skip if it already exists.
       try {
-        const { data: wasteCategory } = await supabase.from('logbook_categories').insert({
-          name: 'Waste Log',
-          location_id: locationId,
-          display_order: 99,
-          is_active: true,
-          alert_enabled: true,
-        }).select('id').single();
+        const { data: existingWaste, error: existingWasteError } = await supabase
+          .from('logbook_categories')
+          .select('id')
+          .eq('location_id', locationId)
+          .ilike('name', 'Waste Log')
+          .limit(1);
+        if (existingWasteError) throw existingWasteError;
+        // Already there (template): do not add a second Waste Log.
+        if (!existingWaste || existingWaste.length === 0) {
+          const { data: wasteCategory } = await supabase.from('logbook_categories').insert({
+            name: 'Waste Log',
+            location_id: locationId,
+            display_order: 99,
+            is_active: true,
+            alert_enabled: true,
+          }).select('id').single();
 
-        if (wasteCategory) {
-          await supabase.from('logbook_fields').insert({
-            category_id: wasteCategory.id,
-            field_name: 'Details',
-            field_type: 'text',
-            is_required: false,
-            display_order: 1,
-          });
+          if (wasteCategory) {
+            await supabase.from('logbook_fields').insert({
+              category_id: wasteCategory.id,
+              field_name: 'Details',
+              field_type: 'text',
+              is_required: false,
+              display_order: 1,
+            });
+          }
         }
       } catch (e) {
         console.error('Auto-seed Waste Log category error:', e);
