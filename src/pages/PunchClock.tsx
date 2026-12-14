@@ -9,8 +9,7 @@ import { toast } from 'sonner';
 import { format, differenceInDays } from 'date-fns';
 import { Clock, Coffee, LogOut, AlertTriangle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import crooLogo from '@/assets/croo-logo.webp';
-import crooLogoInverted from '/croo-logo-inverted-transparent.png';
+import { punchClockCrooLogo } from '@/lib/punchClockLogo';
 
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
@@ -274,7 +273,7 @@ export default function PunchClock() {
   // Manager Dashboard state
   const [showManagerDashboard, setShowManagerDashboard] = useState(false);
   const [isDayMode, setIsDayMode] = useState(() => localStorage.getItem('punch-clock-day-mode') === 'true');
-  const activeCrooLogo = isDayMode ? crooLogo : crooLogoInverted;
+  const activeCrooLogo = punchClockCrooLogo(isDayMode);
 
   // Swipe pager — swipe LEFT on the punch clock to reveal the manager dashboard
   const keypadSwipeRef = useRef<HTMLDivElement>(null);
