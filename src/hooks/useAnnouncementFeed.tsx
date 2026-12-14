@@ -8,6 +8,19 @@ import { toast } from 'sonner';
 import { createFeedPost } from '@/lib/feedPosts';
 import { useUserRole } from '@/hooks/useUserRole';
 import { allowedCommentGifs, isAllowedGifUrl, type CommentGif } from '@/lib/allowedGif';
+import { dedupePostsById } from '@/lib/announcementLocations';
+
+/** Ids of posts sent to this store from another store (0149 targets). Empty if the table isn't there yet. */
+export async function fetchTargetedPostIds(locationId: string): Promise<string[]> {
+  const { data, error } = await (supabase as any)
+    .from('announcement_post_locations')
+    .select('post_id')
+    .eq('location_id', locationId)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error || !Array.isArray(data)) return [];
+  return Array.from(new Set(data.map((r: any) => r.post_id).filter(Boolean))) as string[];
+}
 
 export interface FeedAuthor {
   id: string;
@@ -177,12 +190,19 @@ export function useAnnouncementFeed(
         .order('pinned', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(50);
-      if (locationId) q = q.eq('location_id', locationId);
+      if (locationId) {
+        // This store's own posts + posts other stores sent here (one row per post id, so no repeats).
+        const targeted = await fetchTargetedPostIds(locationId);
+        q = targeted.length
+          ? q.or(`location_id.eq.${locationId},id.in.(${targeted.join(',')})`)
+          : q.eq('location_id', locationId);
+      }
       if (activeChannelId !== 'all') q = q.eq('channel_id', activeChannelId);
       if (activeBadgeId !== 'all') q = q.eq('badge_id', activeBadgeId);
-      const { data: posts, error } = await q;
+      let { data: posts, error } = await q;
       if (error) throw error;
       if (!posts?.length) return [];
+      posts = dedupePostsById(posts);
 
       const postIds = posts.map(p => p.id);
       const authorIds = Array.from(new Set(posts.map(p => p.author_id)));
@@ -261,6 +281,9 @@ export function useAnnouncementFeed(
       .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_posts', filter: `location_id=eq.${locationId}` }, () => {
         queryClient.invalidateQueries({ queryKey: POSTS_KEY(locationId) });
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_post_locations', filter: `location_id=eq.${locationId}` }, () => {
+        queryClient.invalidateQueries({ queryKey: POSTS_KEY(locationId) });
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_reactions' }, () => {
         queryClient.invalidateQueries({ queryKey: POSTS_KEY(locationId) });
       })
@@ -316,13 +339,14 @@ export function useAnnouncementFeed(
 
   const createPost = useMutation({
     mutationFn: async ({
-      body, subject, media, channelId, pinned, badgeId, isAnnouncement, requireConfirm,
+      body, subject, media, channelId, pinned, badgeId, isAnnouncement, requireConfirm, locationIds,
     }: {
       body: string; subject?: string | null; media: FeedMedia[]; channelId: string | null; pinned?: boolean;
-      badgeId?: string | null; isAnnouncement?: boolean; requireConfirm?: boolean;
+      badgeId?: string | null; isAnnouncement?: boolean; requireConfirm?: boolean; locationIds?: string[];
     }) => {
       if (!user || !locationId) throw new Error('Missing context');
-      const { post } = await createFeedPost({ user, locationId, body, subject, media, channelId, pinned, badgeId, isAnnouncement, requireConfirm });
+      // The current store is always the post's home store; locationIds adds the other receiving stores.
+      const { post } = await createFeedPost({ user, locationId, body, subject, media, channelId, pinned, badgeId, isAnnouncement, requireConfirm, locationIds });
       return post;
     },
     onSuccess: () => {
