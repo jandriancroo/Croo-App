@@ -48,6 +48,7 @@ import { SystemAlertsPopup } from '@/components/system-alerts/SystemAlertsPopup'
 import { markDashReady } from '@/lib/startupSequence';
 import { useDuo } from '@/hooks/useDuo';
 import { DuoDash } from '@/components/duo/DuoDash';
+import { WhileYouWereGoneCard } from '@/components/alerts/WhileYouWereGoneCard';
 
 
 // Lazy-loaded components (only needed conditionally)
@@ -687,6 +688,7 @@ export default function Dashboard() {
             </Card>
           ) : (
             <div className="space-y-5">
+              <WhileYouWereGoneCard />
               {quickTasksContent}
               {dashboardContent}
               {!shouldUseRoleCubes && (

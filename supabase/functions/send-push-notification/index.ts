@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { gateRecipient, settingsKey, isLocked, PULSE_KEYS } from "../_shared/notificationGate.ts";
+import { gateRecipient, settingsKey, isLocked, isDndBlocked, PULSE_KEYS } from "../_shared/notificationGate.ts";
 import { clockedInUserIds } from "../_shared/onClock.ts";
 import { requireCaller, type Caller } from "../_shared/callerAuth.ts";
 import { notifyEmail, EMAIL_ALWAYS_KEYS, type NotifyEmailInput, type PushOutcome } from '../_shared/notifyEmail.ts';
@@ -737,6 +737,8 @@ return async (req: Request): Promise<Response> => {
     let finalUserIds = user_ids;
     const emailEligible = new Set<string>();
     const emailFromHome = new Set<string>();
+    // Alerts held by do-not-disturb: not pushed, not emailed; they go to the person's alerts list only.
+    const dndHeld = new Set<string>();
     if (notification_type) {
       const key = settingsKey(notification_type);
       const typeKeys = Array.from(new Set([key, notification_type]));
@@ -789,8 +791,18 @@ return async (req: Request): Promise<Response> => {
         teamMemberViewSales = data === true;
       }
 
+      // DND (per role, per organization). No row = off. Only super/org admins can change it.
+      const dndRoles = new Set<string>();
+      if (orgIds.length > 0 && isDndBlocked(notification_type, data)) {
+        const { data: dndRows, error: dndErr } = await supabaseClient
+          .from('role_dnd_settings').select('organization_id, role, enabled')
+          .in('organization_id', orgIds).eq('enabled', true);
+        if (dndErr) console.error('Error fetching DND settings:');
+        for (const r of dndRows || []) dndRoles.add(`${r.organization_id}:${r.role}`);
+      }
+
       let clockedIn: Set<string> | null = null;
-      if (location_id && !isLocked(notification_type)) {
+      if (location_id && (!isLocked(notification_type) || isDndBlocked(notification_type, data))) {
         try {
           clockedIn = new Set(await (deps.clockedIn ?? clockedInUserIds)(supabaseClient, location_id));
         } catch (e) {
@@ -809,6 +821,12 @@ return async (req: Request): Promise<Response> => {
             ?? pick(templateSettings, rs => rs.role === role)
           : undefined;
         const userRow = userPrefs.find((p: any) => p.user_id === userId);
+        const dndOn = !!org && !!role && dndRoles.has(`${org}:${role}`);
+        if (dndOn && gateRecipient({ type: notification_type, role, dndOn, data, clockedIn: clockedIn ? clockedIn.has(userId) : null }).reason === 'dnd_held') {
+          dndHeld.add(userId);
+          skipped.dnd_held = (skipped.dnd_held || 0) + 1;
+          return false;
+        }
         const legacyVal = legacyRows.find((p: any) => p.user_id === userId)?.[notification_type];
         // Email has its own opt-in; role ceiling and sales visibility still apply.
         const emailRoleAllowed = emailRoleLookupOk && (isLocked(notification_type) || (roleRow?.enabled !== false &&
@@ -902,6 +920,30 @@ return async (req: Request): Promise<Response> => {
       if (!payloadData.url && postId && !payloadData.chat_id && !payloadData.chatId) {
         payloadData.url = `/messages?post=${encodeURIComponent(String(postId))}`;
       }
+    }
+
+    // Alerts list: one headline row per person (headline only, no details), including alerts DND held.
+    // Never blocks delivery; a failure here is logged and ignored.
+    if (notification_type && notification_type !== 'test' && !diagnostic && !applicantThread) {
+      try {
+        const link = (payloadData.url as string | undefined) ?? null;
+        const stamp = new Date().toISOString().slice(0, 16);
+        const refKey = String(data?.notification_id ?? data?.offer_id ?? data?.post_id ?? data?.checklist_id ?? data?.task_id ?? '');
+        const inboxRows = [...new Set([...finalUserIds, ...dndHeld])].filter(id => id !== sender_id).map(uid => ({
+          user_id: uid,
+          notification_type,
+          headline: String(title ?? '').slice(0, 140),
+          link_url: link && link.startsWith('/') ? link : null,
+          location_id: location_id || null,
+          held: dndHeld.has(uid),
+          dedupe_key: `${notification_type}:${refKey}:${String(title ?? '').slice(0, 60)}:${refKey ? '' : stamp}`,
+        })).filter(r => r.headline);
+        if (inboxRows.length > 0) {
+          const { error: inboxErr } = await supabaseClient.from('notification_inbox')
+            .upsert(inboxRows, { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true });
+          if (inboxErr) console.error('[inbox] insert failed:');
+        }
+      } catch (_e) { console.error('[inbox] unexpected error:'); }
     }
 
     // Get push tokens WITH user info for detailed logging

@@ -7,10 +7,11 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useLocation } from '@/hooks/useLocation';
 import { useUserRole } from '@/hooks/useUserRole';
+import { useMyDnd } from '@/hooks/useMyDnd';
 import { toast } from '@/hooks/use-toast';
 import { Bell, BellOff, Smartphone, MapPin, AlertCircle, BellRing, Mail, House, Lock } from 'lucide-react';
 import { useTeamSalesVisibility } from '@/hooks/useTeamSalesVisibility';
-import { defaultFromHome, isLocked } from '../../../supabase/functions/_shared/notificationGate';
+import { defaultFromHome, isLocked, DND_BLOCKED_TYPES } from '../../../supabase/functions/_shared/notificationGate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Separator } from '@/components/ui/separator';
 import { getVapidPublicKey, ensureSubscriptionForKey } from '@/utils/pushVapid';
@@ -53,6 +54,9 @@ export const UnifiedNotificationSettings = () => {
   const { user } = useAuth();
   const { currentLocation } = useLocation();
   const { role, isAdmin, isManager, isShiftManager, isGeneralManager } = useUserRole();
+  // Owner switched on do-not-disturb for this role: those alerts show grayed out, set by the organization.
+  const dndOn = useMyDnd();
+  const dndLocked = (key: string) => dndOn && DND_BLOCKED_TYPES.has(key);
   const { canSeeSales } = useTeamSalesVisibility();
   const [settings, setSettings] = useState<NotificationSetting[]>([]);
   const [loading, setLoading] = useState(true);
@@ -282,8 +286,8 @@ export const UnifiedNotificationSettings = () => {
       <div className="w-10 flex justify-center">
         <Checkbox
           aria-label="From home"
-          checked={locked || fromHomeValue(key, setting)}
-          disabled={locked || needsPermission}
+          checked={!dndLocked(key) && (locked || fromHomeValue(key, setting))}
+          disabled={locked || needsPermission || dndLocked(key)}
           onCheckedChange={(checked) => updateSetting(key, selectedLocationId!, 'from_home', !!checked)}
         />
       </div>
@@ -443,6 +447,7 @@ export const UnifiedNotificationSettings = () => {
                   >
                     <div>
                       <span className="text-sm inline-flex items-center gap-1">{nt.label}{isLocked(nt.key) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="Always on" />}</span>
+                      {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                       {isLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Push always on · email if push is off</p>}
                       {nt.key === 'schedule_updates' && <p className="text-[11px] text-muted-foreground">Your weekly schedule is always emailed when it's published.</p>}
                     </div>
@@ -507,6 +512,7 @@ export const UnifiedNotificationSettings = () => {
                         >
                           <div>
                             <span className="text-sm inline-flex items-center gap-1">{nt.label}{isLocked(nt.key) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="Always on" />}</span>
+                      {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
                             <Checkbox
@@ -574,6 +580,7 @@ export const UnifiedNotificationSettings = () => {
                       >
                         <div>
                           <span className="text-sm inline-flex items-center gap-1">{nt.label}{isLocked(nt.key) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="Always on" />}</span>
+                      {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                         </div>
                         <div className="w-10 flex justify-center">
                           <Checkbox
@@ -622,6 +629,7 @@ export const UnifiedNotificationSettings = () => {
                         <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-2 items-center py-2 px-1 rounded hover:bg-muted/50">
                           <div>
                             <span className="text-sm inline-flex items-center gap-1">{nt.label}{isLocked(nt.key) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="Always on" />}</span>
+                      {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
                             <Checkbox
@@ -674,6 +682,7 @@ export const UnifiedNotificationSettings = () => {
                         <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-2 items-center py-2 px-1 rounded hover:bg-muted/50">
                           <div>
                             <span className="text-sm inline-flex items-center gap-1">{nt.label}{isLocked(nt.key) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="Always on" />}</span>
+                      {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
                             <Checkbox

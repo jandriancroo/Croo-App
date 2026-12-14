@@ -38,3 +38,38 @@ describe('notification gate (enabled + From home)', () => {
     expect(gateRecipient({ type: 'overdue_checklists', role: 'shift_manager', roleEnabled: false, clockedIn: null }).send).toBe(false);
   });
 });
+
+describe('do not disturb (off-the-clock mode)', () => {
+  const base = { role: 'admin', dndOn: true } as const;
+  it('holds blocked alerts when off the clock, even "locked" ones', () => {
+    for (const type of ['read_and_sign', 'training_approval', 'equipment_check', 'employee_write_up', 'overdue_checklist', 'task_assigned', 'chat_messages', 'hiring_message']) {
+      expect(gateRecipient({ ...base, type, clockedIn: false })).toEqual({ send: false, reason: 'dnd_held' });
+    }
+  });
+  it('holds when the app cannot tell if they are clocked in', () => {
+    expect(gateRecipient({ ...base, type: 'chat_messages', clockedIn: null }).reason).toBe('dnd_held');
+  });
+  it('anyone clocked in gets everything', () => {
+    expect(gateRecipient({ ...base, type: 'read_and_sign', clockedIn: true }).send).toBe(true);
+    expect(gateRecipient({ ...base, type: 'chat_messages', clockedIn: true }).send).toBe(true);
+  });
+  it('safe alerts still go out off the clock', () => {
+    for (const type of ['schedule_updates', 'shift_reminders', 'announcements', 'certification_expiring', 'logbook_entry']) {
+      expect(gateRecipient({ ...base, type, clockedIn: false }).reason).not.toBe('dnd_held');
+    }
+    expect(gateRecipient({ ...base, type: 'schedule_updates', clockedIn: false }).send).toBe(true);
+  });
+  it('claim needing approval is held; up-for-grabs and approved/covered are not', () => {
+    const t = 'shift_approvals';
+    expect(gateRecipient({ ...base, type: t, data: { type: 'shift_offer', kind: 'claimed' }, clockedIn: false }).reason).toBe('dnd_held');
+    for (const kind of ['offered', 'approved_owner', 'approved_claimer', 'lost_claimer']) {
+      expect(gateRecipient({ ...base, type: t, data: { type: 'shift_offer', kind }, clockedIn: false }).send).toBe(true);
+    }
+  });
+  it('owner roles are never held; DND off holds nothing', () => {
+    expect(gateRecipient({ type: 'read_and_sign', role: 'org_admin', dndOn: true, clockedIn: false }).send).toBe(true);
+    expect(gateRecipient({ type: 'read_and_sign', role: 'super_admin', dndOn: true, clockedIn: false }).send).toBe(true);
+    expect(gateRecipient({ type: 'read_and_sign', role: 'admin', dndOn: false, clockedIn: false }).send).toBe(true);
+    expect(gateRecipient({ type: 'read_and_sign', role: 'admin', clockedIn: false }).send).toBe(true);
+  });
+});
