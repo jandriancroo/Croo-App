@@ -14,6 +14,7 @@ import {
 
 import { setDebugWatchUser, debugWatchLog, debugWatchDeviceProfile } from '@/utils/debugWatch';
 import { clearPersisted } from "@/utils/persistedQueryCache";
+import { getTabletSession, endTabletSession } from "@/lib/tabletSession";
 
 
 interface AuthContextType {
@@ -329,6 +330,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signOut = async () => {
+    // Shared tablet mode: logging out of a session opened from the punch clock ends it on the server
+    // (that session only, never the person's phone), clears everything and returns to the PIN pad.
+    if (getTabletSession()) {
+      await endTabletSession('manual', { clearQueryCache: () => queryClient.clear() });
+      return;
+    }
     // Clear all cached data on logout
     queryClient.invalidateQueries({ queryKey: ['user-role'] });
     queryClient.invalidateQueries({ queryKey: ['locations'] });

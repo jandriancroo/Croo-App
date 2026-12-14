@@ -40,3 +40,28 @@ export function shouldShowOpenApp(s: {
 }): boolean {
   return s.tabletModeEnabled === true && s.isClockedIn === true && s.isOnBreak !== true && s.hasCode === true;
 }
+
+/** Gap between the floating Exit button and whatever is under it. */
+export const EXIT_BUTTON_GAP_PX = 12;
+
+/**
+ * Bottom offset (CSS) for the floating "Exit to punch clock" button: just above the bottom nav bar
+ * when one is showing (dockHeightPx > 0), otherwise free-floating above the safe area.
+ */
+export function exitButtonBottom(dockHeightPx: number | null | undefined): string {
+  if (typeof dockHeightPx === 'number' && Number.isFinite(dockHeightPx) && dockHeightPx > 0) {
+    return `${Math.round(dockHeightPx) + EXIT_BUTTON_GAP_PX}px`;
+  }
+  return 'calc(env(safe-area-inset-bottom, 0px) + 16px)';
+}
+
+/** Height of the visible bottom nav bar (Layout's .mobile-dock-container), or 0 when there is none. */
+export function visibleDockHeight(doc: Document = document): number {
+  const el = doc.querySelector('.mobile-dock-container') as HTMLElement | null;
+  if (!el || el.classList.contains('hidden')) return 0;
+  try {
+    if (getComputedStyle(el).display === 'none') return 0;
+  } catch {}
+  const h = el.getBoundingClientRect().height;
+  return Number.isFinite(h) && h > 0 ? h : 0;
+}
