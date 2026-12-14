@@ -4144,6 +4144,98 @@ export type Database = {
           },
         ]
       }
+      employee_salary: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          effective_to: string | null
+          ended_by_deactivation: boolean
+          id: string
+          location_id: string
+          updated_at: string
+          user_id: string
+          weekly_salary: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          effective_from: string
+          effective_to?: string | null
+          ended_by_deactivation?: boolean
+          id?: string
+          location_id: string
+          updated_at?: string
+          user_id: string
+          weekly_salary: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          effective_to?: string | null
+          ended_by_deactivation?: boolean
+          id?: string
+          location_id?: string
+          updated_at?: string
+          user_id?: string
+          weekly_salary?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_salary_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_salary_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_salary_split: {
+        Row: {
+          created_at: string
+          location_id: string
+          percentage: number
+          salary_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          location_id: string
+          percentage: number
+          salary_id: string
+        }
+        Update: {
+          created_at?: string
+          location_id?: string
+          percentage?: number
+          salary_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_salary_split_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_salary_split_salary_id_fkey"
+            columns: ["salary_id"]
+            isOneToOne: false
+            referencedRelation: "employee_salary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_writeup_reasons: {
         Row: {
           created_at: string
@@ -17865,6 +17957,15 @@ export type Database = {
         Returns: boolean
       }
       _can_override_goal: { Args: { _user_id: string }; Returns: boolean }
+      _can_view_employee_wage: {
+        Args: {
+          _location_id: string
+          _target_user_id: string
+          _viewer_id: string
+        }
+        Returns: boolean
+      }
+      _can_view_salary: { Args: { _salary_id: string }; Returns: boolean }
       _checklist_response_has_photo: {
         Args: { _image_url: string; _text: string }
         Returns: boolean
@@ -18280,6 +18381,42 @@ export type Database = {
         Args: { _date: string; _location_id: string }
         Returns: number
       }
+      _salary_can_manage: {
+        Args: { _location_ids: string[]; _user_id: string }
+        Returns: boolean
+      }
+      _salary_covers_user: {
+        Args: { _date: string; _user_id: string }
+        Returns: boolean
+      }
+      _salary_hourly_offset: {
+        Args: { _date: string; _live: boolean; _location_id: string }
+        Returns: number
+      }
+      _salary_labor_adjustment: {
+        Args: { _date: string; _live: boolean; _location_id: string }
+        Returns: number
+      }
+      _salary_labor_for_date: {
+        Args: { _date: string; _location_id: string }
+        Returns: number
+      }
+      _salary_people_for_date: {
+        Args: { _date: string; _location_id: string }
+        Returns: {
+          amount: number
+          salary_id: string
+          user_id: string
+        }[]
+      }
+      _salary_store_open: {
+        Args: { _date: string; _location_id: string }
+        Returns: boolean
+      }
+      _salary_week_open_days: {
+        Args: { _date: string; _location_id: string }
+        Returns: number
+      }
       _sales_caller_ok: {
         Args: { _location_id: string; _min_role: string }
         Returns: boolean
@@ -18441,6 +18578,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      _wage_for_labor: {
+        Args: { _date: string; _user_id: string }
+        Returns: number
+      }
+      _wage_ladder_rank: { Args: { _role: string }; Returns: number }
+      _wage_ladder_rank_of: { Args: { _user_id: string }; Returns: number }
       acknowledge_equipment_check: {
         Args: { _alert_id: string }
         Returns: {
@@ -18643,6 +18786,10 @@ export type Database = {
         Returns: boolean
       }
       can_see_admin_locations: { Args: { _user_id: string }; Returns: boolean }
+      can_view_employee_wage: {
+        Args: { _location_id?: string; _target_user_id: string }
+        Returns: boolean
+      }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
       check_weekly_checklist_alerts_sql: {
@@ -18921,6 +19068,10 @@ export type Database = {
       email_queue_dispatch: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      end_employee_salary: {
+        Args: { _last_day: string; _user_id: string }
+        Returns: number
       }
       end_promo_tracker: { Args: { _id: string }; Returns: undefined }
       end_promo_tracker_by_title: { Args: { _title: string }; Returns: number }
@@ -19228,6 +19379,14 @@ export type Database = {
           pin_pending_set_at: string
         }[]
       }
+      get_salary_labor: {
+        Args: { _end: string; _location_id: string; _start: string }
+        Returns: {
+          labor_date: string
+          salaried_user_ids: string[]
+          salary_dollars: number
+        }[]
+      }
       get_sales_comparisons: {
         Args: { _date: string; _location_id: string }
         Returns: {
@@ -19254,6 +19413,14 @@ export type Database = {
           ly_day_total: number
           ly_month_total: number
           ly_week_total: number
+        }[]
+      }
+      get_schedule_hidden_labor: {
+        Args: { _end: string; _location_id: string; _start: string }
+        Returns: {
+          hidden_dollars: number
+          hidden_hours: number
+          labor_date: string
         }[]
       }
       get_store_labor: {
@@ -19387,6 +19554,14 @@ export type Database = {
       get_user_role: {
         Args: { _user_id: string }
         Returns: Database["public"]["Enums"]["app_role"]
+      }
+      get_visible_wages_batch: {
+        Args: { _location_id?: string; p_date?: string; p_user_ids: string[] }
+        Returns: {
+          can_view: boolean
+          hourly_wage: number
+          user_id: string
+        }[]
       }
       has_active_location_integration: {
         Args: { _integration_type: string; _location_id: string }
@@ -19909,6 +20084,15 @@ export type Database = {
           p_rollup_blocked?: boolean
         }
         Returns: Json
+      }
+      save_employee_salary: {
+        Args: {
+          _effective_from: string
+          _splits: Json
+          _user_id: string
+          _weekly_salary: number
+        }
+        Returns: string
       }
       save_labor_rules: {
         Args: {
