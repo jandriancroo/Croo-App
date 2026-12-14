@@ -16,6 +16,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
 import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
+import { fetchPunchClockThemeData, resolvePunchClockTheme, themeSignature, type PunchClockThemeData } from '@/lib/punchClockTheme';
 import { PostClockInTasks } from '@/components/punchclock/PostClockInTasks';
 import { AlarmTaskOverlay } from '@/components/punchclock/AlarmTaskOverlay';
 import { QRTaskReportOverlay } from '@/components/punchclock/QRTaskReportOverlay';
@@ -43,6 +44,8 @@ import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { parsePinLookup, lockoutMessage, lockoutSecondsLeft, type PinLookupResult, type PinLookupMatch } from '@/lib/punchPinLookup';
 import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
 import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
+
+const THEME_TICK_MS = 60 * 1000; // re-check scheduled theme windows every minute
 
 
 // Function to calculate average brightness of an image
@@ -228,6 +231,11 @@ export default function PunchClock() {
   const [customOverlayTexts, setCustomOverlayTexts] = useState<string[]>([]);
   const [customSlideIndex, setCustomSlideIndex] = useState(0);
   const [slideDuration, setSlideDuration] = useState(10); // seconds
+  // Theme data for this store + the minute it was resolved at (fix 2 / fix 3).
+  const [themeData, setThemeData] = useState<PunchClockThemeData | null>(null);
+  const [themeNow, setThemeNow] = useState(() => Date.now());
+  const themeRequestRef = useRef(0);
+  const appliedThemeSigRef = useRef<string | null>(null);
   
   // Crossfade state - track which layer is active (true = layer A, false = layer B)
   const [crossfadeActive, setCrossfadeActive] = useState(true);
@@ -592,114 +600,58 @@ export default function PunchClock() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [birthdayEventsEnabled, currentLocation?.id, birthdayDayKey]);
 
-  const fetchPunchClockSettings = async () => {
-    if (!currentLocation?.id) return;
-
+  // Theme (theme wiring fix 2). One read of the store's settings + theme rows; the theme on screen
+  // is worked out from that read and the current minute (src/lib/punchClockTheme.ts). A scheduled
+  // theme is a temporary takeover: when its window ends the store's saved default comes back on the
+  // next minute tick, no reload. Only theme / birthday display state is set here.
+  const fetchPunchClockSettings = useCallback(async () => {
+    const locationId = currentLocation?.id;
+    if (!locationId) return;
+    const requestId = ++themeRequestRef.current;
     try {
-      // First check for a genuinely scheduled template: BOTH ends of the window
-      // must be set, and now must fall inside it. Themes saved as "Always" carry
-      // no window and must NOT win here — otherwise they'd permanently override
-      // whatever the manager picked in Settings.
-      const now = new Date().toISOString();
-      const { data: activeTemplate, error: templateError } = await supabase
-        .from("punch_clock_templates")
-        .select("background_url, overlay_text, text_color, background_urls, overlay_texts, text_shadow, text_position, slide_duration, start_at, end_at")
-        .eq("location_id", currentLocation.id)
-        .eq("is_active", true)
-        .not("start_at", "is", null)
-        .not("end_at", "is", null)
-        .lte("start_at", now)
-        .gte("end_at", now)
-        .order("start_at", { ascending: false })
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (templateError) throw templateError;
-
-      // If active scheduled template exists, use it
-      if (activeTemplate) {
-        const bgUrls = (activeTemplate.background_urls as string[]) || [];
-        const texts = (activeTemplate.overlay_texts as string[]) || [];
-        
-        if (bgUrls.length > 0) {
-          setCustomBackgroundUrls(bgUrls);
-          setCustomOverlayTexts(texts);
-          setCustomBackground("custom_multi");
-        } else {
-          setCustomBackground(activeTemplate.background_url);
-          setCustomOverlayText(activeTemplate.overlay_text);
-        }
-        setCustomTextColor(activeTemplate.text_color || "#FFFFFF");
-        setTextShadowEnabled((activeTemplate as any).text_shadow ?? false);
-        setTextPosition((activeTemplate as any).text_position || 'overlay');
-        setSlideDuration((activeTemplate as any).slide_duration ?? 10);
-      } else {
-        // Otherwise, check for default theme from location settings
-        const { data, error } = await supabase
-          .from("location_settings")
-          .select("punch_clock_background_url, punch_clock_overlay_text, punch_clock_text_color, birthday_events_enabled, punch_clock_text_shadow")
-          .eq("location_id", currentLocation.id)
-          .maybeSingle();
-
-        if (error) throw error;
-
-        if (data) {
-          const selectedThemeId = data.punch_clock_background_url;
-          
-          // Check if it's a custom theme ID (not a built-in theme)
-          if (selectedThemeId && !["nature_facts", "historical_quotes"].includes(selectedThemeId)) {
-            // Fetch the custom theme
-            const { data: customTheme } = await supabase
-              .from("punch_clock_templates")
-              .select("background_url, overlay_text, text_color, background_urls, overlay_texts, text_shadow, text_position, slide_duration")
-              .eq("id", selectedThemeId)
-              .maybeSingle();
-            
-            if (customTheme) {
-              const bgUrls = (customTheme.background_urls as string[]) || [];
-              const texts = (customTheme.overlay_texts as string[]) || [];
-              
-              if (bgUrls.length > 0) {
-                setCustomBackgroundUrls(bgUrls);
-                setCustomOverlayTexts(texts);
-                setCustomBackground("custom_multi");
-              } else {
-                setCustomBackground(customTheme.background_url);
-                setCustomOverlayText(customTheme.overlay_text);
-              }
-              setCustomTextColor(customTheme.text_color || "#FFFFFF");
-              setTextShadowEnabled((customTheme as any).text_shadow ?? false);
-              setTextPosition((customTheme as any).text_position || 'overlay');
-              setSlideDuration((customTheme as any).slide_duration ?? 10);
-            } else {
-              // Theme not found, fall back to nature
-              setCustomBackground("nature_facts");
-            }
-          } else {
-            setCustomBackground(selectedThemeId);
-            setCustomOverlayText(data.punch_clock_overlay_text);
-            setCustomTextColor(data.punch_clock_text_color || "#FFFFFF");
-            setTextShadowEnabled((data as any).punch_clock_text_shadow ?? false);
-          }
-          setBirthdayEventsEnabled(data.birthday_events_enabled ?? true);
-        }
-      }
-
-      // Always fetch birthday setting from location_settings
-      const { data: locationSettings } = await supabase
-        .from("location_settings")
-        .select("birthday_events_enabled")
-        .eq("location_id", currentLocation.id)
-        .maybeSingle();
-      
-      if (locationSettings) {
-        setBirthdayEventsEnabled(locationSettings.birthday_events_enabled ?? true);
-      }
+      const data = await fetchPunchClockThemeData(supabase as any, locationId);
+      if (requestId !== themeRequestRef.current) return; // a newer read started
+      setThemeData(data);
+      setThemeNow(Date.now());
     } catch (error) {
+      // Keep whatever theme is showing.
       console.error("Error fetching punch clock settings:", error);
     }
-  };
+  }, [currentLocation?.id]);
+
+  // Re-check scheduled windows as time passes.
+  useEffect(() => {
+    const id = window.setInterval(() => setThemeNow(Date.now()), THEME_TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const resolvedTheme = useMemo(
+    () => (themeData ? resolvePunchClockTheme(themeData, themeNow) : null),
+    [themeData, themeNow],
+  );
+
+  // Apply in place, only when what should show actually changed (no remount, no reload).
+  useEffect(() => {
+    if (!resolvedTheme) return;
+    const sig = themeSignature(resolvedTheme);
+    if (sig === appliedThemeSigRef.current) return;
+    const firstApply = appliedThemeSigRef.current === null;
+    appliedThemeSigRef.current = sig;
+    setCustomBackgroundUrls(resolvedTheme.backgroundUrls);
+    setCustomOverlayTexts(resolvedTheme.overlayTexts);
+    setCustomBackground(resolvedTheme.background);
+    setCustomOverlayText(resolvedTheme.overlayText);
+    setCustomTextColor(resolvedTheme.textColor);
+    setTextShadowEnabled(resolvedTheme.textShadow);
+    setTextPosition(resolvedTheme.textPosition);
+    setSlideDuration(resolvedTheme.slideDuration);
+    if (!firstApply) setCustomSlideIndex(0);
+  }, [resolvedTheme]);
+
+  // Birthday Events is one store-wide switch (location_settings.birthday_events_enabled).
+  useEffect(() => {
+    if (themeData) setBirthdayEventsEnabled(themeData.settings?.birthday_events_enabled ?? true);
+  }, [themeData]);
 
   // Enter fullscreen on mount, exit on unmount
   useEffect(() => {

@@ -20,6 +20,9 @@ import { compressImage } from "@/utils/imageCompression";
 import { format, addDays, addHours } from "date-fns";
 
 import { ImageCropDialog } from "@/components/ImageCropDialog";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { toISOStringInTimezone } from "@/utils/timezoneUtils";
+import { dateTimeInTimezone } from "@/lib/punchClockTheme";
 
 interface ThemeSlide {
   imageUrl: string;
@@ -67,6 +70,8 @@ const BUILTIN_THEMES: Omit<PunchClockTheme, 'id' | 'start_at' | 'end_at' | 'is_a
 
 export default function PunchClockCustomization() {
   const { locationId } = useParams();
+  // Schedule dates are the STORE's wall clock (not the phone's) — theme wiring fix 2.
+  const { timezone: storeTimezone } = useLocationTimezone(locationId);
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -251,12 +256,20 @@ export default function PunchClockCustomization() {
       setTimingEndDate("");
     } else if (start && end) {
       setTimingMode("scheduled");
-      setTimingStartDate(format(start, "yyyy-MM-dd"));
-      setTimingStartTime(format(start, "HH:mm"));
-      setTimingEndDate(format(end, "yyyy-MM-dd"));
-      setTimingEndTime(format(end, "HH:mm"));
+      const s = dateTimeInTimezone(theme.start_at!, storeTimezone);
+      const e = dateTimeInTimezone(theme.end_at!, storeTimezone);
+      setTimingStartDate(s.date);
+      setTimingStartTime(s.time);
+      setTimingEndDate(e.date);
+      setTimingEndTime(e.time);
     }
   };
+
+  // The store's time zone can arrive after the themes; re-read the selected theme's window in it.
+  useEffect(() => {
+    if (selectedThemeId) loadTimingFromTheme(themes.find(t => t.id === selectedThemeId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeTimezone]);
 
   const handleThemeSelect = (themeId: string) => {
     setSelectedThemeId(themeId);
@@ -337,8 +350,8 @@ export default function PunchClockCustomization() {
           setLoading(false);
           return;
         }
-        startAt = new Date(`${timingStartDate}T${timingStartTime}`).toISOString();
-        endAt = new Date(`${timingEndDate}T${timingEndTime}`).toISOString();
+        startAt = toISOStringInTimezone(timingStartDate, timingStartTime, storeTimezone);
+        endAt = toISOStringInTimezone(timingEndDate, timingEndTime, storeTimezone);
 
         if (new Date(endAt) <= new Date(startAt)) {
           toast({ title: "End date must be after the start date", variant: "destructive" });
@@ -371,14 +384,18 @@ export default function PunchClockCustomization() {
       }
       
       // Update theme timing
-      await supabase
+      const { error: timingError } = await supabase
         .from("punch_clock_templates")
         .update({ start_at: startAt, end_at: endAt })
         .eq("id", selectedThemeId);
-      
-      // Save as the active theme in location settings
+      if (timingError) throw timingError;
+
+      // "Always" = this theme becomes the store's saved default.
+      // "Scheduled" = a temporary takeover only: the saved default is NOT overwritten, so the
+      // punch clock goes back to it by itself when the window ends (theme wiring fix 2).
+      const isScheduled = timingMode !== "always";
       const settingsData = {
-        punch_clock_background_url: selectedThemeId,
+        ...(isScheduled ? {} : { punch_clock_background_url: selectedThemeId }),
         birthday_events_enabled: birthdayEventsEnabled,
         updated_at: new Date().toISOString(),
       };
@@ -399,8 +416,15 @@ export default function PunchClockCustomization() {
         setSettingsId(data.id);
       }
 
-      setSavedThemeId(selectedThemeId);
-      toast({ title: "Theme applied!" });
+      if (isScheduled) {
+        toast({
+          title: "Theme scheduled",
+          description: "It shows on the punch clock during its dates, then the store's saved theme comes back.",
+        });
+      } else {
+        setSavedThemeId(selectedThemeId);
+        toast({ title: "Theme applied!" });
+      }
       fetchThemes();
     } catch (error) {
       console.error("Error applying theme:", error);
