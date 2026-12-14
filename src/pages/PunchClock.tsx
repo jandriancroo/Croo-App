@@ -16,6 +16,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
 import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
+import { usePunchClockThemeSync } from '@/hooks/usePunchClockThemeSync';
 import { fetchPunchClockThemeData, resolvePunchClockTheme, themeSignature, type PunchClockThemeData } from '@/lib/punchClockTheme';
 import { PostClockInTasks } from '@/components/punchclock/PostClockInTasks';
 import { AlarmTaskOverlay } from '@/components/punchclock/AlarmTaskOverlay';
@@ -618,6 +619,10 @@ export default function PunchClock() {
       console.error("Error fetching punch clock settings:", error);
     }
   }, [currentLocation?.id]);
+
+  // Live updates (theme wiring fix 3): realtime on this store's settings + theme rows, 60 s poll as a
+  // backup, re-read on reconnect / visible. Only re-runs the theme read above.
+  usePunchClockThemeSync(currentLocation?.id, fetchPunchClockSettings);
 
   // Re-check scheduled windows as time passes.
   useEffect(() => {
