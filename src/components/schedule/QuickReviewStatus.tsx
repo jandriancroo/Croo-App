@@ -103,6 +103,15 @@ export function QuickReviewPill({ className }: { className?: string }) {
   return <span className={cn("inline-flex", className ?? s.className)}>{pill}</span>;
 }
 
+const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+const STOP_CELL_TAP = {
+  onClick: stop,
+  onPointerDown: stop,
+  onMouseDown: stop,
+  onTouchStart: stop,
+  onTouchEnd: stop,
+};
+
 const ACTION_BTN = "flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors";
 
 export function QuickReviewFooter() {
@@ -116,7 +125,7 @@ export function QuickReviewFooter() {
       {s.showButtons && (
         // The desktop card is portaled, but React events still bubble up to the schedule cell, whose
         // tap handler / Smart Tap trigger would treat this click as the cell's "second tap".
-        <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions>
+        <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions {...STOP_CELL_TAP}>
           <button type="button" disabled={s.saving} onClick={() => s.decide("approved")}
             className={cn(ACTION_BTN, "bg-green-600 hover:bg-green-700 active:bg-green-800")}>
             <Check className="h-4 w-4" aria-hidden="true" /> Approve

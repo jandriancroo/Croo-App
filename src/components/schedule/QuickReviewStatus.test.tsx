@@ -167,3 +167,63 @@ describe('quick approve: after a decision', () => {
   });
 });
 
+describe('quick approve: clicking Approve does not trigger the cell Smart Tap', () => {
+  const profile = { id: 'u1', full_name: 'Desiree Martinez', profile_photo_url: null, min_weekly_hours: null, max_weekly_hours: null };
+  const templates = [{ id: 't1', template_name: 'Opening', position: 'Opening', start_time: '08:00', end_time: '16:00', color: null }];
+  const pending = [{ id: 'r1', user_id: 'u1', request_type: 'unpaid', status: 'pending', time_scope: 'full_day', start_date: '2026-11-23', end_date: null, start_time: null, end_time: null }];
+
+  function renderScheduleRow() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <DndContext>
+            <SortableContext items={['u1']}>
+              <EmployeeRow
+                profile={profile as unknown as React.ComponentProps<typeof EmployeeRow>['profile']}
+                shifts={[]}
+                templates={templates as unknown as React.ComponentProps<typeof EmployeeRow>['templates']}
+                availabilityRequests={pending as unknown as React.ComponentProps<typeof EmployeeRow>['availabilityRequests']}
+                currentWeekStart={new Date('2026-11-23T12:00:00')}
+                isEditable
+                onUpdate={() => {}}
+                onSmartTap={() => {}}
+                onNewShift={() => {}}
+              />
+            </SortableContext>
+          </DndContext>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  const smartTapMenu = () => screen.queryByText('Opening');
+
+  it('first tap opens the card with Approve/Deny; Approve does not open Smart Tap; second tap on the cell still does', async () => {
+    h.review.mockResolvedValue('admin-1');
+    const { container } = renderScheduleRow();
+    const cell = container.querySelector('[data-timeoff-box]') as HTMLElement;
+    expect(cell).not.toBeNull();
+
+    fireEvent.click(cell);
+    await waitFor(() => expect(buttons()).not.toBeNull());
+    expect(smartTapMenu()).toBeNull();
+
+    const approve = screen.getByRole('button', { name: 'Approve' });
+    fireEvent.pointerDown(approve);
+    fireEvent.mouseDown(approve);
+    fireEvent.touchStart(approve);
+    fireEvent.click(approve);
+    await waitFor(() => expect(h.review).toHaveBeenCalledWith('r1', 'approved'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(smartTapMenu()).toBeNull();
+
+    // Card still open and read-only after the decision.
+    await waitFor(() => expect(document.querySelector('[data-quick-review-pill]')!.textContent).toBe('Approved'));
+
+    // Second tap on the cell: closes details and opens Smart Tap, as before.
+    const cellAgain = container.querySelector('[data-timeoff-box]') as HTMLElement;
+    fireEvent.click(cellAgain);
+    await waitFor(() => expect(smartTapMenu()).not.toBeNull());
+  });
+});
