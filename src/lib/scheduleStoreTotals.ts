@@ -1,6 +1,8 @@
 // v3 schedule hours card: per-store week totals (Ryan, Dec 15 2026).
 // Display only. Other-store shifts come from the read-only cross_location_shift_flags (0158) data the
-// grid already loads for the visible week; hours use the SAME paidShiftHours rule as the row's own hours.
+// grid already loads for the visible week. Other-store hours = paid_hours from 0159, computed on the
+// server with the OTHER store's own labor_rules. Fallback only if paid_hours is missing (0159 not applied
+// yet): the same paidShiftHours rule with the viewed store's rules, as before.
 
 import { paidShiftHours, type MealRules } from "@/utils/shiftUtils";
 import type { CrossLocationFlag } from "@/hooks/useCrossLocationFlags";
@@ -10,6 +12,15 @@ export interface OtherStoreTotal {
   hours: number;
   /** True when any of this store's shifts in the week is a draft (unpublished). */
   pending: boolean;
+}
+
+/** Paid hours of one other-store shift: server paid_hours (other store's meal rules) when present. */
+export function otherStoreShiftHours(f: CrossLocationFlag, fallbackRules: MealRules | null | undefined): number {
+  if (f.paid_hours !== null && f.paid_hours !== undefined && f.paid_hours !== "") {
+    const n = Number(f.paid_hours);
+    if (Number.isFinite(n)) return n;
+  }
+  return paidShiftHours(f.start_time, f.end_time, fallbackRules);
 }
 
 /** Sum one employee's other-store shifts per store, within [start, end] (the visible week). */
@@ -26,7 +37,7 @@ export function otherStoreWeekTotals(
     if (start && f.shift_date < start) continue;
     if (end && f.shift_date > end) continue;
     const cur = byStore.get(f.location_name) ?? { name: f.location_name, hours: 0, pending: false };
-    cur.hours += paidShiftHours(f.start_time, f.end_time, rules);
+    cur.hours += otherStoreShiftHours(f, rules);
     if (!f.is_published) cur.pending = true;
     byStore.set(f.location_name, cur);
   }
