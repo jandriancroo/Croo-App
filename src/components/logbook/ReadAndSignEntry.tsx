@@ -9,11 +9,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ChevronDown, ChevronRight, PenLine, CheckCircle2, Clock, Users, MoreVertical, Trash2, RotateCcw, Pencil } from "lucide-react";
-import { format } from "date-fns";
 import { useUserRole } from "@/hooks/useUserRole";
 import { toast } from "sonner";
 import { getDisplayName } from "@/utils/displayName";
 import { EditReadAndSignDialog } from "./EditReadAndSignDialog";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface ReadAndSignEntryProps {
   documentId: string;
@@ -24,6 +24,8 @@ interface ReadAndSignEntryProps {
   revisionNumber?: number;
   revisedAt?: string | null;
   onDeleted?: () => void;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 export function ReadAndSignEntry({
@@ -34,6 +36,7 @@ export function ReadAndSignEntry({
   revisionNumber = 0,
   revisedAt,
   onDeleted,
+  timezone,
 }: ReadAndSignEntryProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -175,7 +178,7 @@ export function ReadAndSignEntry({
                     </Badge>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                    <span>{format(new Date(createdAt), "MMM d, yyyy")}</span>
+                    <span>{formatInStoreTimezone(createdAt, "MMM d, yyyy", timezone)}</span>
                     {createdByName && (
                       <>
                         <span>•</span>
@@ -185,7 +188,7 @@ export function ReadAndSignEntry({
                     {revisedAt && (
                       <>
                         <span>•</span>
-                        <span>revised {format(new Date(revisedAt), "MMM d")}</span>
+                        <span>revised {formatInStoreTimezone(revisedAt, "MMM d", timezone)}</span>
                       </>
                     )}
                   </div>
@@ -292,7 +295,7 @@ export function ReadAndSignEntry({
                               </Avatar>
                               <span className="text-xs font-medium">{getDisplayName(a.employee?.full_name, a.employee?.nickname)}</span>
                               <span className="text-xs text-muted-foreground">
-                                {format(new Date(a.signed_at), "MMM d")}
+                                {formatInStoreTimezone(a.signed_at, "MMM d", timezone)}
                               </span>
                             </div>
                           ))}

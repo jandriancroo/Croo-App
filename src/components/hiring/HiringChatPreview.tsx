@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 
 import { MessageCircle, ExternalLink, Copy, Check, Loader2 } from 'lucide-react';
 import { ensureHiringConversation } from '@/lib/hiring/interviewActions';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { getPublicOrigin } from '@/lib/publicOrigin';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface Message {
   id: string;
@@ -178,7 +178,7 @@ export function HiringChatPreview({
                   >
                     <p className="line-clamp-2">{msg.content}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {msg.sender_type === 'staff' ? 'You' : applicantName} • {format(new Date(msg.created_at), 'MMM d, h:mm a')}
+                      {msg.sender_type === 'staff' ? 'You' : applicantName} • {formatInViewerTimezone(msg.created_at, 'MMM d, h:mm a')}
                     </p>
                   </div>
                 );

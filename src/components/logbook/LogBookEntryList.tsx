@@ -210,6 +210,7 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
                           createdByName={entry._readAndSignData.created_by_profile?.full_name}
                           revisionNumber={entry._readAndSignData.revision_number || 0}
                           revisedAt={entry._readAndSignData.revised_at}
+                          timezone={data.timezone}
                         />
                       )}
 
@@ -222,6 +223,7 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
                           createdByName={entry._performanceReviewData.created_by_profile?.full_name}
                           isSigned={!!entry._performanceReviewData.signed_at}
                           signedAt={entry._performanceReviewData.signed_at}
+                          timezone={data.timezone}
                         />
                       )}
 

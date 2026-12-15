@@ -18,6 +18,7 @@ import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useToast } from "@/hooks/use-toast";
 import { format, eachDayOfInterval, isBefore, startOfDay, isAfter, parse, isSameDay, isWithinInterval } from "date-fns";
 import { cn } from "@/lib/utils";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 export interface BankDepositDayAudit {
   countedAmount: number;
@@ -941,7 +942,7 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
                 )}
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Time</span>
-                  <span>{format(new Date(audits[auditInfoTarget].auditedAt), 'MMM d, h:mm a')}</span>
+                  <span>{formatInStoreTimezone(audits[auditInfoTarget].auditedAt, 'MMM d, h:mm a', timezone)}</span>
                 </div>
               </div>
               <Button

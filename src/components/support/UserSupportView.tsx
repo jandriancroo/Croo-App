@@ -6,7 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Send, Plus, Loader2, ArrowLeft, ChevronDown } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { CreateTicketDialog } from './CreateTicketDialog';
 import {
   DropdownMenu,
@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface SupportTicket {
   id: string;
@@ -339,7 +340,7 @@ export function UserSupportView() {
                   )}
                   {msg.content && <p className="text-sm">{msg.content}</p>}
                   <p className={`text-xs mt-1 ${isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
-                    {format(new Date(msg.created_at), 'h:mm a')}
+                    {formatInViewerTimezone(msg.created_at, 'h:mm a')}
                   </p>
                 </div>
               </div>
