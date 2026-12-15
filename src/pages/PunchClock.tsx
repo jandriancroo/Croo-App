@@ -49,6 +49,7 @@ import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, ty
 import { useTabletModeSetting } from '@/hooks/useTabletModeSetting';
 import { shouldShowOpenApp } from '@/lib/tabletMode';
 import { startTabletSession } from '@/lib/tabletSession';
+import { storeBreakMinutes, breakMinutesFromNote, isUnpaidBreakNote, DEFAULT_REST_BREAK_MINUTES, type BreakKind } from '@/lib/storeBreakLengths';
 
 const THEME_TICK_MS = 60 * 1000; // re-check scheduled theme windows every minute
 
@@ -221,6 +222,9 @@ export default function PunchClock() {
     allow_unscheduled_clock_in: boolean;
     allow_early_clock_in: boolean;
     early_clock_in_minutes: number;
+    // Store break lengths (read only). Rest button shows only when rest_break_duration > 0.
+    meal_break_duration: number | null;
+    rest_break_duration: number | null;
   } | null>(null);
   // Master exit code - reserved, cannot be used as employee PIN
   const [expiringCerts, setExpiringCerts] = useState<any[]>([]);
@@ -589,7 +593,7 @@ export default function PunchClock() {
     try {
       const { data, error } = await supabase
         .from('labor_rules')
-        .select('allow_unscheduled_clock_in, allow_early_clock_in, early_clock_in_minutes')
+        .select('allow_unscheduled_clock_in, allow_early_clock_in, early_clock_in_minutes, meal_break_duration, rest_break_duration')
         .eq('location_id', currentLocation.id)
         .limit(1)
         .maybeSingle();
@@ -601,6 +605,8 @@ export default function PunchClock() {
           allow_unscheduled_clock_in: data.allow_unscheduled_clock_in ?? true,
           allow_early_clock_in: data.allow_early_clock_in ?? true,
           early_clock_in_minutes: data.early_clock_in_minutes ?? 30,
+          meal_break_duration: data.meal_break_duration ?? null,
+          rest_break_duration: data.rest_break_duration ?? null,
         });
       }
     } catch (error) {
@@ -1351,7 +1357,14 @@ export default function PunchClock() {
     setLastPunch(null);
   };
 
-  const handleBreak = async (type: 'break_start' | 'break_end', duration: number) => {
+  // Store break lengths from labor_rules. Meal always shows (blank = 30). Rest shows only when the
+  // store sets rest_break_duration > 0 (Chrissy fix, Jordan 2026-12-15); no hard-coded 10m Rest.
+  const mealBreakMinutes = storeBreakMinutes('unpaid', laborRules);
+  const restBreakMinutes = laborRules?.rest_break_duration && Number(laborRules.rest_break_duration) > 0
+    ? Number(laborRules.rest_break_duration)
+    : null;
+
+  const handleBreak = async (type: 'break_start' | 'break_end', duration: number, kind?: BreakKind) => {
     // Prevent double-tap: one lock until the screen returns to the PIN pad.
     if (!punchLock.acquire()) return;
     let held = false;
@@ -1376,7 +1389,8 @@ export default function PunchClock() {
       shift_id: activeShiftId,
       punch_type: type,
       punch_time: getNowISOString(),
-      notes: `${duration} minute ${duration === 30 ? 'unpaid' : 'paid'} break`,
+      // Same note format as storeBreakLengths ("<N> minute unpaid|paid break"), so pay readers classify it the same.
+      notes: `${duration} minute ${kind ?? (duration === 30 ? 'unpaid' : 'paid')} break`,
       location_id: currentLocation?.id,
       created_by: currentUser.id // Self-punch
     });
@@ -1411,8 +1425,12 @@ export default function PunchClock() {
     // Detect break duration from notes - check for "30 minute" first, then fallback to "unpaid"/"meal"
     // This handles both new format ("30 minute unpaid break") and legacy format ("unpaid break")
     const notes = lastPunch.notes?.toLowerCase() || '';
-    const is30MinBreak = notes.includes('30 minute') || notes.includes('unpaid') || notes.includes('meal');
-    const breakDuration = is30MinBreak ? 30 : 10;
+    const isMealBreak = isUnpaidBreakNote(lastPunch.notes) || notes.includes('unpaid') || notes.includes('meal');
+    // Length comes from the note ("<N> minute ... break"); legacy notes without a number fall back to the store length.
+    const breakDuration = breakMinutesFromNote(
+      lastPunch.notes,
+      isMealBreak ? mealBreakMinutes : (restBreakMinutes ?? DEFAULT_REST_BREAK_MINUTES),
+    );
     const breakStartTime = new Date(lastPunch.punch_time);
     // Add buffer to ensure recorded duration meets minimum
     const breakEndTime = new Date(breakStartTime.getTime() + (breakDuration * 60000) + (BREAK_BUFFER_SECONDS * 1000));
@@ -1988,6 +2006,8 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               timezone={timezone}
               onClockIn={handleClockIn}
               onBreak={handleBreak}
+              mealBreakMinutes={mealBreakMinutes}
+              restBreakMinutes={restBreakMinutes}
               onClockOut={handleClockOut}
               onEndBreak={handleEndBreak}
               onBack={() => {

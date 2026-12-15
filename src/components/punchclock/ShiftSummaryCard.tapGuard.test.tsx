@@ -15,7 +15,7 @@ const base = {
   todayShift: null,
   breakStatus: null,
   locationId: 'loc1',
-  timezone: 'America/Los_Angeles',
+  timezone: 'America/Los_Angeles', restBreakMinutes: 10, // store with a 10-minute rest rule (the pre-change tiles)
   onBack: () => {},
   canClockIn: true,
   isDayMode: true,
@@ -48,8 +48,8 @@ describe('ShiftSummaryCard tap guard (isSaving)', () => {
     fireEvent.click(btn(/30m meal/i));
     fireEvent.click(btn(/10m rest/i));
     fireEvent.click(btn(/end shift/i));
-    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30);
-    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10);
+    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30, 'unpaid');
+    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10, 'paid');
     expect(h.onClockOut).toHaveBeenCalledTimes(1);
   });
 
