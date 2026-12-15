@@ -128,7 +128,7 @@ export function BrandIntegrationSettings({ brandId }: { brandId: string }) {
               <Label htmlFor={`brand-integration-${option.key}`}>{option.label}</Label>
               <p className="text-xs text-muted-foreground">{option.description}</p>
             </div>
-            <Switch
+            <Switch variant="compact"
               id={`brand-integration-${option.key}`}
               checked={supporting[option.key]}
               onCheckedChange={(checked) => setSupporting((current) => ({ ...current, [option.key]: checked }))}

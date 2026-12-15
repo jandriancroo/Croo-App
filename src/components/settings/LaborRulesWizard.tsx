@@ -180,14 +180,14 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
         <Label className="text-sm font-medium">{FIELD_META[f].label}</Label>
         {help && <p className="text-xs text-muted-foreground">{help}</p>}
       </div>
-      <Switch disabled={readOnly} checked={!!form[f]} onCheckedChange={(c) => set(f, c as any)} />
+      <Switch variant="regular" disabled={readOnly} checked={!!form[f]} onCheckedChange={(c) => set(f, c as any)} />
     </div>
   );
   const waiverRow = (f: 'meal_waiver_max_hours' | 'second_meal_waiver_max_hours', label: string, dflt: number) => (
     <div className="p-3 bg-muted/50 rounded-lg space-y-2">
       <div className="flex items-center justify-between">
         <Label className="text-sm font-medium">{label}</Label>
-        <Switch disabled={readOnly} checked={form[f] != null} onCheckedChange={(c) => set(f, c ? dflt : null)} />
+        <Switch variant="regular" disabled={readOnly} checked={form[f] != null} onCheckedChange={(c) => set(f, c ? dflt : null)} />
       </div>
       {form[f] != null && (
         <div className="flex items-center gap-2">
@@ -398,7 +398,7 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
                         <Label htmlFor="allow-early" className="text-sm font-medium">Clock In Early</Label>
                         <p className="text-xs text-muted-foreground">Allow employees to clock in before their scheduled shift start time</p>
                       </div>
-                      <Switch id="allow-early" disabled={readOnly} checked={form.allow_early_clock_in} onCheckedChange={(c) => set('allow_early_clock_in', c)} />
+                      <Switch variant="regular" id="allow-early" disabled={readOnly} checked={form.allow_early_clock_in} onCheckedChange={(c) => set('allow_early_clock_in', c)} />
                     </div>
                     {form.allow_early_clock_in && (
                       <div className="pt-2 border-t">
@@ -442,7 +442,7 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
                     {minorsQ.data ? `Applies to ${minorsQ.data.n} of ${minorsQ.data.m} people with a birthday on file.` : 'Optional.'}
                   </p>
                 </div>
-                <Switch disabled={readOnly} checked={form.minor_rules != null} onCheckedChange={(c) => set('minor_rules', c ? {} as any : null)} />
+                <Switch variant="regular" disabled={readOnly} checked={form.minor_rules != null} onCheckedChange={(c) => set('minor_rules', c ? {} as any : null)} />
               </div>
               {form.minor_rules != null && (
                 <div className="grid grid-cols-2 gap-4">

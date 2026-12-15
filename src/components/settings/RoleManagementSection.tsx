@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import { Shield, User, Bell, Info } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useUserRole } from '@/hooks/useUserRole';
-import { Checkbox } from '@/components/ui/checkbox';
 import { isLogbookNotificationType } from '@/lib/logbookNotificationTypes';
 
 type AppRole = 'super_admin' | 'brand_admin' | 'org_admin' | 'admin' | 'manager' | 'shift_manager' | 'shift_manager_in_training' | 'scheduling_manager' | 'team_member';
@@ -209,7 +208,7 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
             ) : (
               rolePermissions.map((permission) => (
                 <div key={permission.id} className="flex items-center gap-3">
-                  <Checkbox
+                  <Switch variant="compact"
                     id={permission.id}
                     checked={permission.enabled}
                     disabled={savingId === permission.id}
@@ -239,7 +238,7 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
                 <Shield className="h-4 w-4" />
                 Do not disturb when off the clock
               </h4>
-              <Switch
+              <Switch variant="compact"
                 checked={!!dndRoles[selectedRole]}
                 disabled={!isOrgAdmin || savingId === `dnd:${selectedRole}`}
                 onCheckedChange={(v) => handleDndToggle(selectedRole, v)}
@@ -267,7 +266,7 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
               <>
                 {generalNotifications.map((notification) => (
                   <div key={notification.id} className="flex items-center gap-3">
-                    <Checkbox
+                    <Switch variant="compact"
                       id={notification.id}
                       checked={notification.enabled}
                       disabled={savingId === notification.id}
@@ -293,7 +292,7 @@ export function RoleManagementSection({ organizationId }: RoleManagementSectionP
                     </p>
                     {logbookNotifications.map((notification) => (
                       <div key={notification.id} className="flex items-center gap-3">
-                        <Checkbox
+                        <Switch variant="compact"
                           id={notification.id}
                           checked={notification.enabled}
                           disabled={savingId === notification.id}

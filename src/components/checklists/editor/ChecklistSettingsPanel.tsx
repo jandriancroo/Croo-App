@@ -113,7 +113,7 @@ export function ChecklistSettingsPanel({ value: s, onChange, locationId, storeTo
           divider
           label="Lock until a set time"
           helper="The checklist cannot be started before then."
-          control={<Switch aria-label="Lock until a set time" checked={s.lockTimeEnabled} onCheckedChange={(c) => onChange(c ? { lockTimeEnabled: true } : { lockTimeEnabled: false, lockUntilTime: '' })} />}
+          control={<Switch variant="regular" aria-label="Lock until a set time" checked={s.lockTimeEnabled} onCheckedChange={(c) => onChange(c ? { lockTimeEnabled: true } : { lockTimeEnabled: false, lockUntilTime: '' })} />}
         />
         {s.lockTimeEnabled && (
           <div className="flex items-center justify-between gap-3 pb-1">
@@ -142,13 +142,13 @@ export function ChecklistSettingsPanel({ value: s, onChange, locationId, storeTo
         <SettingRow
           label="AM / PM division"
           helper="Mark each task AM or PM and split the list by shift."
-          control={<Switch aria-label="AM / PM division" checked={s.enableAmPmDivision} onCheckedChange={(c) => onChange({ enableAmPmDivision: c })} />}
+          control={<Switch variant="regular" aria-label="AM / PM division" checked={s.enableAmPmDivision} onCheckedChange={(c) => onChange({ enableAmPmDivision: c })} />}
         />
         <SettingRow
           divider
           label="Position filtering"
           helper="Assign tasks to a position so crew can show only their own."
-          control={<Switch aria-label="Position filtering" checked={s.positionFilteringEnabled} onCheckedChange={(c) => onChange({ positionFilteringEnabled: c })} />}
+          control={<Switch variant="regular" aria-label="Position filtering" checked={s.positionFilteringEnabled} onCheckedChange={(c) => onChange({ positionFilteringEnabled: c })} />}
         />
         {s.positionFilteringEnabled && (
           <p className="pb-1 text-sm text-muted-foreground">Give each task to a position or station (follows the store's station setting), a role, or one person. Everyone else can still see it with "My tasks" off.</p>

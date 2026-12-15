@@ -69,7 +69,7 @@ export function TipPoolingSwitch({ locationId }: { locationId: string }) {
             : 'Only admins can change this.'}
         </p>
       </div>
-      <Switch
+      <Switch variant="compact"
         aria-label="Tip pooling"
         checked={on}
         disabled={!isAdmin || saving || !isFetched}

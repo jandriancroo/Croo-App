@@ -68,7 +68,7 @@ export function RegisterLaborSwitch({
           {allowed ? 'Labor comes from the register instead of the time clock.' : 'Only org admins can change this.'}
         </p>
       </div>
-      <Switch checked={on} disabled={!allowed || saving} onCheckedChange={onChange} />
+      <Switch variant="compact" checked={on} disabled={!allowed || saving} onCheckedChange={onChange} />
       <AlertDialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

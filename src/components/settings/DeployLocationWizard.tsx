@@ -778,7 +778,7 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
                   {hours.map((h, i) => (
                     <div key={h.day_of_week} className="flex items-center gap-2">
                       <div className="w-12 text-sm font-medium">{DAYS_OF_WEEK[i].short}</div>
-                      <Switch
+                      <Switch variant="regular"
                         checked={!h.is_closed}
                         onCheckedChange={checked => updateDayHours(i, 'is_closed', !checked)}
                       />

@@ -417,7 +417,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                             <Label className="text-xs font-medium">Reporting Time Pay Required</Label>
                             <p className="text-[10px] text-muted-foreground">Minimum pay when employee is called in but sent home early</p>
                           </div>
-                          <Switch
+                          <Switch variant="regular"
                             checked={presetForm.reporting_time_enabled}
                             onCheckedChange={(checked) => setPresetForm({...presetForm, reporting_time_enabled: checked})}
                           />
@@ -467,7 +467,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                           {PRESET_BOOL_FIELDS.map(([k, label]) => (
                             <div key={k} className="flex items-center justify-between p-2 bg-muted/50 rounded-lg">
                               <Label className="text-xs">{label}</Label>
-                              <Switch checked={!!(presetForm as any)[k]} onCheckedChange={(c) => setPresetForm({...presetForm, [k]: c})} />
+                              <Switch variant="regular" checked={!!(presetForm as any)[k]} onCheckedChange={(c) => setPresetForm({...presetForm, [k]: c})} />
                             </div>
                           ))}
                         </div>

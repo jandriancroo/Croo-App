@@ -269,7 +269,7 @@ export default function ToastIntegrationCard({ locationId, integration }: { loca
           <p className="text-sm font-medium">Use Toast for this store</p>
           <p className="text-xs text-muted-foreground">Sales on the dashboard will come from Toast.</p>
         </div>
-        <Switch checked={active} onCheckedChange={setActive} />
+        <Switch variant="compact" checked={active} onCheckedChange={setActive} />
       </div>
       {integration && (
         <div className="space-y-1 text-xs text-muted-foreground">
