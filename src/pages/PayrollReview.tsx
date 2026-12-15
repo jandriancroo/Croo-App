@@ -49,6 +49,7 @@ export default function PayrollReview() {
     isPeriodClosed,
     handleClosePeriod,
     handleReopenPeriod,
+    refreshPto,
     timeCards,
     fetchTimeCards,
     editingShift,
@@ -205,6 +206,7 @@ export default function PayrollReview() {
                 closing={closingPeriod}
                 onClose={async () => { await handleClosePeriod(); setCloseOpen(false); }}
                 onPunchesChanged={() => fetchTimeCards()}
+                onPtoChanged={() => { fetchTimeCards(); refreshPto(); }}
               />
             )}
 

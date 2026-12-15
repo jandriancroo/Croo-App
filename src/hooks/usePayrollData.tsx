@@ -83,6 +83,8 @@ export function usePayrollData() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [closingPeriod, setClosingPeriod] = useState(false);
   const [ptoData, setPtoData] = useState<Record<string, number>>({});
+  // RC-166: bumped after a paid request is approved / denied from the close-out card so PTO totals reload.
+  const [ptoRefreshKey, setPtoRefreshKey] = useState(0);
   const payrollHoursQuery = usePayrollHours(currentLocation?.id, selectedPeriod?.startDate, selectedPeriod?.endDate);
   const refetchPayrollHours = payrollHoursQuery.refetch;
   const queryClient = useQueryClient();
@@ -218,7 +220,7 @@ export function usePayrollData() {
     };
 
     fetchPtoData();
-  }, [selectedPeriod, currentLocation]);
+  }, [selectedPeriod, currentLocation, ptoRefreshKey]);
 
   // ─── Labor Rules ───────────────────────────────────────────────────
   const fetchLaborRules = async () => {
@@ -1513,6 +1515,7 @@ export function usePayrollData() {
     closingPeriod,
     handleClosePeriod,
     handleReopenPeriod,
+    refreshPto: () => setPtoRefreshKey((n) => n + 1),
 
     // Time cards & punches
     timeCards: timeCardsWithHours,

@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
 import { HEADS_UP_CODES, labelFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
+import { PendingPtoCard } from './PendingPtoCard';
+import { useLocation } from '@/hooks/useLocation';
 
 type LaborShiftRow = ShiftFlagRow;
 
@@ -38,6 +40,8 @@ interface Props {
   onClose: () => void;
   closing?: boolean;
   onPunchesChanged: () => void;
+  /** RC-166: a pending paid request was approved / denied from the close-out card. */
+  onPtoChanged?: () => void;
 }
 
 /**
@@ -47,8 +51,9 @@ interface Props {
  */
 export function ClosePeriodDialog({
   open, onOpenChange, locationId, start, end, timezone, names,
-  unapproved, approvingIds, onApprove, onClose, closing, onPunchesChanged,
+  unapproved, approvingIds, onApprove, onClose, closing, onPunchesChanged, onPtoChanged,
 }: Props) {
+  const { currentLocation } = useLocation();
   const qc = useQueryClient();
   const { data: rows, isLoading, refetch } = useShiftFlags(open ? locationId : undefined, start, end);
   const [busy, setBusy] = useState(false);
@@ -185,6 +190,17 @@ export function ClosePeriodDialog({
                 ))}
               </div>
             </section>
+          )}
+
+          {open && (
+            <PendingPtoCard
+              locationId={locationId}
+              locationName={currentLocation?.id === locationId ? currentLocation?.name : null}
+              start={start}
+              end={end}
+              names={names}
+              onChanged={onPtoChanged}
+            />
           )}
 
           {headsUp.length > 0 && (
