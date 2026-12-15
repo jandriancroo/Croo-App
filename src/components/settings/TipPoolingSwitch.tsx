@@ -17,7 +17,7 @@ export function TipPoolingSwitch({ locationId }: { locationId: string }) {
   const { isAdmin } = useUserRole();
   const [saving, setSaving] = useState(false);
 
-  const { data } = useQuery({
+  const { data, isFetched } = useQuery({
     queryKey: ['tip-pooling-enabled', locationId],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
@@ -72,7 +72,7 @@ export function TipPoolingSwitch({ locationId }: { locationId: string }) {
       <Switch
         aria-label="Tip pooling"
         checked={on}
-        disabled={!isAdmin || saving}
+        disabled={!isAdmin || saving || !isFetched}
         onCheckedChange={apply}
       />
     </div>
