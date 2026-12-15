@@ -276,7 +276,66 @@ CREATE POLICY "Admins can update requests at their locations"
       has_location_access(auth.uid(), availability_requests.location_id)
       OR public.time_off_request_at_my_stores(availability_requests.user_id, availability_requests.location_id)
     )
+  )
+  WITH CHECK (
+    (has_role(auth.uid(), 'admin'::app_role) OR has_role(auth.uid(), 'manager'::app_role))
+    AND (
+      has_location_access(auth.uid(), availability_requests.location_id)
+      OR public.time_off_request_at_my_stores(availability_requests.user_id, availability_requests.location_id)
+    )
   );
+
+-- ---------------------------------------------------------------------------
+-- 5c) Lock location_id (Andy fix 2). Copy of the live enforce_availability_review_chain body
+--     (latest definition: drizzle/migrations/0155_time_off_approval_chain.sql, unchanged since)
+--     plus ONE new check right after the user_id lock. It runs even when the status does not change.
+--     Trigger binding trg_zz_availability_review_chain is unchanged.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.enforce_availability_review_chain()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  actor uuid := auth.uid();
+BEGIN
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+    RAISE EXCEPTION 'A time-off request cannot be moved to a different person' USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.location_id IS DISTINCT FROM OLD.location_id THEN RAISE EXCEPTION 'A time-off request cannot be moved to a different store' USING ERRCODE = '42501'; END IF;
+
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;                                    -- edits that don't change status are unchanged
+  END IF;
+
+  IF NEW.status = 'withdrawn' THEN
+    RETURN NEW;                                    -- withdraw keeps its own rules (withdraw_availability_request)
+  END IF;
+
+  IF actor IS NULL THEN
+    RETURN NEW;                                    -- service role / back-end jobs
+  END IF;
+
+  IF NEW.status IN ('approved', 'denied') THEN
+    IF NOT public.can_review_availability_request(OLD.user_id, actor) THEN
+      RAISE EXCEPTION '%', COALESCE(public.availability_review_hint(OLD.user_id, actor), 'You cannot approve or deny this request')
+        USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Any other status change (e.g. back to pending). The owner may resubmit their own request;
+  -- anyone else must be allowed to review it.
+  IF actor = OLD.user_id OR public.can_review_availability_request(OLD.user_id, actor) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'You cannot change the status of this request' USING ERRCODE = '42501';
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.enforce_availability_review_chain() FROM PUBLIC, anon, authenticated;
 
 -- Not changed (flag for Andy / Jordan): withdraw_availability_request lets a manager withdraw only when
 -- has_location_access(manager, request.location_id). A manager at another covered store cannot withdraw
