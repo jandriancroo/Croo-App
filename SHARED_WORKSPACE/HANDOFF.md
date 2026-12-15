@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-14 · Author: Ryan (Grok Bot), direct edit, Jordan named ship (~10:09 PM PT)] Schedule toolbar redesign (desktop heights, status line, Post/Update/Live colors) — STATUS: built + tested on ryan/schedule-toolbar-redesign; no DB change
+- Desktop toolbar (src/pages/Schedule.tsx, LiveStatusBadge.tsx): wrench, History, Build with Theo, undo and Post / Update / Live are 46px tall, 12px radius (rounded-lg), 16px icons; square icon buttons 46x46; undo gets border border-border. 46px = the week nav pill in code (subtle DateNavigator: h-10 arrows 40px + py-0.5 + 1px border), not the ~44px screenshot estimate. Top edges align (items-start).
+- Status text ("Withdrawn by …", "Published by …") moved out of the row onto its own line under Post / Update / Live: right-aligned, 10px, gray, still hidden below md.
+- Colors: LiveStatusBadge states are !isPublished -> SchedulePostButton (Post / Send for approval / Waiting / Resend / Approve & post, unchanged colors); isPublished && hasPendingChanges -> Update, now yellow (bg-yellow-400, dark text); isPublished && !hasPendingChanges -> Live, was a red wifi-bar badge, now a green (bg-green-600) look with white text and a small blinking dot (LiveDot, animate-ping + motion-reduce:animate-none). Live stays a non-clickable div; no behavior change.
+- Mobile (MobileScheduleView.tsx, both spots ~1147 and ~1397): Live red -> green with blinking dot; Update amber -> yellow. Post unchanged. Mobile sizes unchanged.
+- "3 Weeks Ahead" chip untouched (same badge style and size).
+- Tests: new LiveStatusBadge.toolbar 4; schedule + dock 16 files 80/80; full unit only known failures (blogDemoCtas x2, autoDeactivate + dndModeMigration setup). npm run build OK; tsc 12 = baseline.
+- Undo: git revert the two style commits.
+- Do NOT touch: publish / update / approval handlers, SchedulePostButton modes, punch clock.
+
 ## [2026-12-14 · Author: Ryan (Grok Bot), direct edit, Jordan named ship on call (~9:59 PM PT)] "Build with Theo" rename (scheduling spots only) + managers can view crew time-off requests (0156) — STATUS: ~~built + tested on branch ryan/build-with-theo; 0156 not applied yet at time of writing~~ CORRECTED Dec 14 ~10:10 PM PT: merged to main (2f5c56ed0); 0156 APPLIED live 10:06:01 PM PT Dec 14; published in deploy a957b790, live on croohq.com (bundle index-BGaXXxyi.js)
 - Rename: the auto-schedule feature's three scheduling spots now say "Build with Theo" and show Theo's orb mark (new src/components/dock/TheoOrbIcon.tsx = TheoOrb rendered as a non-interactive span, accepts lucide-style size, so it fits DuoPageAction.icon): desktop toolbar button and Duo actions item in src/pages/Schedule.tsx, builder dialog title in AutoScheduleWizard.tsx (was "Croo AI Auto Schedule"). DuoPageAction.icon type widened to allow an icon-shaped ComponentType. No calendar icon.
 - NOT renamed (pending Jordan's call on a full rebrand): wizard step 4 "CrooAI Optimization" card, projected-sales "Croo AI" badges (DayBreakdownDialog, MobileDayPreviewSheet), hiring "Croo AI Match!", resume scanning, store audits "Re-scan with Croo AI". Code names (AutoScheduleWizard, schedule-service) unchanged.
