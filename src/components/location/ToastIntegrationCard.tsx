@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { PosBackfillStatus } from '@/components/settings/PosBackfillStatus';
+import { TipPoolingSwitch } from '@/components/settings/TipPoolingSwitch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 type SyncRow = { sale_date: string; net_sales: number; fetched_at: string } | null;
@@ -275,6 +276,8 @@ export default function ToastIntegrationCard({ locationId, integration }: { loca
       <Button className="w-full" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
 
       {integration && <PosBackfillStatus locationId={locationId} integrationType="toast" />}
+
+      <TipPoolingSwitch locationId={locationId} />
 
       <PairingSection locationId={locationId} />
     </div>
