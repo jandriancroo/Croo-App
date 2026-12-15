@@ -38,6 +38,8 @@ import { EventRow } from "@/components/schedule/EventRow";
 import { EmployeeRow, rowIdSuffix, stripRowIdSuffix } from "@/components/schedule/EmployeeRow";
 const EditShiftDialog = lazyWithRetry(() => import("@/components/schedule/EditShiftDialog").then(m => ({ default: m.EditShiftDialog })));
 import { ConflictWarningDialog } from "@/components/schedule/ConflictWarningDialog";
+import { CrossLocationFlagsContext } from "@/components/schedule/CrossLocationFlag";
+import { useCrossLocationFlags, crossLocationConflicts } from "@/hooks/useCrossLocationFlags";
 import { MobileScheduleView } from "@/components/schedule/MobileScheduleView";
 const MobileShiftDialog = lazyWithRetry(() => import("@/components/schedule/MobileShiftDialog").then(m => ({ default: m.MobileShiftDialog })));
 import { LaborTotals } from "@/components/schedule/LaborTotals";
@@ -71,6 +73,13 @@ export default function Schedule() {
   const isMobile = phoneLayout;
 
   const data = useScheduleData();
+  // Cross-store flags for the viewed week (server function cross_location_shift_flags, 0158).
+  const crossLocationFlags = useCrossLocationFlags(
+    data.currentLocation?.id,
+    format(data.weekDays[0], "yyyy-MM-dd"),
+    format(data.weekDays[data.weekDays.length - 1], "yyyy-MM-dd"),
+    !isMobile,
+  );
   const {
     currentWeekStart, setCurrentWeekStart, weekDays, holidays, blackoutDates, locationSettings,
     isPublishing, currentUserId, scheduleId, isPublished, publishedSnapshot, shifts, lastWeekShifts,
@@ -279,7 +288,7 @@ export default function Schedule() {
 
     // Template drags carry the template's times; moving a shift carries the shift's own.
     const draggedShift = active.data.current?.isTemplate ? active.data.current?.template : active.data.current;
-    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate, draggedShift);
+    const detectedConflicts = withCrossLocationConflicts(checkForConflicts(userId, dayIndex, shiftDate, draggedShift), userId, shiftDate, draggedShift);
     if (detectedConflicts.length > 0) {
       setPendingShiftData({ type: active.data.current?.isTemplate ? "template" : "move", active, userId, dayIndex, shiftDate });
       setConflicts(detectedConflicts);
@@ -295,6 +304,13 @@ export default function Schedule() {
     }
   };
 
+  // Cross-store overlap warning: same warn-only dialog as time off, for published or pending shifts at another store.
+  const withCrossLocationConflicts = (detected: any[], userId: string, shiftDate: string, times: any) => {
+    const name = profiles.find((p: any) => p.id === userId)?.full_name ?? "";
+    const t = times?.isTemplate || times?.template ? (times.template ?? times) : times;
+    return [...detected, ...crossLocationConflicts(crossLocationFlags, userId, [shiftDate], t, name)];
+  };
+
   const handleConflictConfirm = async () => {
     if (!pendingShiftData) return;
     setConflictDialogOpen(false);
@@ -304,6 +320,16 @@ export default function Schedule() {
   };
 
   const onSmartTap = async (userId: string, dayIndex: number, shiftDate: string, template: any, stationId?: string | null) => {
+    // Cross-store check BEFORE saving: handleSmartTap saves right away when there is no time-off conflict.
+    const crossConflicts = withCrossLocationConflicts([], userId, shiftDate, template);
+    if (crossConflicts.length > 0) {
+      const timeOffConflicts = checkForConflicts(userId, dayIndex, shiftDate, template);
+      const fakeActive = { data: { current: { isTemplate: true, template, stationId: stationId ?? null } }, isTemplate: true, template };
+      setPendingShiftData({ type: "template", active: fakeActive, userId, dayIndex, shiftDate });
+      setConflicts([...timeOffConflicts, ...crossConflicts]);
+      setConflictDialogOpen(true);
+      return;
+    }
     const result = await handleSmartTap(userId, dayIndex, shiftDate, template, stationId);
     if (!result) return;
     if (result.type === 'conflict') {
@@ -371,6 +397,7 @@ export default function Schedule() {
 
 
   return (
+    <CrossLocationFlagsContext.Provider value={crossLocationFlags}>
     <Layout>
     <DuoPage>
       {isMobile ? (
@@ -1066,5 +1093,6 @@ export default function Schedule() {
       />
     </DuoPage>
     </Layout>
+    </CrossLocationFlagsContext.Provider>
   );
 }

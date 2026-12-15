@@ -24,6 +24,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, addDays, subDays, differenceInCalendarDays } from "date-fns";
 import { ConflictWarningDialog } from "./ConflictWarningDialog";
+import { useCrossLocationFlagsContext } from "./CrossLocationFlag";
+import { crossLocationConflicts } from "@/hooks/useCrossLocationFlags";
 import { ArrowUp, Trash2, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Coffee } from "lucide-react";
 import { ShiftOfferDialog } from "./ShiftOfferDialog";
 import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
@@ -64,6 +66,7 @@ export function EditShiftDialog({
   isShiftPublished = true
 }: EditShiftDialogProps) {
   const queryClient = useQueryClient();
+  const crossLocationFlags = useCrossLocationFlagsContext();
   const { currentLocation } = useAppLocation();
   const { timezone } = useLocationTimezone();
   const [startTime, setStartTime] = useState(shift.start_time);
@@ -191,7 +194,20 @@ export function EditShiftDialog({
     }
     // Check for conflicts if not already confirmed
     if (!skipConflictCheck) {
-      const detectedConflicts = checkForConflicts(selectedUserId, selectedDays);
+      const detectedConflicts: any[] = checkForConflicts(selectedUserId, selectedDays);
+
+      // Cross-store overlap (0158): warn-only, same dialog. Dates = the picked date plus any extra selected days.
+      {
+        const originalDateStr =
+          shift.shift_date || format(addDays(currentWeekStart, shift.day_of_week), "yyyy-MM-dd");
+        const targetDate = editDate || originalDateStr;
+        const dates = new Set<string>([targetDate]);
+        if (targetDate === originalDateStr) {
+          selectedDays.forEach((dayIndex) => dates.add(format(addDays(currentWeekStart, dayIndex), "yyyy-MM-dd")));
+        }
+        const employeeName = profiles.find((p) => p.id === selectedUserId)?.full_name ?? "";
+        detectedConflicts.push(...crossLocationConflicts(crossLocationFlags, selectedUserId, Array.from(dates), { start_time: startTime, end_time: endTime }, employeeName));
+      }
 
       if (detectedConflicts.length > 0) {
         setConflictDetails(detectedConflicts);
