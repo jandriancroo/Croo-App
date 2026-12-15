@@ -62,6 +62,12 @@ interface EmployeeHoursPopoverProps {
   onHideThisWeek?: () => void;
   /** v3: one row per store with that store's week total (no shift days/times). Omit to hide the list. */
   storeTotals?: StoreTotalRow[];
+  /** RC-165 (mobile picker only): leave out the current store's row and list only the other stores,
+   *  under an "Also scheduled at" heading. Desktop leaves this unset and is unchanged. */
+  hideCurrentStore?: boolean;
+  /** RC-165 (mobile picker only): drop the "· this store" / "· other store" tag from each store row.
+   *  Desktop leaves this unset and is unchanged. */
+  hideKindTag?: boolean;
 }
 
 export interface StoreTotalRow {
@@ -109,7 +115,10 @@ export function EmployeeHoursPopover({
   onViewProfile,
   onHideThisWeek,
   storeTotals,
+  hideCurrentStore = false,
+  hideKindTag = false,
 }: EmployeeHoursPopoverProps) {
+  const visibleStoreTotals = hideCurrentStore ? storeTotals?.filter((row) => row.kind !== "this") : storeTotals;
   const status = hoursStatus(scheduled, min, max);
   const geo = rangeBarGeometry(scheduled, min, max);
   const initials = name
@@ -211,9 +220,17 @@ export function EmployeeHoursPopover({
         </>
       )}
 
-      {storeTotals && storeTotals.length > 0 && (
-        <div className="mt-3 space-y-1" data-testid="store-totals-list">
-          {storeTotals.map((row) => (
+      {hideCurrentStore && visibleStoreTotals && visibleStoreTotals.length > 0 && (
+        <div
+          className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+          data-testid="also-scheduled-at-heading"
+        >
+          Also scheduled at
+        </div>
+      )}
+      {visibleStoreTotals && visibleStoreTotals.length > 0 && (
+        <div className={(hideCurrentStore ? "mt-1" : "mt-3") + " space-y-1"} data-testid="store-totals-list">
+          {visibleStoreTotals.map((row) => (
             <div
               key={row.kind + ":" + row.name}
               className="flex items-center gap-2 rounded-md bg-muted/30 py-1.5 pl-2.5 pr-2 text-sm"
@@ -222,9 +239,11 @@ export function EmployeeHoursPopover({
               data-kind={row.kind}
             >
               <span className="font-semibold truncate">{row.name}</span>
-              <span className="text-xs text-muted-foreground whitespace-nowrap">
-                &middot; {row.kind === "this" ? "this store" : "other store"}
-              </span>
+              {!hideKindTag && (
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  &middot; {row.kind === "this" ? "this store" : "other store"}
+                </span>
+              )}
               <span className="ml-auto flex items-center gap-2 whitespace-nowrap">
                 {row.pending && (
                   <span

@@ -13,6 +13,21 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan "BUILD IT" + merge-when-green] RC-165 mobile Pick employee list: cross-store badge, chevron, shared hours card — STATUS: branch rc165-picker-cross-store-badge
+- Branch rc165-picker-cross-store-badge off main e29c39151. Commits: 2f2b332ca helpers, d76aaffbb card props, b8537b483 picker rows.
+- Rows (MobileAddScheduleSheet ProfileSelectItem, both the Add Shift "Assign To" and Build Week "Team Member" lists):
+  - Shifts at this store: green badge "2 shifts · 16 hrs" (distinct shifts, paid hours with this store's labor rules; the selected person's unsaved drafts on new days still count, as the old count badge did).
+  - Shifts here AND at other stores: same badge plus a lucide ChevronDown.
+  - No shifts here but shifts at other stores: row lightly tinted, italic "at Sewell · 7.5 hrs"; 2+ other stores name the one with the most hours plus "+N" ("at Sewell +1 · 13.5 hrs"); long store names truncate so the row stays one line. Chevron shown.
+  - No shifts anywhere: no badge, no chevron (unchanged).
+- Chevron opens the existing EmployeeHoursPopover (same card as the desktop name click) in a small dialog. Tap is stopped on pointerdown/pointerup/click with preventDefault + stopPropagation so the Select never picks the employee; works with touch; keyboard Enter/Space opens it.
+- EmployeeHoursPopover: new optional props hideCurrentStore and hideKindTag. Only the mobile picker passes them: current store's row and the "· this store / · other store" tags are hidden, and an "Also scheduled at" heading shows above the other-store rows. Desktop EmployeeRow passes neither, so the desktop card is unchanged.
+- Data: the sheet's existing useCrossLocationFlags call for the sheet's visible week (Schedule.tsx disables its own flags query on phones, so nothing is passed down from MobileScheduleView) + otherStoreWeekTotals. No new query. No DB, RLS, function, cross_location_shift_flags or kiosk policy change.
+- New lib src/lib/pickerBadge.ts (state none / thisStore / otherOnly / both, badge text, other-store naming).
+- Tests: pickerBadge.test.ts (5), EmployeeHoursPopover.test.tsx +2. Full suite: only known failures. Build passes.
+- Not touched: punch clock, pay math, shift saving, kiosk anon RLS, 0158/0159 function.
+- Undo: revert the merge commit on main (nothing published by this job).
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship (voice + 12:13/12:14 PM PT "ship today")] Store time zone display + shared settings toggle + Rest button follows store rules — STATUS: merged to main (f44be1ab6, --no-ff); NOT published (Publish waits on Jordan / parent)
 - Andy piggyback skipped by Jordan's explicit ship-now order.
 - Branch ryan/store-time-display, 8 commits: 49bba6502 logs, 3314f0374 punch clock display, dccc0f27f schedule/alerts/tasks/checklists/inventory, 2ec5d67ae hard-coded Pacific, 7fddd94a2 viewer-time helper (messages), 9aede6614 sweep (Read & Sign, reviews, deposit audit, inventory periods; hiring/support chat viewer helper), bf98d2bee settings toggles, d18011d64 Rest button.
