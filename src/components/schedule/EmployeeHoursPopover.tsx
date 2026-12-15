@@ -4,7 +4,6 @@ import { ArrowRight, EyeOff } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   HOURS_STATUS_LABEL,
-  hoursNote,
   hoursStatus,
   rangeBarGeometry,
   HOURS_STATUS_TEXT_CLASS,
@@ -95,7 +94,6 @@ export function EmployeeHoursPopover({
 }: EmployeeHoursPopoverProps) {
   const status = hoursStatus(scheduled, min, max);
   const geo = rangeBarGeometry(scheduled, min, max);
-  const note = hoursNote(scheduled, min, max);
   const initials = name
     .split(" ")
     .map((p) => p[0])
@@ -184,7 +182,6 @@ export function EmployeeHoursPopover({
               </>
             )}
           </div>
-          {note && <div className={`text-sm font-semibold ${HOURS_STATUS_TEXT_CLASS[status]}`}>{note}</div>}
         </>
       )}
 

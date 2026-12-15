@@ -26,7 +26,7 @@ describe('EmployeeHoursPopover', () => {
     expect(screen.queryByText('Min / week')).not.toBeInTheDocument();
     expect(screen.queryByText('Max / week')).not.toBeInTheDocument();
     expect(screen.getByTestId('hours-range-bar')).toBeInTheDocument();
-    expect(screen.getByText('7.5 hrs above min · 2.5 hrs under max')).toBeInTheDocument();
+    expect(screen.queryByText(/hrs above min|hrs under max/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('view-profile-link'));
     expect(onViewProfile).toHaveBeenCalledTimes(1);
