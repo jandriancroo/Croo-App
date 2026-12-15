@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ insert: vi.fn(), loc: { currentLocation: { id: "sw", name: "Sewell" } } }));
 
 vi.mock("@/hooks/useLocation", () => ({ useLocation: () => h.loc })); // stable object, like the real context
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/hooks/useLocationTimezone", () => ({ useLocationTimezone: () => ({ timezone: "America/Los_Angeles" }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -43,6 +44,7 @@ describe("Request Time Off: paid store confirmation (RC-147)", () => {
   it("paid: asks first, naming the store, and submits only after confirming", async () => {
     setup();
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "paid" } });
+    await waitFor(() => expect(screen.queryByTestId("paid-location-loading")).toBeNull()); // RC-166 check (falls back here)
     fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: today } });
     fireEvent.click(screen.getByRole("button", { name: "Submit Request" }));
     const confirm = await screen.findByTestId("paid-store-confirm");
@@ -55,6 +57,7 @@ describe("Request Time Off: paid store confirmation (RC-147)", () => {
   it("paid: Cancel does not submit", async () => {
     setup();
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "paid" } });
+    await waitFor(() => expect(screen.queryByTestId("paid-location-loading")).toBeNull()); // RC-166 check (falls back here)
     fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: today } });
     fireEvent.click(screen.getByRole("button", { name: "Submit Request" }));
     await screen.findByTestId("paid-store-confirm");

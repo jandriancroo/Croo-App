@@ -23,6 +23,26 @@ import { useLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
 import { getTimeOffCutoffMoment, formatCutoffLabel } from "@/utils/timeOffCutoff";
+import { Calendar } from "@/components/ui/calendar";
+import { useAuth } from "@/lib/auth";
+import {
+  type EligibleStore,
+  PAID_LOOKBACK_DAYS,
+  addDaysIso,
+  fetchPaidTimeOffEligibility,
+  ineligibleDays,
+  isPaidDateSelectable,
+  paidConfirmText,
+  paidRequestDays,
+  storesEligibleForAll,
+} from "@/lib/paidTimeOffEligibility";
+
+const isoOf = (d: Date) => format(d, "yyyy-MM-dd");
+const dateOf = (s: string) => {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const shortDay = (s: string) => format(dateOf(s), "MMM d");
 
 
 interface RequestAvailabilityDialogProps {
@@ -47,30 +67,74 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   // RC-147 (Jordan, Dec 15): paid time off belongs to the PERSON; this only makes the store link explicit
   // at submit. It does not change where any balance lives or how paid time off is counted.
   const [confirmPaidOpen, setConfirmPaidOpen] = useState(false);
+  // RC-166 (Jordan, Dec 15): paid time off is picked per STORE. Location first, then only that store's eligible
+  // dates can be picked (0164). undefined = still checking; null = 0164 not available -> previous behavior.
+  const { user: authUser } = useAuth();
+  const [eligibility, setEligibility] = useState<EligibleStore[] | null | undefined>(undefined);
+  const [paidLocationId, setPaidLocationId] = useState("");
 
   // Time-off cutoff settings
   const [cutoffEnabled, setCutoffEnabled] = useState(false);
   const [cutoffDaysBefore, setCutoffDaysBefore] = useState(7);
   const [cutoffTime, setCutoffTime] = useState("17:00");
 
+  const today = format(new Date(), "yyyy-MM-dd");
+
+  // RC-166: load which stores / dates are eligible for paid time off (the person's own stores).
   useEffect(() => {
-    if (currentLocation && open) {
+    if (!open || requestType !== "paid") return;
+    if (!authUser?.id) {
+      setEligibility(null); // no signed-in user yet: keep the previous behavior
+      return;
+    }
+    let cancelled = false;
+    setEligibility(undefined);
+    fetchPaidTimeOffEligibility(authUser.id, addDaysIso(today, -PAID_LOOKBACK_DAYS), today).then((stores) => {
+      if (cancelled) return;
+      setEligibility(stores);
+      if (stores && stores.length > 0) {
+        setPaidLocationId((prev) =>
+          stores.some((s) => s.locationId === prev)
+            ? prev
+            : (stores.find((s) => s.locationId === currentLocation?.id) ?? stores[0]).locationId,
+        );
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, requestType, authUser?.id]);
+
+  /** New paid flow is on only when the server answered (0164 applied). */
+  const paidStoreMode = requestType === "paid" && Array.isArray(eligibility);
+  const eligibleStores = eligibility ?? [];
+  const chosenStore = paidStoreMode ? eligibleStores.find((s) => s.locationId === paidLocationId) ?? null : null;
+  const requestedDays = paidRequestDays(startDate, timeScope === "multi_day" ? endDate || startDate : startDate);
+  const confirmStores = paidStoreMode ? storesEligibleForAll(eligibleStores, requestedDays) : [];
+  const paidStoreName = paidStoreMode ? chosenStore?.locationName ?? "this store" : currentLocation?.name || "this store";
+  // Blackout / settings come from the store the request goes to (chosen store for paid, current store otherwise).
+  const settingsLocationId = paidStoreMode && chosenStore ? chosenStore.locationId : currentLocation?.id;
+
+  useEffect(() => {
+    if (settingsLocationId && open) {
       fetchLocationSettings();
     }
-  }, [currentLocation, open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsLocationId, open]);
 
   useEffect(() => {
     checkBlackoutDates();
   }, [startDate, endDate, blackoutDates, timeScope]);
 
   const fetchLocationSettings = async () => {
-    if (!currentLocation) return;
+    if (!settingsLocationId) return;
 
     try {
       const { data, error } = await supabase
         .from("location_settings")
         .select("blackout_dates, time_off_cutoff_enabled, time_off_cutoff_days_before, time_off_cutoff_time")
-        .eq("location_id", currentLocation.id)
+        .eq("location_id", settingsLocationId)
         .maybeSingle();
 
       if (error) throw error;
@@ -110,8 +174,6 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
     const hasConflict = dates.some((date) => blackoutDates.includes(date));
     setHasBlackoutWarning(hasConflict);
   };
-
-  const today = format(new Date(), "yyyy-MM-dd");
 
   const maxIsoDate = (a?: string, b?: string) => {
     if (!a) return b || "";
@@ -182,6 +244,20 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   const handleSubmitClick = () => {
     if (!validate()) return;
     if (requestType === "paid") {
+      if (paidStoreMode) {
+        if (!chosenStore) {
+          toast.error("Pick a location first");
+          return;
+        }
+        const bad = ineligibleDays(chosenStore, requestedDays);
+        if (bad.length > 0) {
+          toast.error(
+            "Not eligible for paid time off at " + chosenStore.locationName + ": " + bad.map(shortDay).join(", ") +
+              ". You need a published shift at that store in the same pay period.",
+          );
+          return;
+        }
+      }
       setConfirmPaidOpen(true);
       return;
     }
@@ -208,7 +284,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
 
       const { error } = await supabase.from("availability_requests").insert({
         user_id: user.id,
-        location_id: currentLocation?.id,
+        // RC-166: paid = the store picked (eligible per 0164); unpaid keeps the previous value (person-level,
+        // not used for anything store-specific). Before 0164: the store being viewed, as before.
+        location_id: paidStoreMode ? chosenStore?.locationId : currentLocation?.id,
         request_type: requestType,
         time_scope: timeScope,
         start_date: startDate,
@@ -295,6 +373,50 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             </Select>
           </div>
 
+          {requestType === "paid" && eligibility === undefined && (
+            <p className="text-sm text-muted-foreground" data-testid="paid-location-loading">Checking which stores you can use…</p>
+          )}
+
+          {paidStoreMode && eligibleStores.length === 0 && (
+            <Alert data-testid="paid-no-eligible">
+              <AlertDescription>
+                You don't have any dates that qualify for paid time off right now. Paid time off needs a published shift at the store in the same pay period.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {paidStoreMode && eligibleStores.length === 1 && (
+            <div className="space-y-2">
+              <Label>Location</Label>
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid="paid-location-readonly">
+                {eligibleStores[0].locationName}
+              </div>
+            </div>
+          )}
+
+          {paidStoreMode && eligibleStores.length > 1 && (
+            <div className="space-y-2">
+              <Label htmlFor="paid-location">Location</Label>
+              <Select
+                value={paidLocationId}
+                onValueChange={(v) => {
+                  setPaidLocationId(v);
+                  setStartDate("");
+                  setEndDate("");
+                }}
+              >
+                <SelectTrigger id="paid-location" data-testid="paid-location-select">
+                  <SelectValue placeholder="Pick a location" />
+                </SelectTrigger>
+                <SelectContent>
+                  {eligibleStores.map((s) => (
+                    <SelectItem key={s.locationId} value={s.locationId}>{s.locationName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="time-scope">Time Period</Label>
             <Select value={timeScope} onValueChange={(val) => setTimeScope(val as any)}>
@@ -309,6 +431,45 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             </Select>
           </div>
 
+          {paidStoreMode ? (
+            chosenStore && (
+              <div className="space-y-2" data-testid="paid-date-picker">
+                <Label>{timeScope === "multi_day" ? "Dates" : "Date"} at {chosenStore.locationName}</Label>
+                <p className="text-xs text-muted-foreground">
+                  Grayed-out days don't qualify here: there was no published shift for you at this store in that pay period.
+                </p>
+                {timeScope === "multi_day" ? (
+                  <Calendar
+                    mode="range"
+                    selected={startDate ? { from: dateOf(startDate), to: endDate ? dateOf(endDate) : undefined } : undefined}
+                    onSelect={(r) => {
+                      setStartDate(r?.from ? isoOf(r.from) : "");
+                      setEndDate(r?.to ? isoOf(r.to) : "");
+                    }}
+                    disabled={(d) => !isPaidDateSelectable(isoOf(d), chosenStore, today)}
+                    defaultMonth={dateOf(startDate || today)}
+                    className="rounded-md border"
+                  />
+                ) : (
+                  <Calendar
+                    mode="single"
+                    selected={startDate ? dateOf(startDate) : undefined}
+                    onSelect={(d) => setStartDate(d ? isoOf(d) : "")}
+                    disabled={(d) => !isPaidDateSelectable(isoOf(d), chosenStore, today)}
+                    defaultMonth={dateOf(startDate || today)}
+                    className="rounded-md border"
+                  />
+                )}
+                {startDate && (
+                  <p className="text-sm" data-testid="paid-picked-dates">
+                    {timeScope === "multi_day" && endDate && endDate !== startDate
+                      ? shortDay(startDate) + " – " + shortDay(endDate)
+                      : shortDay(startDate)}
+                  </p>
+                )}
+              </div>
+            )
+          ) : (
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="start-date">Start Date</Label>
@@ -333,6 +494,7 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
               </div>
             )}
           </div>
+          )}
 
           {timeScope === "partial_day" && (
             <div className="grid grid-cols-2 gap-4">
@@ -379,7 +541,10 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmitClick} disabled={submitting}>
+          <Button
+            onClick={handleSubmitClick}
+            disabled={submitting || (requestType === "paid" && (eligibility === undefined || (paidStoreMode && eligibleStores.length === 0)))}
+          >
             {submitting ? "Submitting..." : "Submit Request"}
           </Button>
         </DialogFooter>
@@ -389,10 +554,27 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
         <AlertDialogContent data-testid="paid-store-confirm">
           <AlertDialogHeader>
             <AlertDialogTitle>Confirm paid time off</AlertDialogTitle>
-            <AlertDialogDescription>
-              You're requesting paid time off from {currentLocation?.name || "this store"}. Approve submitting this request to this location?
-            </AlertDialogDescription>
+            <AlertDialogDescription>{paidConfirmText(paidStoreName)}</AlertDialogDescription>
           </AlertDialogHeader>
+          {paidStoreMode && confirmStores.length > 1 ? (
+            <div className="space-y-2">
+              <Label htmlFor="paid-confirm-location">Location</Label>
+              <Select value={paidLocationId} onValueChange={setPaidLocationId}>
+                <SelectTrigger id="paid-confirm-location" data-testid="paid-confirm-select">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {confirmStores.map((s) => (
+                    <SelectItem key={s.locationId} value={s.locationId}>{s.locationName}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid="paid-confirm-store">
+              {paidStoreName}
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
