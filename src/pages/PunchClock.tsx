@@ -1998,6 +1998,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               isSaving={punchLockHeld}
               savingLabel={punchSaving ? 'Saving your punch…' : null}
               onOpenApp={showOpenApp ? handleOpenApp : undefined}
+              tabletModeEnabled={tabletModeEnabled}
               openAppBusy={openAppBusy}
             />
 

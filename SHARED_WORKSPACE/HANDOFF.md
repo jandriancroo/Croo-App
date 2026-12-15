@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-14 · Author: Ryan (Grok Bot), direct edit (~4:55 PM PT)] Punch clock Option B: Open app only when shared tablet mode is on — branch feat/punch-clock-option-b, new commit on top of 8b5b5e310; NOT merged, NOT published
+- Tablet mode OFF: no Open app tile at all. Three tiles: 30m Meal | 10m Rest on the top row, and the primary tile spans the second row (End Shift on shift, Clock In when clocked out, End Break / "Wait m:ss" on break).
+- Tablet mode ON but Open app does not apply (on break, clocked out, no code held): Open app stays in the 2x2 grid, greyed + disabled, as before.
+- ShiftSummaryCard gets a new optional prop tabletModeEnabled (default false = no Open app). PunchClock passes its existing tabletModeEnabled from useTabletModeSetting. shouldShowOpenApp and onOpenApp passing are unchanged.
+- Unchanged: every handler call, punch writes, tap guard, PIN, tablet mode setting, role rules, DB, edge functions.
+- Undo this fix only: git revert the new commit. Undo all of Option B: also revert 8b5b5e310.
+
 ## [2026-12-14 · Author: Ryan (Grok Bot), direct edit, Jordan picked Option B (~4:35 PM PT: "option B is best")] Punch clock screen after PIN: Option B 2x2 tiles — STATUS: built + tested on branch feat/punch-clock-option-b (8b5b5e310); NOT merged, NOT published (Jordan has not named a ship)
 - Ask: redesign the shift card shown after the PIN (Jordan picked mockup Option B). Back inside the card top-left; status pill top-right; "Powered by" + logo centered at the bottom of the card like the PIN pad; must work on phones, small/old tablets and near-square foldable widths.
 - src/components/punchclock/ShiftSummaryCard.tsx + new ShiftSummaryCard.tiles.css: 2x2 tiles. On shift: 30m Meal (Unpaid) | 10m Rest (Paid) / End Shift | Open app. Clocked out: Clock In | Open app / 30m Meal | 10m Rest. On break: End Break or "Wait m:ss" | Open app / 30m Meal | 10m Rest. Tiles that don't apply are greyed + disabled, not hidden. "Unpaid"/"Paid" kept: storeBreakLengths.ts defines meal = unpaid, rest = paid.

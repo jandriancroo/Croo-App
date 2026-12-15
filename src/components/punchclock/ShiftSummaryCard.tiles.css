@@ -55,6 +55,8 @@
 
 .ssc-actions { gap: clamp(0.5rem, 1.4vh, 1rem); min-width: 0; }
 .ssc-tiles { gap: clamp(0.5rem, 1.4vh, 1rem); min-width: 0; }
+/* Tablet mode off: the primary tile (End Shift / Clock In / End Break) spans the second row. */
+.ssc-tile-span { grid-column: 1 / -1; }
 
 .ssc-tile {
   width: 100%;

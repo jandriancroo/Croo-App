@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useClock } from '@/hooks/useClock';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -55,6 +55,8 @@ interface ShiftSummaryCardProps {
   onOpenApp?: () => void;
   /** True while Open app is signing the employee in. */
   openAppBusy?: boolean;
+  /** Store's shared tablet mode (location_settings.tablet_mode_enabled). Open app only exists when this is on. */
+  tabletModeEnabled?: boolean;
 }
 
 interface BreakRecord {
@@ -88,6 +90,7 @@ export function ShiftSummaryCard({
   savingLabel = null,
   onOpenApp,
   openAppBusy = false,
+  tabletModeEnabled = false,
 }: ShiftSummaryCardProps) {
   const canExitPunchClock = !!onExitPunchClock && !!userRole &&
     ['manager', 'admin', 'org_admin', 'brand_admin', 'super_admin'].includes(userRole);
@@ -243,8 +246,11 @@ export function ShiftSummaryCard({
   // call the previous buttons made. ----
   const clockedOut = !isClockedIn && !isOnBreak;
   const onShift = isClockedIn && !isOnBreak;
-  // Open app: PunchClock passes onOpenApp only when shouldShowOpenApp(...) is true. Otherwise the tile
-  // is shown greyed and disabled (no handler).
+  // Open app exists ONLY when the store's shared tablet mode is on (Jordan). Tablet mode off: no
+  // Open app tile at all, three tiles instead. Tablet mode on but Open app does not apply right now
+  // (on break, clocked out, no code held): the tile is shown greyed and disabled (no handler).
+  // PunchClock passes onOpenApp only when shouldShowOpenApp(...) is true, which requires tablet mode on.
+  const showOpenAppTile = tabletModeEnabled === true;
   const openAppEnabled = !!onOpenApp && onShift && !isSaving && !openAppBusy;
 
   const mealTile = (
@@ -332,11 +338,21 @@ export function ShiftSummaryCard({
   );
 
   // Same tiles in every state; the ones that don't apply are greyed + disabled, not hidden.
-  const tiles = clockedOut
-    ? [clockInTile, openAppTile, mealTile, restTile]
-    : isOnBreak
-      ? [endBreakTile, openAppTile, mealTile, restTile]
-      : [mealTile, restTile, endShiftTile, openAppTile];
+  const spanTile = (t: React.ReactElement) =>
+    React.cloneElement(t, { className: t.props.className + ' ssc-tile-span' } as any);
+  // Tablet mode on: 2x2 tiles, same tiles in every state; the ones that don't apply are greyed + disabled.
+  // Tablet mode off: Meal + Rest on the top row, the primary tile (End Shift / Clock In / End Break) spans the second row.
+  const tiles = showOpenAppTile
+    ? clockedOut
+      ? [clockInTile, openAppTile, mealTile, restTile]
+      : isOnBreak
+        ? [endBreakTile, openAppTile, mealTile, restTile]
+        : [mealTile, restTile, endShiftTile, openAppTile]
+    : clockedOut
+      ? [mealTile, restTile, spanTile(clockInTile)]
+      : isOnBreak
+        ? [mealTile, restTile, spanTile(endBreakTile)]
+        : [mealTile, restTile, spanTile(endShiftTile)];
 
   const statusText = isOnBreak ? 'On Break' : isClockedIn ? 'Clocked In' : 'Clocked Out';
   const statusOn = isClockedIn || isOnBreak;
