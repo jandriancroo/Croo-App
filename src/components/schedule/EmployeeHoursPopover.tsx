@@ -148,30 +148,6 @@ export function EmployeeHoursPopover({
         </>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-2">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Min / week</div>
-              <div className="text-xl font-bold mt-0.5 tabular-nums">
-                {min !== null ? hrs(min) : "—"}
-                {min !== null && <small className="text-xs font-semibold text-muted-foreground ml-1">hrs</small>}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Max / week</div>
-              <div className="text-xl font-bold mt-0.5 tabular-nums">
-                {max !== null ? hrs(max) : "—"}
-                {max !== null && <small className="text-xs font-semibold text-muted-foreground ml-1">hrs</small>}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Scheduled</div>
-              <div className={`text-xl font-bold mt-0.5 tabular-nums ${HOURS_STATUS_TEXT_CLASS[status]}`}>
-                {scheduled.toFixed(1)}
-                <small className="text-xs font-semibold text-muted-foreground ml-1">hrs</small>
-              </div>
-            </div>
-          </div>
-
           <div className="relative mt-5 mb-7 mx-1 h-2.5" data-testid="hours-range-bar">
             <div className="absolute inset-0 rounded-full bg-[#e9ebf0]" />
             {geo.minPct !== null && geo.maxPct !== null && (
