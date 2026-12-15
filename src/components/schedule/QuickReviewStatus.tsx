@@ -26,6 +26,8 @@ import {
   reviewChainErrorMessage,
 } from "@/lib/availabilityReviewChain";
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
+import { useLocation } from "@/hooks/useLocation";
+import { fetchTimeOffStoreInfo, submittedAtLabel } from "@/lib/multiStoreTimeOff";
 
 export type QuickReviewVariant = "desktop" | "mobile";
 
@@ -39,6 +41,8 @@ export interface QuickReviewStatusProps {
   disabled?: boolean;
   /** Extra classes for the pill wrapper (e.g. ml-auto on desktop). */
   className?: string;
+  /** RC-147: store the request was submitted from; a different store than the one viewed gets a label. */
+  locationId?: string | null;
 }
 
 const DESKTOP_PILL = "text-xs font-medium px-2 py-0.5 rounded-full";
@@ -84,6 +88,8 @@ interface QuickReviewState {
   saving: boolean;
   decide: (next: ReviewDecision) => void;
   className?: string;
+  /** RC-147: "Submitted at Sewell" for a request from another of the person's stores. */
+  storeLine: string | null;
 }
 const QuickReviewContext = createContext<QuickReviewState | null>(null);
 
@@ -92,9 +98,9 @@ const QuickReviewContext = createContext<QuickReviewState | null>(null);
  * <QuickReviewFooter/> at the bottom of the card (buttons / approver line).
  */
 export function QuickReview({
-  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, children,
+  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, children,
 }: QuickReviewStatusProps & { children: ReactNode }) {
-  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className });
+  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className, locationId });
   return <QuickReviewContext.Provider value={state}>{children}</QuickReviewContext.Provider>;
 }
 
@@ -108,6 +114,13 @@ export function QuickReviewPill({ className }: { className?: string }) {
     <span className={cn(DESKTOP_PILL, DESKTOP_TONE[s.shown] ?? DESKTOP_TONE.pending)} data-quick-review-pill>{text}</span>
   );
   return <span className={cn("inline-flex", className ?? s.className)}>{pill}</span>;
+}
+
+/** RC-147: "Submitted at <Store>" line; renders nothing for this store's own requests. */
+export function QuickReviewStoreLine({ className }: { className?: string }) {
+  const s = useContext(QuickReviewContext);
+  if (!s || !s.storeLine) return null;
+  return <div className={cn("text-xs text-muted-foreground italic", className)} data-quick-review-store>{s.storeLine}</div>;
 }
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -147,8 +160,10 @@ export function QuickReviewFooter() {
   );
 }
 
-function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className }: QuickReviewStatusProps): QuickReviewState {
+function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId }: QuickReviewStatusProps): QuickReviewState {
   const { canApproveRequests } = useUserRole();
+  const { currentLocation, locations: myLocations } = useLocation();
+  const fromOtherStore = !!locationId && !!currentLocation?.id && locationId !== currentLocation.id;
   const { timezone } = useLocationTimezone();
   const queryClient = useQueryClient();
   const [decision, setDecision] = useState<{ status: ReviewDecision; by: string | null; at: string } | null>(null);
@@ -216,5 +231,18 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     if (when.isValid) byline = verb + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
   }
 
-  return { variant, shown, showPill, byline, showButtons, saving, decide, className };
+  // RC-147 store names (0163 time_off_request_store_info). Only asked when needed; null = not available.
+  const { data: storeInfo } = useQuery({
+    queryKey: ["time-off-store-info", requestId],
+    queryFn: () => fetchTimeOffStoreInfo([requestId!]),
+    enabled: !disabled && !!requestId && fromOtherStore,
+    staleTime: 60 * 1000,
+  });
+  const info = requestId ? storeInfo?.[requestId] : undefined;
+  const storeLine = disabled ? null : submittedAtLabel(locationId, currentLocation?.id, {
+    serverName: info?.submittedLocationName,
+    myLocations,
+  });
+
+  return { variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine };
 }

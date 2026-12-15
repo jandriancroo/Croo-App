@@ -19,6 +19,8 @@ import { reassignShift, addShift, sendScheduleUpdate, publishSchedule, detectSch
 import { pickCanonicalSchedule, decideCopy, type CopyDecision } from "@/lib/scheduleCopy";
 import { countPendingChanges } from "@/lib/scheduleDiff";
 import { useScheduleTemporaryAvailability } from "@/hooks/useTemporaryAvailability";
+import { useCrossStoreTimeOff } from "@/hooks/useCrossStoreTimeOff";
+import { mergeById } from "@/lib/multiStoreTimeOff";
 import { shiftIntersectsTemporaryWindow } from "@/lib/temporaryAvailability";
 
 // Cache time constants
@@ -479,9 +481,16 @@ export function useScheduleData() {
     format(currentWeekStart, "yyyy-MM-dd"),
     format(addDays(currentWeekStart, 6), "yyyy-MM-dd"),
   );
+  // RC-147: the same people's requests submitted at their other stores (fails soft to none).
+  const crossStoreTimeOff = useCrossStoreTimeOff(
+    currentLocation?.id,
+    scheduleProfileIds,
+    format(currentWeekStart, "yyyy-MM-dd"),
+    format(addDays(currentWeekStart, 6), "yyyy-MM-dd"),
+  );
   const availabilityRequests = useMemo<AvailabilityRequest[]>(
-    () => [...(timeOffRequests ?? []), ...temporaryAvailability],
-    [timeOffRequests, temporaryAvailability],
+    () => [...mergeById((timeOffRequests ?? []) as any[], crossStoreTimeOff), ...temporaryAvailability],
+    [timeOffRequests, crossStoreTimeOff, temporaryAvailability],
   );
   const lastStatusChangedAt = scheduleData?.lastStatusChangedAt ?? null;
   const lastStatusChangedBy = scheduleData?.lastStatusChangedBy ?? null;
