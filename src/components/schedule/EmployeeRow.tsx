@@ -270,7 +270,7 @@ function EmployeeRowComponent({
                   <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
                     {/* Always the hour count. Colored only when min and/or max is set; otherwise it
                         inherits the original muted style. "Set min max hours" lives in the popover only. */}
-                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{hasCrossStore ? cardScheduledHours.toFixed(1) : calculateTotalHours()} hrs{hasCrossStore ? ` · ${1 + otherStoreTotals.length} stores` : ""}</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
                   </p>
                 </div>
               </div>
