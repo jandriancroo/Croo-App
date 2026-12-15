@@ -16,6 +16,7 @@ import {
 } from "@/lib/availabilityReviewChain";
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
 import { paidEligibilityErrorMessage } from "@/lib/paidTimeOffEligibility";
+import { ALL_LOCATIONS, filterMyRequestsByLocation, myRequestLocationOptions, myRequestStoreLabel } from "@/lib/myTimeOffRequests";
 import {
   fetchTimeOffStoreInfo,
   fetchStoreUserIds,
@@ -87,6 +88,8 @@ export function useAvailabilityData() {
   const [filterType, setFilterType] = useState<string>("all");
   const [hidePastRequests, setHidePastRequests] = useState(true);
   const [showWithdrawn, setShowWithdrawn] = useState(false);
+  // RC-166: employee "My Requests" location filter (default All). Managers' store list is unchanged.
+  const [myLocationFilter, setMyLocationFilter] = useState<string>(ALL_LOCATIONS);
 
   // Dialog state
   const [denyDialogOpen, setDenyDialogOpen] = useState(false);
@@ -214,7 +217,8 @@ export function useAvailabilityData() {
             profiles!availability_requests_user_id_fkey(full_name, nickname, profile_photo_url)
           `)
           .eq("user_id", user.id)
-          .eq("location_id", currentLocation.id)
+          // RC-166: the employee's own requests from ALL their stores (was: only the store being viewed).
+          // RLS still decides what comes back.
           .order("created_at", { ascending: false });
 
         if (requestsError) throw requestsError;
@@ -424,6 +428,7 @@ export function useAvailabilityData() {
     if (request.status === "withdrawn" && !showWithdrawn && filterStatus !== "withdrawn") return false;
     if (filterStatus !== "all" && request.status !== filterStatus) return false;
     if (filterType !== "all" && request.request_type !== filterType) return false;
+    if (!canApproveRequests && filterMyRequestsByLocation([request], myLocationFilter).length === 0) return false;
     return true;
   });
 
@@ -470,10 +475,21 @@ export function useAvailabilityData() {
 
   /** "Submitted at Sewell" for a request from another of the person's stores; null for this store. */
   const storeLabelFor = (request: AvailabilityRequest) =>
-    submittedAtLabel(request.location_id, currentLocation?.id, {
-      serverName: storeInfo[request.id]?.submittedLocationName,
-      myLocations,
-    });
+    canApproveRequests
+      ? submittedAtLabel(request.location_id, currentLocation?.id, {
+          serverName: storeInfo[request.id]?.submittedLocationName,
+          myLocations,
+        })
+      : // RC-166 My Requests: paid shows its store; unpaid is person-level (no store label).
+        myRequestStoreLabel(request, { serverName: storeInfo[request.id]?.submittedLocationName, myLocations });
+
+  const myLocationOptions = canApproveRequests
+    ? []
+    : myRequestLocationOptions(
+        requests,
+        myLocations,
+        Object.fromEntries(Object.values(storeInfo).map((i) => [i.submittedLocationId ?? "", i.submittedLocationName])),
+      );
 
   return {
     user,
@@ -486,6 +502,7 @@ export function useAvailabilityData() {
     // Filters
     filterStatus, setFilterStatus,
     filterType, setFilterType,
+    myLocationFilter, setMyLocationFilter, myLocationOptions,
     hidePastRequests, setHidePastRequests,
     showWithdrawn, setShowWithdrawn,
     // Request dialog

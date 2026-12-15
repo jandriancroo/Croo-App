@@ -173,6 +173,21 @@ export default function Availability() {
                     </SelectContent>
                   </Select>
                 </div>
+                {!data.canApproveRequests && data.myLocationOptions.length > 1 && (
+                  <div className="flex-1 min-w-[120px]" data-testid="my-requests-location-filter">
+                    <Select value={data.myLocationFilter} onValueChange={data.setMyLocationFilter}>
+                      <SelectTrigger aria-label="Filter by location">
+                        <SelectValue placeholder="All locations" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All locations</SelectItem>
+                        {data.myLocationOptions.map((l) => (
+                          <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="flex-1 min-w-[120px]">
                   <Select value={data.filterType} onValueChange={data.setFilterType}>
                     <SelectTrigger>
