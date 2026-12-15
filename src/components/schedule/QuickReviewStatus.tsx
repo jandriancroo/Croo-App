@@ -61,8 +61,15 @@ function label(variant: QuickReviewVariant, status: string) {
 }
 
 /** "Desiree Martinez" -> "Desiree M"; single names stay as they are. */
-export function shortReviewerName(fullName: string | null | undefined): string | null {
-  const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean);
+export function shortReviewerName(fullName: unknown): string | null {
+  // Defensive: never assume the cached value is a string (a shared query key once handed this a
+  // profile row object, and .trim() threw, blanking the schedule). Accept a string or { full_name }.
+  const raw = typeof fullName === "string"
+    ? fullName
+    : fullName && typeof fullName === "object" && typeof (fullName as { full_name?: unknown }).full_name === "string"
+      ? ((fullName as { full_name: string }).full_name)
+      : "";
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return null;
   if (parts.length === 1) return parts[0];
   return parts[0] + " " + parts[parts.length - 1].charAt(0).toUpperCase();
@@ -161,7 +168,9 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
   const reviewerId = decision ? decision.by : reviewedBy ?? null;
   const reviewedWhen = decision ? decision.at : reviewedAt ?? null;
   const { data: reviewerName } = useQuery({
-    queryKey: ["profile-name", reviewerId],
+    // Own key: ['profile-name', id] is also used by useScheduleData, which stores the profile ROW
+    // { full_name } there. Sharing it made this card read an object (Dec 15 blank-screen bug).
+    queryKey: ["quick-review-reviewer-name", reviewerId],
     queryFn: async () => {
       const { data } = await supabase.from("profiles").select("full_name").eq("id", reviewerId!).maybeSingle();
       return data?.full_name ?? null;
