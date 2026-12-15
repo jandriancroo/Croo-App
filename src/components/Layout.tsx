@@ -1,4 +1,4 @@
-import { registerDashSlideUp, requestDashSlideUp, setDockOpenState, installStrayPointerLockGuard } from '@/lib/startupSequence';
+import { registerDashSlideUp, requestDashSlideUp, setDockOpenState } from '@/lib/startupSequence';
 import { ReactNode, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useOnboardingTour } from '@/hooks/useOnboardingTour';
@@ -472,8 +472,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
     return () => window.removeEventListener('open-manager-dash', h);
   }, []);
   useEffect(() => { setDockOpenState(showCompactDashboard); }, [showCompactDashboard]);
-  // Safety net: clear a stray body pointer-events:none when no dialog is open.
-  useEffect(() => installStrayPointerLockGuard(), []);
+  // Stray body pointer-events guard now runs app-wide (TapSafetyNet in App.tsx), not just inside Layout.
   const [ovationExpanded, setOvationExpanded] = useState(false);
   // Ovation, or Google for stores not on Ovation (same pill, same spot).
   const { displayScore: ovationDisplayScore, isLoading: ovationLoading } = useReviewsData();

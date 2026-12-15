@@ -31,6 +31,7 @@ import { ScrollToTop } from "./components/ScrollToTop";
 import { usePrefetchDashboard } from "@/hooks/usePrefetchDashboard";
 import { KioskAutoRestore } from "@/components/KioskAutoRestore";
 import { TabletSessionShell } from "@/components/tablet/TabletSessionShell";
+import { TapSafetyNet } from "@/components/TapSafetyNet";
 
 
 // Critical routes - loaded eagerly (auth flow)
@@ -183,6 +184,7 @@ const AppWithSplash = () => {
       <PushNavigationHandler />
       <KioskAutoRestore />
       <TabletSessionShell />
+      <TapSafetyNet />
       {showSplash && <AppSplashScreen onComplete={handleSplashComplete} />}
       <AppContent />
       
