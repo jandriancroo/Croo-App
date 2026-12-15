@@ -367,3 +367,86 @@ describe('0165 save check', () => {
     expect(await insertReq('aidan', 'mh', '2026-12-25')).toMatch(/Not eligible/);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// 0166: approver overlap info (needs 0162)
+// ---------------------------------------------------------------------------------------------------------------
+const m0162 = readFileSync('drizzle/migrations/0162_multistore_time_off_requests.sql', 'utf8');
+const m0166 = readFileSync('drizzle/migrations/0166_time_off_request_overlaps.sql', 'utf8');
+const undo0166 = readFileSync('SHARED_WORKSPACE/undo/0166_time_off_request_overlaps.down.sql', 'utf8');
+
+describe('0166 overlap info', () => {
+  let req: string;
+  beforeAll(async () => {
+    await seed();
+    await db.exec(`
+      ALTER TABLE public.availability_requests ADD COLUMN withdrawn_by uuid, ADD COLUMN withdrawn_at timestamptz, ADD COLUMN status_before_withdraw text;
+      CREATE FUNCTION public.has_role_or_higher(_u uuid, _min text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT public.has_role(_u, 'shift_manager') $$;
+      CREATE FUNCTION public.availability_approval_role_rank(_role app_role) RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$;
+    `);
+    await db.exec(m0162);
+    await db.exec(m0166);
+    await db.exec(m0166); // idempotent
+    // Another org with a store aidan also works at (must never show).
+    const orgB = (await q("INSERT INTO organizations DEFAULT VALUES RETURNING id"))[0].id;
+    L.ob = (await q("INSERT INTO locations(organization_id, name) VALUES ($1,'Other Org') RETURNING id", [orgB]))[0].id;
+    await q('INSERT INTO user_locations VALUES ($1,$2)', [P.aidan, L.ob]);
+    P.mgrSW = (await q("INSERT INTO profiles VALUES (gen_random_uuid(), 'mgrSW') RETURNING id"))[0].id;
+    await q("INSERT INTO user_roles VALUES ($1,'manager')", [P.mgrSW]);
+    await q('INSERT INTO user_locations VALUES ($1,$2)', [P.mgrSW, L.sw]);
+    await db.exec('DELETE FROM auth.users_stub');
+    const ins = async (loc: string | null, type: string, s: string, e: string | null, status = 'pending') =>
+      (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date, end_date, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
+        [P.aidan, loc ? L[loc] : null, type, s, e, status]))[0].id;
+    req = await ins('mh', 'paid', '2026-12-08', '2026-12-10');
+    await ins('sw', 'unpaid', '2026-12-10', '2026-12-12', 'approved');   // overlaps Dec 10
+    await ins(null, 'unpaid', '2026-12-09', null);                        // person-level, overlaps Dec 9
+    await ins('sw', 'unpaid', '2026-12-08', null, 'denied');             // denied: ignored
+    await ins('ob', 'unpaid', '2026-12-08', null);                        // other org: ignored
+    const sw = await schedule('sw', '2026-12-06', true);
+    await q("INSERT INTO scheduled_shifts(schedule_id, user_id, shift_date, start_time, end_time) VALUES ($1,$2,'2026-12-09','10:00','16:00')", [sw, P.aidan]);
+    await q("INSERT INTO scheduled_shifts(schedule_id, user_id, shift_date, is_time_off) VALUES ($1,$2,'2026-12-08',true)", [sw, P.aidan]); // time off: ignored
+    const ob = await schedule('ob', '2026-12-06', true);
+    await q("INSERT INTO scheduled_shifts(schedule_id, user_id, shift_date) VALUES ($1,$2,'2026-12-09')", [ob, P.aidan]);     // other org: ignored
+  });
+
+  const overlaps = async (who: string) => {
+    await as(who);
+    return (await q<any>("SELECT kind, location_name, overlap_date::text d, status, request_type FROM time_off_request_overlaps($1)", [req]))
+      .map((r) => [r.kind, r.location_name, r.d, r.status, r.request_type].join('|'));
+  };
+
+  it('authenticated only, definer, fixed search_path', async () => {
+    await db.exec('RESET ROLE');
+    const r = (await q<any>(`SELECT has_function_privilege('anon', p.oid, 'EXECUTE') anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') authd,
+      p.prosecdef definer, array_to_string(p.proconfig, ',') cfg FROM pg_proc p WHERE p.proname = 'time_off_request_overlaps'`))[0];
+    expect(r).toMatchObject({ anon: false, authd: true, definer: true });
+    expect(r.cfg).toMatch(/search_path=public, ?pg_temp/);
+  });
+
+  it('manager at the request store sees other time off and shifts at any of the person\'s same-org stores, per day', async () => {
+    expect(await overlaps('mgrMH')).toEqual([
+      'shift|Sewell|2026-12-09|published|',
+      'time_off||2026-12-09|pending|unpaid',
+      'time_off|Sewell|2026-12-10|approved|unpaid',
+    ]);
+  });
+
+  it('manager at another of the person\'s stores (same org) sees it too; the requester sees their own', async () => {
+    expect(await overlaps('mgrSW')).toHaveLength(3);
+    expect(await overlaps('aidan')).toHaveLength(3);
+  });
+
+  it('team members and shift managers at the store get nothing', async () => {
+    expect(await overlaps('crewMH')).toEqual([]);
+    expect(await overlaps('shiftMH')).toEqual([]);
+  });
+
+  it('undo drops it; re-apply works', async () => {
+    await db.exec('RESET ROLE');
+    await db.exec(undo0166);
+    expect((await q<{ n: number }>("SELECT count(*)::int n FROM pg_proc WHERE proname='time_off_request_overlaps'"))[0].n).toBe(0);
+    await db.exec(m0166);
+    expect(await overlaps('mgrMH')).toHaveLength(3);
+  });
+});

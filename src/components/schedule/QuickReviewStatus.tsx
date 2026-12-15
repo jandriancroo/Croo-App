@@ -29,6 +29,7 @@ import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabili
 import { useLocation } from "@/hooks/useLocation";
 import { fetchTimeOffStoreInfo, submittedAtLabel } from "@/lib/multiStoreTimeOff";
 import { blackoutLines, findBlackoutConflicts, type BlackoutHit } from "@/lib/timeOffBlackouts";
+import { findTimeOffOverlaps, overlapLines, type OverlapHit } from "@/lib/timeOffOverlaps";
 
 export type QuickReviewVariant = "desktop" | "mobile";
 
@@ -93,6 +94,8 @@ interface QuickReviewState {
   decide: (next: ReviewDecision, force?: boolean) => void;
   /** RC-147: blackout dates found when Approve was tapped; the approver must confirm or cancel. */
   blackoutHits: BlackoutHit[] | null;
+  /** RC-166: other time off / shifts the request overlaps (any of the person's stores). Shown with the blackouts. */
+  overlapHits: OverlapHit[] | null;
   cancelBlackout: () => void;
   className?: string;
   /** RC-147: "Submitted at Sewell" for a request from another of the person's stores. */
@@ -149,11 +152,21 @@ export function QuickReviewFooter() {
       {s.byline && (
         <div className="text-[11px] text-muted-foreground" data-quick-review-byline>{s.byline}</div>
       )}
-      {s.showButtons && s.blackoutHits && (
+      {s.showButtons && (s.blackoutHits || s.overlapHits) && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 space-y-1"
           data-quick-review-blackout {...STOP_CELL_TAP}>
-          <div className="font-medium">Blackout date. You can still approve it.</div>
-          {blackoutLines(s.blackoutHits).map((line) => <div key={line}>{line}</div>)}
+          {s.blackoutHits && (
+            <>
+              <div className="font-medium">Blackout date. You can still approve it.</div>
+              {blackoutLines(s.blackoutHits).map((line) => <div key={line}>{line}</div>)}
+            </>
+          )}
+          {s.overlapHits && (
+            <div data-quick-review-overlap className="space-y-1">
+              <div className="font-medium">Overlaps other time off or shifts. You can still approve it.</div>
+              {overlapLines(s.overlapHits).map((line) => <div key={line}>{line}</div>)}
+            </div>
+          )}
           <div className="flex gap-2 pt-1">
             <button type="button" disabled={s.saving} onClick={() => s.decide("approved", true)}
               className={cn(ACTION_BTN, "bg-green-600 hover:bg-green-700 active:bg-green-800 py-1.5")}>Approve anyway</button>
@@ -162,7 +175,7 @@ export function QuickReviewFooter() {
           </div>
         </div>
       )}
-      {s.showButtons && !s.blackoutHits && (
+      {s.showButtons && !s.blackoutHits && !s.overlapHits && (
         // The desktop card is portaled, but React events still bubble up to the schedule cell, whose
         // tap handler / Smart Tap trigger would treat this click as the cell's "second tap".
         <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions {...STOP_CELL_TAP}>
@@ -189,6 +202,7 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
   const [decision, setDecision] = useState<{ status: ReviewDecision; by: string | null; at: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [blackoutHits, setBlackoutHits] = useState<BlackoutHit[] | null>(null);
+  const [overlapHits, setOverlapHits] = useState<OverlapHit[] | null>(null);
   const decidedRef = useRef(false);
 
   const shown = decision?.status ?? status ?? "";
@@ -228,18 +242,22 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     if (!requestId || saving) return;
     setSaving(true);
     // RC-147: warn (never block) when any of the person's stores has a blackout in the request.
+    // RC-166: same box also lists overlaps with the person's other time off / shifts at any store (warn only).
     if (next === "approved" && !force) {
-      const hits = await findBlackoutConflicts(
-        { id: requestId, start_date: startDate, end_date: endDate },
-        currentLocation ? { id: currentLocation.id, name: currentLocation.name } : null,
-      );
-      if (hits.length > 0) {
-        setBlackoutHits(hits);
+      const here = currentLocation ? { id: currentLocation.id, name: currentLocation.name } : null;
+      const [hits, overlaps] = await Promise.all([
+        findBlackoutConflicts({ id: requestId, start_date: startDate, end_date: endDate }, here),
+        findTimeOffOverlaps({ id: requestId }, here),
+      ]);
+      if (hits.length > 0 || overlaps.length > 0) {
+        setBlackoutHits(hits.length > 0 ? hits : null);
+        setOverlapHits(overlaps.length > 0 ? overlaps : null);
         setSaving(false);
         return;
       }
     }
     setBlackoutHits(null);
+    setOverlapHits(null);
     try {
       // RC-147: records the store this manager is in (0163); the server checks they can access it.
       const reviewerId = await reviewAvailabilityRequest(requestId, next, { decisionLocationId: currentLocation?.id ?? null });
@@ -286,6 +304,6 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
 
   return {
     variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine,
-    blackoutHits, cancelBlackout: () => setBlackoutHits(null),
+    blackoutHits, overlapHits, cancelBlackout: () => { setBlackoutHits(null); setOverlapHits(null); },
   };
 }
