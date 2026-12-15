@@ -209,6 +209,8 @@ export default function Availability() {
                               formatTimeScope={data.formatTimeScope}
                               formatDayOfWeek={data.formatDayOfWeek}
                               formatRequestedDate={data.formatRequestedDate}
+                              canReview={data.canReview(request.id)}
+                              reviewHint={data.reviewBlockedHint(request.id)}
                               onSetStatus={(id, status) => {
                                 data.setSelectedRequest(id);
                                 data.setEditStatus(status);
@@ -264,6 +266,8 @@ export default function Availability() {
                             formatTimeScope={data.formatTimeScope}
                             formatDayOfWeek={data.formatDayOfWeek}
                             formatRequestedDate={data.formatRequestedDate}
+                            canReview={data.canReview(request.id)}
+                            reviewHint={data.reviewBlockedHint(request.id)}
                             onSetStatus={(id, status) => {
                               data.setSelectedRequest(id);
                               data.setEditStatus(status);
@@ -313,6 +317,8 @@ export default function Availability() {
           editNotes={data.editNotes}
           setEditNotes={data.setEditNotes}
           handleEditRequest={data.handleEditRequest}
+          canReviewEditing={data.editingRequest ? data.canReview(data.editingRequest.id) : true}
+          reviewEditingHint={data.editingRequest ? data.reviewBlockedHint(data.editingRequest.id) : null}
           deleteDialogOpen={data.deleteDialogOpen}
           setDeleteDialogOpen={data.setDeleteDialogOpen}
           handleDeleteRequest={data.handleDeleteRequest}

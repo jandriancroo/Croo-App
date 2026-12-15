@@ -57,6 +57,9 @@ interface AvailabilityDialogsProps {
   editNotes: string;
   setEditNotes: (v: string) => void;
   handleEditRequest: () => void;
+  /** Approval chain (0155): false hides Approved/Denied in the status picker unless already the current status. */
+  canReviewEditing?: boolean;
+  reviewEditingHint?: string | null;
   // Delete
   deleteDialogOpen: boolean;
   setDeleteDialogOpen: (v: boolean) => void;
@@ -83,6 +86,8 @@ export function AvailabilityDialogs({
   editStatus, setEditStatus,
   editNotes, setEditNotes,
   handleEditRequest,
+  canReviewEditing = true,
+  reviewEditingHint = null,
   deleteDialogOpen, setDeleteDialogOpen, handleDeleteRequest,
   employeeEditDialogOpen, setEmployeeEditDialogOpen,
   employeeEditNotes, setEmployeeEditNotes, handleEmployeeEditRequest,
@@ -178,10 +183,19 @@ export function AvailabilityDialogs({
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="approved">Approved</SelectItem>
-                    <SelectItem value="denied">Denied</SelectItem>
+                    {(canReviewEditing || editStatus === "approved") && (
+                      <SelectItem value="approved" disabled={!canReviewEditing}>Approved</SelectItem>
+                    )}
+                    {(canReviewEditing || editStatus === "denied") && (
+                      <SelectItem value="denied" disabled={!canReviewEditing}>Denied</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
+                {!canReviewEditing && (
+                  <p className="text-xs text-muted-foreground">
+                    {reviewEditingHint || "You can't approve or deny this request"}
+                  </p>
+                )}
               </div>
             </div>
             <div className="space-y-2">

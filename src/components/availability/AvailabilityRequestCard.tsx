@@ -29,6 +29,10 @@ interface AvailabilityRequestCardProps {
   onEdit: (request: AvailabilityRequest) => void;
   onEmployeeEdit: (request: AvailabilityRequest) => void;
   onDelete: (requestId: string) => void;
+  /** Approval chain (0155): false when the signed-in user may not approve/deny this request. Default true. */
+  canReview?: boolean;
+  /** Plain hint shown when canReview is false, e.g. "Needs approval from an admin". */
+  reviewHint?: string | null;
 }
 
 export function AvailabilityRequestCard({
@@ -42,6 +46,8 @@ export function AvailabilityRequestCard({
   onEdit,
   onEmployeeEdit,
   onDelete,
+  canReview = true,
+  reviewHint = null,
 }: AvailabilityRequestCardProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const statusLabel = request.status.charAt(0).toUpperCase() + request.status.slice(1);
@@ -84,17 +90,22 @@ export function AvailabilityRequestCard({
           <span>Pending</span>
         </DropdownMenuItem>
       )}
-      {request.status !== "approved" && (
+      {canReview && request.status !== "approved" && (
         <DropdownMenuItem onClick={() => onSetStatus(request.id, "approved")} className="gap-2">
           <Check className="h-4 w-4 text-green-500" />
           <span>Approved</span>
         </DropdownMenuItem>
       )}
-      {request.status !== "denied" && (
+      {canReview && request.status !== "denied" && (
         <DropdownMenuItem onClick={() => onSetStatus(request.id, "denied")} className="gap-2">
           <X className="h-4 w-4 text-destructive" />
           <span>Denied</span>
         </DropdownMenuItem>
+      )}
+      {!canReview && (
+        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal max-w-[240px]">
+          {reviewHint || "You can't approve or deny this request"}
+        </DropdownMenuLabel>
       )}
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => onEdit(request)} className="gap-2">

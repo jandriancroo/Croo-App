@@ -9,6 +9,12 @@ import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
 import {
+  useAvailabilityReviewPermissions,
+  canReviewRequest,
+  reviewHint,
+  reviewChainErrorMessage,
+} from "@/lib/availabilityReviewChain";
+import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from "@/utils/timezoneUtils";
@@ -54,6 +60,8 @@ export function useAvailabilityData() {
   const { canViewSickTime } = useRolePermissions();
 
   const [requests, setRequests] = useState<AvailabilityRequest[]>([]);
+  // Bumped after each load so review permissions refresh with the list.
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [myPtoBalance, setMyPtoBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -97,6 +105,15 @@ export function useAvailabilityData() {
     }
   }, [user, canApproveRequests, currentLocation]);
 
+  // Time-off approval chain (0155): which requests the signed-in user may approve/deny, per the server rule.
+  const reviewPermissions = useAvailabilityReviewPermissions(
+    requests.map((r) => r.id),
+    !!user && canApproveRequests,
+    reviewRefresh,
+  );
+  const canReview = (requestId: string | null | undefined) => canReviewRequest(reviewPermissions, requestId);
+  const reviewBlockedHint = (requestId: string | null | undefined) => reviewHint(reviewPermissions, requestId);
+
   // Handle quick status changes from dropdown
   useEffect(() => {
     if (selectedRequest && editStatus && !editDialogOpen) {
@@ -120,7 +137,7 @@ export function useAvailabilityData() {
           fetchData();
         } catch (error: any) {
           console.error("Error updating status:", error);
-          toast.error("Failed to update status");
+          toast.error(reviewChainErrorMessage(error) ?? "Failed to update status");
         } finally {
           setProcessing(false);
           setSelectedRequest(null);
@@ -150,6 +167,7 @@ export function useAvailabilityData() {
 
         if (requestsError) throw requestsError;
         setRequests(requestsData || []);
+        setReviewRefresh((n) => n + 1);
       } else {
         const { data: requestsData, error: requestsError } = await supabase
           .from("availability_requests")
@@ -208,7 +226,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error denying request:", error);
-      toast.error("Failed to deny request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to deny request");
     } finally {
       setProcessing(false);
     }
@@ -258,7 +276,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error("Failed to update request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to update request");
     } finally {
       setProcessing(false);
     }
@@ -299,7 +317,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error("Failed to update request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to update request");
     } finally {
       setProcessing(false);
     }
@@ -475,5 +493,8 @@ export function useAvailabilityData() {
     getWeekLabel,
     // Refetch
     fetchData,
+    // Approval chain
+    canReview,
+    reviewBlockedHint,
   };
 }
