@@ -142,3 +142,12 @@ export async function withdrawTimeOffRequest(requestId: string, decisionLocation
   const { error: legacyError } = await rpc("withdraw_availability_request", { _request_id: requestId });
   if (legacyError) throw legacyError;
 }
+
+/** "Approved at Sewell by Desiree Martinez" from the decision audit (0162/0163); null when unknown. */
+export function decisionLabel(info: TimeOffStoreInfo | null | undefined, currentStatus?: string | null): string | null {
+  if (!info?.decidedAction) return null;
+  if (currentStatus && currentStatus !== info.decidedAction) return null;
+  if (!info.decisionLocationName && !info.decidedByName) return null;
+  const verb = info.decidedAction === "approved" ? "Approved" : "Denied";
+  return verb + (info.decisionLocationName ? " at " + info.decisionLocationName : "") + (info.decidedByName ? " by " + info.decidedByName : "");
+}

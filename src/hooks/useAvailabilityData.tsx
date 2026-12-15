@@ -22,6 +22,7 @@ import {
   mergeById,
   submittedAtLabel,
   withdrawTimeOffRequest,
+  decisionLabel,
   type TimeOffStoreInfoMap,
 } from "@/lib/multiStoreTimeOff";
 import {
@@ -135,7 +136,10 @@ export function useAvailabilityData() {
         setProcessing(true);
         try {
           // Same write the schedule pop-up cards use (src/lib/availabilityRequestReview.ts).
-          await reviewAvailabilityRequest(selectedRequest, editStatus as ReviewDecision);
+          // RC-147: records the store the manager is in (0163); pending etc. keep the original write.
+          await reviewAvailabilityRequest(selectedRequest, editStatus as ReviewDecision, {
+            decisionLocationId: currentLocation?.id ?? null,
+          });
           toast.success(`Request ${editStatus}`);
           fetchData();
         } catch (error: any) {
@@ -241,18 +245,11 @@ export function useAvailabilityData() {
     if (!selectedRequest) return;
     setProcessing(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-      const { error } = await supabase
-        .from("availability_requests")
-        .update({
-          status: "denied",
-          denial_reason: denialReason || null,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", selectedRequest);
-      if (error) throw error;
+      // Same write path as approve / quick deny; records the store the manager is in (RC-147).
+      await reviewAvailabilityRequest(selectedRequest, "denied", {
+        decisionLocationId: currentLocation?.id ?? null,
+        denialReason: denialReason || null,
+      });
       toast.success("Request denied");
       setDenyDialogOpen(false);
       setDenialReason("");
@@ -535,6 +532,7 @@ export function useAvailabilityData() {
     // RC-147 multi-store
     storeInfo,
     storeLabelFor,
+    decisionLabelFor: (request: AvailabilityRequest) => decisionLabel(storeInfo[request.id], request.status),
     // Approval chain
     canReview,
     reviewBlockedHint,

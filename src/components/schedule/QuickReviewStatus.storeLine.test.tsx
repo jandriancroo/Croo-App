@@ -21,11 +21,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { TimeOffRequestDetails } from "./BlockedDayDetails";
 
-function renderCard(locationId: string | null) {
+function renderCard(locationId: string | null, status = "approved") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <TimeOffRequestDetails request={{ id: "r1", status: "approved", request_type: "unpaid", time_scope: "full_day", start_date: "2026-12-24", location_id: locationId }} />
+      <TimeOffRequestDetails request={{ id: "r1", status, request_type: "unpaid", time_scope: "full_day", start_date: "2026-12-24", location_id: locationId }} />
     </QueryClientProvider>,
   );
 }
@@ -37,6 +37,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("schedule time-off card: submitted-at store (RC-147)", () => {
+  it("decided card byline names the store the manager decided from", async () => {
+    h.rpc.mockImplementation(async (fn: string) =>
+      fn === "time_off_request_store_info"
+        ? { data: [{ request_id: "r1", submitted_location_id: "mh", decided_action: "approved", decided_by_name: "Desiree Martinez", decision_location_name: "Sewell", blackouts: [] }], error: null }
+        : { data: [], error: null });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <TimeOffRequestDetails request={{ id: "r1", status: "approved", request_type: "unpaid", time_scope: "full_day", start_date: "2026-12-24", location_id: "mh", reviewed_by: "m1", reviewed_at: "2026-12-15T20:00:00Z" }} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.querySelector("[data-quick-review-byline]")?.textContent).toMatch(/^Approved at Sewell( by .+)? · Dec 15$/));
+  });
   it("names the other store from the server", async () => {
     h.rpc.mockImplementation(async (fn: string) =>
       fn === "time_off_request_store_info"
@@ -51,8 +64,8 @@ describe("schedule time-off card: submitted-at store (RC-147)", () => {
     renderCard("sw");
     expect(document.querySelector("[data-quick-review-store]")?.textContent).toBe("Submitted at Sewell");
   });
-  it("shows no store line for this store's own request and asks nothing extra", () => {
-    renderCard("mh");
+  it("shows no store line for this store's own pending request and asks nothing extra", () => {
+    renderCard("mh", "pending");
     expect(document.querySelector("[data-quick-review-store]")).toBeNull();
     expect(h.rpc).not.toHaveBeenCalledWith("time_off_request_store_info", expect.anything());
   });

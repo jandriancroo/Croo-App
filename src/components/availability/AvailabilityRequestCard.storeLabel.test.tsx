@@ -13,10 +13,10 @@ const request: any = {
   profiles: { full_name: "Aidan Smith", nickname: null, profile_photo_url: null },
 };
 
-function renderCard(storeLabel?: string | null) {
+function renderCard(storeLabel?: string | null, decisionLabel?: string | null) {
   return render(
     <AvailabilityRequestCard
-      request={request} canApproveRequests userId="m1" storeLabel={storeLabel}
+      request={request} canApproveRequests userId="m1" storeLabel={storeLabel} decisionLabel={decisionLabel}
       formatTimeScope={() => "Full day"} formatDayOfWeek={() => "Thu"} formatRequestedDate={() => "Dec 15"}
       onSetStatus={() => {}} onEdit={() => {}} onEmployeeEdit={() => {}} onDelete={() => {}}
     />,
@@ -33,5 +33,9 @@ describe("AvailabilityRequestCard store label (RC-147)", () => {
   it("shows nothing for this store's own requests", () => {
     renderCard(null);
     expect(screen.queryByTestId("request-store-label")).toBeNull();
+  });
+  it("shows 'Approved at <Store> by <Name>'", () => {
+    renderCard(null, "Approved at Sewell by Desiree Martinez");
+    expect(screen.getAllByTestId("request-decision-label")[0].textContent).toBe("Approved at Sewell by Desiree Martinez");
   });
 });

@@ -241,7 +241,9 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     }
     setBlackoutHits(null);
     try {
-      const reviewerId = await reviewAvailabilityRequest(requestId, next);
+      // RC-147: records the store this manager is in (0163); the server checks they can access it.
+      const reviewerId = await reviewAvailabilityRequest(requestId, next, { decisionLocationId: currentLocation?.id ?? null });
+      queryClient.invalidateQueries({ queryKey: ["time-off-store-info", requestId] });
       decidedRef.current = true;
       setDecision({ status: next, by: reviewerId ?? null, at: new Date().toISOString() });
       toast.success("Request " + next);
@@ -257,19 +259,11 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
   // Desktop only ever showed Pending / Approved pills; keep that for other statuses.
   const showPill = variant === "mobile" || isPending || isDecided;
 
-  let byline: string | null = null;
-  if (isDecided && reviewedWhen) {
-    const when = DateTime.fromISO(reviewedWhen, { zone: "utc" }).setZone(timezone || "America/Los_Angeles");
-    const name = shortReviewerName(reviewerName);
-    const verb = shown === "approved" ? "Approved" : "Denied";
-    if (when.isValid) byline = verb + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
-  }
-
   // RC-147 store names (0163 time_off_request_store_info). Only asked when needed; null = not available.
   const { data: storeInfo } = useQuery({
     queryKey: ["time-off-store-info", requestId],
     queryFn: () => fetchTimeOffStoreInfo([requestId!]),
-    enabled: !disabled && !!requestId && fromOtherStore,
+    enabled: !disabled && !!requestId && (fromOtherStore || isDecided),
     staleTime: 60 * 1000,
   });
   const info = requestId ? storeInfo?.[requestId] : undefined;
@@ -277,6 +271,18 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     serverName: info?.submittedLocationName,
     myLocations,
   });
+
+  const storeInfoForByline = info;
+
+  let byline: string | null = null;
+  if (isDecided && reviewedWhen) {
+    const when = DateTime.fromISO(reviewedWhen, { zone: "utc" }).setZone(timezone || "America/Los_Angeles");
+    const name = shortReviewerName(reviewerName);
+    const verb = shown === "approved" ? "Approved" : "Denied";
+    // RC-147: "Approved at Sewell by Desiree M · Dec 14" once the decision store is known (0162/0163 audit).
+    const decidedAt = storeInfoForByline?.decidedAction === shown ? storeInfoForByline.decisionLocationName : null;
+    if (when.isValid) byline = verb + (decidedAt ? " at " + decidedAt : "") + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
+  }
 
   return {
     variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine,

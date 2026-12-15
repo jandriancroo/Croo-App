@@ -121,7 +121,7 @@ describe('quick approve: after a decision', () => {
     await waitFor(() => expect(buttons()).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(document.querySelector('[data-quick-review-pill]')!.textContent).toBe('Approved'));
-    expect(h.review).toHaveBeenCalledWith('r1', 'approved');
+    expect(h.review).toHaveBeenCalledWith('r1', 'approved', { decisionLocationId: null });
     expect(buttons()).toBeNull();
     await waitFor(() => expect(document.querySelector('[data-quick-review-byline]')!.textContent).toMatch(/^Approved by Jordan A · [A-Z][a-z]{2} \d{1,2}$/));
   });
@@ -132,7 +132,7 @@ describe('quick approve: after a decision', () => {
     await waitFor(() => expect(buttons()).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
     await waitFor(() => expect(document.querySelector('[data-quick-review-pill]')!.textContent).toBe('Denied'));
-    expect(h.review).toHaveBeenCalledWith('r1', 'denied');
+    expect(h.review).toHaveBeenCalledWith('r1', 'denied', { decisionLocationId: null });
     expect(buttons()).toBeNull();
     await waitFor(() => expect(document.querySelector('[data-quick-review-byline]')!.textContent).toMatch(/^Denied by Jordan A · /));
   });
@@ -214,7 +214,7 @@ describe('quick approve: clicking Approve does not trigger the cell Smart Tap', 
     fireEvent.mouseDown(approve);
     fireEvent.touchStart(approve);
     fireEvent.click(approve);
-    await waitFor(() => expect(h.review).toHaveBeenCalledWith('r1', 'approved'));
+    await waitFor(() => expect(h.review).toHaveBeenCalledWith('r1', 'approved', { decisionLocationId: null }));
     await new Promise((r) => setTimeout(r, 30));
     expect(smartTapMenu()).toBeNull();
 

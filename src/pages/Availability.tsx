@@ -223,6 +223,7 @@ export default function Availability() {
                               canReview={data.canReview(request.id)}
                               reviewHint={data.reviewBlockedHint(request.id)}
                               storeLabel={data.storeLabelFor(request)}
+                              decisionLabel={data.decisionLabelFor(request)}
                               onSetStatus={handleSetStatus}
                               onEdit={data.openEditDialog}
                               onEmployeeEdit={data.openEmployeeEditDialog}
@@ -278,6 +279,7 @@ export default function Availability() {
                             canReview={data.canReview(request.id)}
                             reviewHint={data.reviewBlockedHint(request.id)}
                             storeLabel={data.storeLabelFor(request)}
+                            decisionLabel={data.decisionLabelFor(request)}
                             onSetStatus={handleSetStatus}
                             onEdit={data.openEditDialog}
                             onEmployeeEdit={data.openEmployeeEditDialog}

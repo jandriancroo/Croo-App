@@ -36,6 +36,8 @@ interface AvailabilityRequestCardProps {
   reviewHint?: string | null;
   /** RC-147: "Submitted at Sewell" when the request came from another of the person's stores. */
   storeLabel?: string | null;
+  /** RC-147: "Approved at Sewell by Desiree Martinez". */
+  decisionLabel?: string | null;
 }
 
 export function AvailabilityRequestCard({
@@ -52,6 +54,7 @@ export function AvailabilityRequestCard({
   canReview = true,
   reviewHint = null,
   storeLabel = null,
+  decisionLabel = null,
 }: AvailabilityRequestCardProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const { formatStore } = useLocationTimezone(); // store-time display (was hard-coded Pacific)
@@ -139,8 +142,11 @@ export function AvailabilityRequestCard({
     ) : null
   );
 
-  const StoreLine = storeLabel ? (
-    <div className="text-[11px] text-muted-foreground italic truncate" data-testid="request-store-label">{storeLabel}</div>
+  const StoreLine = storeLabel || decisionLabel ? (
+    <>
+      {storeLabel && <div className="text-[11px] text-muted-foreground italic truncate" data-testid="request-store-label">{storeLabel}</div>}
+      {decisionLabel && <div className="text-[11px] text-muted-foreground truncate" data-testid="request-decision-label" title={decisionLabel}>{decisionLabel}</div>}
+    </>
   ) : null;
 
   const NoteCell = noteText ? (
