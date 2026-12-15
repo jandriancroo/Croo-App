@@ -7,6 +7,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const m0164 = readFileSync('drizzle/migrations/0164_paid_time_off_eligibility.sql', 'utf8');
 const undo0164 = readFileSync('SHARED_WORKSPACE/undo/0164_paid_time_off_eligibility.down.sql', 'utf8');
+const m0165 = readFileSync('drizzle/migrations/0165_paid_time_off_save_check.sql', 'utf8');
+const undo0165 = readFileSync('SHARED_WORKSPACE/undo/0165_paid_time_off_save_check.down.sql', 'utf8');
 
 export const PTO_BASE = `
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
@@ -44,7 +46,18 @@ CREATE FUNCTION public.has_role(_user_id uuid, _role app_role) RETURNS boolean L
     OR (role = 'shift_manager_in_training' AND _role = 'shift_manager'))) $$;
 CREATE FUNCTION public.is_org_admin(_user_id uuid, _organization_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$
   SELECT EXISTS (SELECT 1 FROM public.organization_members WHERE user_id=_user_id AND organization_id=_organization_id AND org_role='admin') $$;
+CREATE TABLE public.availability_requests (id uuid primary key default gen_random_uuid(), user_id uuid not null references profiles(id),
+  location_id uuid references locations(id), status text not null default 'pending', request_type text not null, time_scope text not null default 'full_day',
+  start_date date not null, end_date date, start_time time, end_time time, hours_requested numeric(5,2) not null default 0, notes text,
+  reviewed_by uuid, reviewed_at timestamptz, denial_reason text, edited_by uuid, edited_at timestamptz);
+ALTER TABLE public.availability_requests ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE ON public.availability_requests TO authenticated;
 CREATE FUNCTION public.has_location_access(_u uuid, _l uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT public.is_super_admin(_u) OR EXISTS (SELECT 1 FROM public.user_locations WHERE user_id=_u AND location_id=_l) OR EXISTS (SELECT 1 FROM public.locations l JOIN public.organization_members om ON om.organization_id=l.organization_id WHERE l.id=_l AND om.user_id=_u AND om.org_role='admin') $$;
+-- Live availability_requests policies (20251204061014_*: insert/select; 0162 update shape)
+CREATE POLICY "Users can view availability requests at their locations" ON public.availability_requests FOR SELECT USING (has_location_access(auth.uid(), location_id));
+CREATE POLICY "Users can create availability requests at their locations" ON public.availability_requests FOR INSERT WITH CHECK (auth.uid() = user_id AND has_location_access(auth.uid(), location_id));
+CREATE POLICY "Users can update own pending requests" ON public.availability_requests FOR UPDATE USING (auth.uid() = user_id AND status = 'pending');
+CREATE POLICY "Admins can update requests at their locations" ON public.availability_requests FOR UPDATE USING ((has_role(auth.uid(), 'admin') OR has_role(auth.uid(), 'manager')) AND has_location_access(auth.uid(), location_id));
 `;
 
 let db: PGlite;
@@ -74,7 +87,7 @@ async function eligible(caller: string, who: string, from: string, to: string) {
   return out;
 }
 
-beforeAll(async () => {
+async function seed() {
   db = new PGlite();
   await db.exec(PTO_BASE);
   const orgA = (await q("INSERT INTO organizations DEFAULT VALUES RETURNING id"))[0].id;
@@ -86,6 +99,7 @@ beforeAll(async () => {
   await q("INSERT INTO labor_rules VALUES ($1,'biweekly','2026-11-30'), ($2,'weekly','2026-11-29')", [L.mh, L.sw]);
   const people: [string, string, string[]][] = [
     ['aidan', 'team_member', ['mh', 'sw', 'gt']], ['crewMH', 'team_member', ['mh']], ['mgrMH', 'manager', ['mh']], ['shiftMH', 'shift_manager', ['mh']],
+    ['orgAdmin', 'org_admin', ['mh']], ['omAdmin', 'admin', []], ['brandAdmin', 'brand_admin', ['mh']], ['adminMH', 'admin', ['mh']],
   ];
   for (const [n, role, locs] of people) {
     P[n] = (await q('INSERT INTO profiles VALUES (gen_random_uuid(), $1) RETURNING id', [n + ' Name']))[0].id;
@@ -117,9 +131,11 @@ beforeAll(async () => {
   await q("INSERT INTO schedule_change_log(schedule_id, change_type, old_shift_data, new_shift_data, week_live) VALUES ($1,'reassigned',$2,$3,true)",
     [s5, JSON.stringify({ user_id: P.crewMH, shift_date: '2026-12-22' }), JSON.stringify({ user_id: P.mgrMH, shift_date: '2026-12-22' })]);
 
+  await q("INSERT INTO organization_members VALUES ($1,$2,'admin')", [P.omAdmin, orgA]);
   await db.exec(m0164);
   await db.exec(m0164); // idempotent
-});
+}
+beforeAll(seed);
 
 describe('0164 grants', () => {
   it('only paid_time_off_eligible_dates is callable by authenticated; helpers are internal; definer with fixed search_path', async () => {
@@ -211,5 +227,143 @@ describe('0164 undo', () => {
     expect(n).toBe(0);
     await db.exec(m0164);
     expect((await eligible('aidan', 'aidan', '2026-12-06', '2026-12-12'))['Sewell']).toHaveLength(7);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// 0165: save check + logged org-admin override
+// ---------------------------------------------------------------------------------------------------------------
+async function insertReq(who: string, loc: string, start: string, end: string | null = null, type = 'paid') {
+  await as(who);
+  return attempt(() => q("INSERT INTO availability_requests(user_id, location_id, request_type, start_date, end_date) VALUES ($1,$2,$3,$4,$5)",
+    [P[who], L[loc], type, start, end]));
+}
+async function override(caller: string, who: string, loc: string, start: string, end: string | null, reason: string | null, scope = 'full_day') {
+  await as(caller);
+  return attempt(() => q('SELECT submit_paid_time_off_override($1,$2,$3,$4,$5,NULL,NULL,8,NULL,$6) AS id', [P[who], L[loc], scope, start, end, reason]));
+}
+async function overrides() {
+  await db.exec('RESET ROLE');
+  return q<{ employee_id: string; overridden_by: string; reason: string; dates: string; on_behalf: boolean; action: string; request_id: string }>(
+    "SELECT employee_id, overridden_by, reason, array_to_string(ineligible_dates, ',') AS dates, on_behalf, action, request_id FROM paid_time_off_overrides ORDER BY created_at, id");
+}
+
+describe('0165 save check', () => {
+  beforeAll(async () => {
+    await seed();
+    await db.exec(m0165);
+    await db.exec(m0165); // idempotent
+  });
+
+  it('grants: audit table is read-only for clients; trigger function not callable; override function authenticated-only definer', async () => {
+    await db.exec('RESET ROLE');
+    const t = (await q<any>(`SELECT has_table_privilege('authenticated','public.paid_time_off_overrides','SELECT') s,
+      has_table_privilege('authenticated','public.paid_time_off_overrides','INSERT') i, has_table_privilege('authenticated','public.paid_time_off_overrides','UPDATE') u,
+      has_table_privilege('authenticated','public.paid_time_off_overrides','DELETE') d, has_table_privilege('authenticated','public.paid_time_off_overrides','TRUNCATE') tr,
+      has_table_privilege('anon','public.paid_time_off_overrides','SELECT') anon_s`))[0];
+    expect(t).toEqual({ s: true, i: false, u: false, d: false, tr: false, anon_s: false });
+    const f = await q<any>(`SELECT p.proname, has_function_privilege('anon', p.oid, 'EXECUTE') anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') authd,
+      p.prosecdef definer, array_to_string(p.proconfig, ',') cfg FROM pg_proc p
+      WHERE p.proname IN ('enforce_paid_time_off_eligibility','submit_paid_time_off_override','_paid_time_off_can_override') ORDER BY 1`);
+    expect(f.map((r: any) => [r.proname, r.anon, r.authd, r.definer])).toEqual([
+      ['_paid_time_off_can_override', false, false, false],
+      ['enforce_paid_time_off_eligibility', false, false, true],
+      ['submit_paid_time_off_override', false, true, true],
+    ]);
+    for (const r of f) expect(r.cfg).toMatch(/search_path=public, ?pg_temp/);
+  });
+
+  it('eligible paid request saves; ineligible is refused with the store and dates; unpaid is never checked', async () => {
+    expect(await insertReq('aidan', 'mh', '2026-12-02')).toBe('ok');
+    expect(await insertReq('aidan', 'mh', '2026-12-15')).toMatch(/Not eligible for paid time off at Mullica Hill on Dec 15, 2026: no published shift/);
+    // Spans two Mullica Hill pay periods: checked per day, only the second period's days are named.
+    const r = await insertReq('aidan', 'mh', '2026-12-12', '2026-12-15');
+    expect(r).toMatch(/Dec 14, 2026; Dec 15, 2026/);
+    expect(r).not.toMatch(/Dec 12/);
+    expect(await insertReq('aidan', 'mh', '2026-12-15', null, 'unpaid')).toBe('ok');
+    // Same day is fine at the store where it qualifies (Georgetown, original snapshot).
+    expect(await insertReq('aidan', 'gt', '2026-12-16')).toBe('ok');
+    expect(await overrides()).toEqual([]);
+  });
+
+  it('approving / denying an existing ineligible request is not blocked; changing its dates is checked', async () => {
+    await db.exec('RESET ROLE; DELETE FROM auth.users_stub'); // back-end insert (no signed-in user) is not checked
+    const id = (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date) VALUES ($1,$2,'paid','2026-12-20') RETURNING id", [P.aidan, L.mh]))[0].id;
+    await as('mgrMH');
+    expect(await attempt(() => q("UPDATE availability_requests SET status='approved', reviewed_by=$2 WHERE id=$1", [id, P.mgrMH]))).toBe('ok');
+    await db.exec('RESET ROLE');
+    const id2 = (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date) VALUES ($1,$2,'paid','2026-12-03') RETURNING id", [P.aidan, L.mh]))[0].id;
+    await as('aidan');
+    expect(await attempt(() => q("UPDATE availability_requests SET notes='x' WHERE id=$1", [id2]))).toBe('ok');
+    expect(await attempt(() => q("UPDATE availability_requests SET start_date='2026-12-21' WHERE id=$1", [id2]))).toMatch(/Not eligible/);
+    expect(await attempt(() => q("UPDATE availability_requests SET request_type='unpaid', start_date='2026-12-21' WHERE id=$1", [id2]))).toBe('ok');
+    expect(await attempt(() => q("UPDATE availability_requests SET request_type='paid' WHERE id=$1", [id2]))).toMatch(/Not eligible/);
+  });
+
+  it('org admin override with a reason is saved pending and logged (who, when, why, which request, which dates)', async () => {
+    expect(await override('orgAdmin', 'aidan', 'mh', '2026-12-22', null, '  Covered a closing shift off-schedule  ')).toBe('ok');
+    const log = await overrides();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ employee_id: P.aidan, overridden_by: P.orgAdmin, reason: 'Covered a closing shift off-schedule', dates: '2026-12-22', on_behalf: true, action: 'insert' });
+    await db.exec('RESET ROLE');
+    const req = (await q<any>('SELECT status, request_type, location_id FROM availability_requests WHERE id=$1', [log[0].request_id]))[0];
+    expect(req).toEqual({ status: 'pending', request_type: 'paid', location_id: L.mh });
+  });
+
+  it('organization_members admin may override; creating for someone else is logged even when every day qualifies', async () => {
+    expect(await override('omAdmin', 'aidan', 'mh', '2026-12-04', null, 'Entered for Aidan at his request')).toBe('ok');
+    const last = (await overrides()).at(-1)!;
+    expect(last).toMatchObject({ overridden_by: P.omAdmin, dates: '', on_behalf: true });
+  });
+
+  it('override refused: no reason, too long, not an org admin (manager, store admin, brand admin), person not at that store, anon', async () => {
+    const before = (await overrides()).length;
+    expect(await override('orgAdmin', 'aidan', 'mh', '2026-12-23', null, '   ')).toMatch(/reason is required/);
+    expect(await override('orgAdmin', 'aidan', 'mh', '2026-12-23', null, 'x'.repeat(501))).toMatch(/500 characters/);
+    expect(await override('mgrMH', 'aidan', 'mh', '2026-12-23', null, 'please')).toMatch(/Only an org admin/);
+    expect(await override('adminMH', 'aidan', 'mh', '2026-12-23', null, 'please')).toMatch(/Only an org admin/);
+    expect(await override('brandAdmin', 'aidan', 'mh', '2026-12-23', null, 'please')).toMatch(/Only an org admin/);
+    expect(await override('orgAdmin', 'crewMH', 'sw', '2026-12-23', null, 'please')).toMatch(/Only an org admin|not assigned/);
+    expect(await override('omAdmin', 'crewMH', 'sw', '2026-12-23', null, 'please')).toMatch(/not assigned to this store/);
+    await db.exec('RESET ROLE; DELETE FROM auth.users_stub; SET ROLE anon');
+    expect(await attempt(() => q("SELECT submit_paid_time_off_override($1,$2,'full_day','2026-12-23',NULL,NULL,NULL,8,NULL,'x')", [P.aidan, L.mh]))).toMatch(/permission denied/);
+    expect((await overrides()).length).toBe(before);
+  });
+
+  it('a non-admin who sets the override setting by hand is still refused (the trigger re-checks the caller)', async () => {
+    await as('aidan');
+    const r = await attempt(async () => {
+      await db.exec('BEGIN');
+      try {
+        await q("SELECT set_config('croo.pto_override_reason', 'trust me', true)");
+        await q("INSERT INTO availability_requests(user_id, location_id, request_type, start_date) VALUES ($1,$2,'paid','2026-12-24')", [P.aidan, L.mh]);
+        await db.exec('COMMIT');
+      } catch (e) { await db.exec('ROLLBACK'); throw e; }
+    });
+    expect(r).toMatch(/Only an org admin/);
+  });
+
+  it('clients cannot write the audit table; store managers can read it, team members cannot', async () => {
+    await as('orgAdmin');
+    expect(await attempt(() => q("INSERT INTO paid_time_off_overrides(request_id, employee_id, overridden_by, reason, action) VALUES (gen_random_uuid(), $1, $1, 'x', 'insert')", [P.orgAdmin]))).toMatch(/permission denied/);
+    expect(await attempt(() => q('DELETE FROM paid_time_off_overrides'))).toMatch(/permission denied/);
+    await as('mgrMH');
+    expect((await q('SELECT 1 FROM paid_time_off_overrides')).length).toBeGreaterThan(0);
+    await as('crewMH');
+    expect((await q('SELECT 1 FROM paid_time_off_overrides')).length).toBe(0);
+    await as('aidan');
+    expect((await q('SELECT 1 FROM paid_time_off_overrides')).length).toBe(0);
+  });
+
+  it('undo removes the check and keeps the history (renamed, no client access); re-apply works', async () => {
+    await db.exec('RESET ROLE');
+    const n = (await overrides()).length;
+    await db.exec(undo0165);
+    expect(await insertReq('aidan', 'mh', '2026-12-26')).toBe('ok');
+    await db.exec('RESET ROLE');
+    expect((await q<{ n: number }>('SELECT count(*)::int n FROM paid_time_off_overrides_archived_0165'))[0].n).toBe(n);
+    expect((await q<any>("SELECT has_table_privilege('authenticated','public.paid_time_off_overrides_archived_0165','SELECT') s"))[0].s).toBe(false);
+    await db.exec(m0165);
+    expect(await insertReq('aidan', 'mh', '2026-12-25')).toMatch(/Not eligible/);
   });
 });

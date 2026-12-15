@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysIso, ineligibleDays, isPaidDateSelectable, isPaidTimeOffType, paidConfirmText, paidRequestDays, storesEligibleForAll, type EligibleStore } from "./paidTimeOffEligibility";
+import { addDaysIso, paidEligibilityErrorMessage, ineligibleDays, isPaidDateSelectable, isPaidTimeOffType, paidConfirmText, paidRequestDays, storesEligibleForAll, type EligibleStore } from "./paidTimeOffEligibility";
 
 const S = (id: string, dates: string[]): EligibleStore => ({ locationId: id, locationName: id.toUpperCase(), dates: new Set(dates) });
 
@@ -18,6 +18,13 @@ describe("paid time off eligibility helpers (RC-166)", () => {
     expect(isPaidDateSelectable("2026-12-11", a, "2026-12-15")).toBe(false);
     expect(isPaidDateSelectable("2026-12-20", a, "2026-12-15")).toBe(false);
     expect(isPaidDateSelectable("2026-12-10", null, "2026-12-15")).toBe(false);
+  });
+  it("shows the database's eligibility message (0165), nothing else", () => {
+    const msg = "Not eligible for paid time off at Sewell on Dec 15, 2026: no published shift for this person at that store in the same pay period.";
+    expect(paidEligibilityErrorMessage({ code: "23514", message: msg })).toBe(msg);
+    expect(paidEligibilityErrorMessage({ code: "42501", message: "Only an org admin can override paid time off eligibility" })).toMatch(/org admin/);
+    expect(paidEligibilityErrorMessage({ code: "23505", message: "A time-off request already exists for this date range" })).toBeNull();
+    expect(paidEligibilityErrorMessage(null)).toBeNull();
   });
   it("misc", () => {
     expect(addDaysIso("2026-03-08", 1)).toBe("2026-03-09");

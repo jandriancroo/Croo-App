@@ -72,5 +72,15 @@ export function isPaidDateSelectable(day: string, store: EligibleStore | null | 
   return !!store && day <= today && store.dates.has(day);
 }
 
+/** The 0165 save check's message (store + dates), or null for any other error. */
+export function paidEligibilityErrorMessage(error: unknown): string | null {
+  const e = error as { code?: string; message?: string } | null;
+  if (!e || typeof e.message !== "string") return null;
+  if (e.code === "23514" || /Not eligible for paid time off|must be tied to a store|override paid time off eligibility/i.test(e.message)) {
+    return e.message;
+  }
+  return null;
+}
+
 export const paidConfirmText = (storeName: string) =>
   "You're requesting paid time off from " + storeName + ". Approve submitting this request to this location?";

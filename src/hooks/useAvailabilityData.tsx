@@ -15,6 +15,7 @@ import {
   reviewChainErrorMessage,
 } from "@/lib/availabilityReviewChain";
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
+import { paidEligibilityErrorMessage } from "@/lib/paidTimeOffEligibility";
 import {
   fetchTimeOffStoreInfo,
   fetchStoreUserIds,
@@ -307,7 +308,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error(reviewChainErrorMessage(error) ?? "Failed to update request");
+      toast.error(paidEligibilityErrorMessage(error) ?? reviewChainErrorMessage(error) ?? "Failed to update request");
     } finally {
       setProcessing(false);
     }

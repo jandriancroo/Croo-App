@@ -6,6 +6,8 @@ import { format } from "date-fns";
 // RC-166: paid time off — location first, only that store's eligible dates can be picked, confirm names the store.
 const h = vi.hoisted(() => ({
   insert: vi.fn(),
+  insertError: null as null | { code: string; message: string },
+  toastError: vi.fn(),
   rpc: vi.fn(),
   loc: { currentLocation: { id: "mh", name: "Mullica Hill" } },
 }));
@@ -13,14 +15,14 @@ const h = vi.hoisted(() => ({
 vi.mock("@/hooks/useLocation", () => ({ useLocation: () => h.loc }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/hooks/useLocationTimezone", () => ({ useLocationTimezone: () => ({ timezone: "America/Los_Angeles" }) }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (m: string) => h.toastError(m) } }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
     rpc: (fn: string, args: unknown) => h.rpc(fn, args),
     from: (table: string) => ({
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { blackout_dates: [] }, error: null }) }) }),
-      insert: async (row: unknown) => { h.insert(table, row); return { error: null }; },
+      insert: async (row: unknown) => { h.insert(table, row); return { error: h.insertError }; },
     }),
   },
 }));
@@ -53,7 +55,7 @@ async function choosePaid() {
   await waitFor(() => expect(screen.queryByTestId("paid-location-loading")).toBeNull());
 }
 
-beforeEach(() => { h.insert.mockReset(); h.rpc.mockReset(); });
+beforeEach(() => { h.insert.mockReset(); h.rpc.mockReset(); h.toastError.mockReset(); h.insertError = null; });
 afterEach(cleanup);
 
 describe("Request Time Off: paid eligibility by store (RC-166)", () => {
@@ -100,6 +102,19 @@ describe("Request Time Off: paid eligibility by store (RC-166)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(h.insert).toHaveBeenCalledTimes(1));
     expect(h.insert.mock.calls[0][1]).toMatchObject({ request_type: "paid", location_id: "gt" });
+  });
+
+  it("server save check (0165) refusal is shown with its store and dates", async () => {
+    h.rpc.mockResolvedValue({ data: rows("sw", "Sewell", [todayIso]), error: null });
+    const msg = "Not eligible for paid time off at Sewell on Dec 15, 2026: no published shift for this person at that store in the same pay period.";
+    h.insertError = { code: "23514", message: msg };
+    render(<RequestAvailabilityDialog open onOpenChange={() => {}} onSuccess={() => {}} />);
+    await choosePaid();
+    fireEvent.click(dayButton(now.getDate()));
+    fireEvent.click(screen.getByRole("button", { name: "Submit Request" }));
+    await screen.findByTestId("paid-store-confirm");
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(msg));
   });
 
   it("no qualifying store: explains why and Submit stays off", async () => {

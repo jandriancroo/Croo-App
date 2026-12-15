@@ -33,6 +33,7 @@ import {
   ineligibleDays,
   isPaidDateSelectable,
   paidConfirmText,
+  paidEligibilityErrorMessage,
   paidRequestDays,
   storesEligibleForAll,
 } from "@/lib/paidTimeOffEligibility";
@@ -312,7 +313,8 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
       resetForm();
     } catch (error: any) {
       console.error("Error submitting request:", error);
-      toast.error("Failed to submit request");
+      // RC-166: the database's paid time off check (0165) names the store and dates; show it as-is.
+      toast.error(paidEligibilityErrorMessage(error) ?? "Failed to submit request");
     } finally {
       setSubmitting(false);
     }
