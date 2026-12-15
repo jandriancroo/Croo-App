@@ -58,6 +58,20 @@ export function TheoUsageSection() {
     staleTime: 60_000,
   });
 
+  // Each row's "last used" shows in that row's own store zone (was hard-coded Pacific).
+  const locIds = useMemo(() => Array.from(new Set(data.map((r) => r.location_id).filter(Boolean))).sort(), [data]);
+  const { data: zones = {} } = useQuery({
+    queryKey: ['theo-usage-zones', locIds],
+    enabled: locIds.length > 0,
+    queryFn: async () => {
+      const { data: rows } = await supabase.from('location_settings').select('location_id, timezone').in('location_id', locIds);
+      const out: Record<string, string> = {};
+      for (const z of rows || []) if (z.location_id && z.timezone) out[z.location_id] = z.timezone;
+      return out;
+    },
+    staleTime: 10 * 60_000,
+  });
+
   const stores = useMemo(() => {
     const m = new Map<string, { name: string; people: Set<string>; chat: number; sessions: number; secs: number; chars: number; unrec: number; pt: number; ct: number; ai: number }>();
     data.forEach((r) => {
@@ -140,7 +154,7 @@ export function TheoUsageSection() {
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-foreground">{r.user_name}</div>
                 <div className="truncate text-xs text-muted-foreground">
-                  {r.location_name || 'Unknown'}{r.last_used ? ` · last ${DateTime.fromISO(r.last_used).setZone('America/Los_Angeles').toFormat('MMM d, h:mm a')}` : ''}
+                  {r.location_name || 'Unknown'}{r.last_used ? ` · last ${DateTime.fromISO(r.last_used).setZone(zones[r.location_id] || 'America/Los_Angeles').toFormat('MMM d, h:mm a')}` : ''}
                 </div>
               </div>
               <div className="text-right text-xs tabular-nums text-muted-foreground">

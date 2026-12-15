@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Check, X, Clock, Pencil, Trash2, ChevronDown } from "lucide-react";
 import type { AvailabilityRequest } from "@/hooks/useAvailabilityData";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface AvailabilityRequestCardProps {
   request: AvailabilityRequest;
@@ -50,6 +51,7 @@ export function AvailabilityRequestCard({
   reviewHint = null,
 }: AvailabilityRequestCardProps) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const { formatStore } = useLocationTimezone(); // store-time display (was hard-coded Pacific)
   const statusLabel = request.status.charAt(0).toUpperCase() + request.status.slice(1);
   const noteText = (request.notes || "").trim();
   const NOTE_PREVIEW_LIMIT = 40;
@@ -76,7 +78,7 @@ export function AvailabilityRequestCard({
   const wasStatus = (request as any).status_before_withdraw as string | null | undefined;
   const StatusDropdownItems = isWithdrawn ? (
     <DropdownMenuLabel className="text-xs text-muted-foreground font-normal max-w-[240px]">
-      Withdrawn{withdrawnAt ? ` ${new Date(withdrawnAt).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}
+      Withdrawn{withdrawnAt ? ` ${formatStore(withdrawnAt, "MMM d, h:mm a")}` : ""}
       {wasStatus ? ` (was ${wasStatus})` : ""}. A new request is needed.
     </DropdownMenuLabel>
   ) : canApproveRequests ? (

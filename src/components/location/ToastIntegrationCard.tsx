@@ -10,12 +10,14 @@ import { Switch } from '@/components/ui/switch';
 import { PosBackfillStatus } from '@/components/settings/PosBackfillStatus';
 import { TipPoolingSwitch } from '@/components/settings/TipPoolingSwitch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useLocationTimezone } from '@/hooks/useLocationTimezone';
+import { formatInStoreTimezone } from '@/utils/timezoneUtils';
 
 type SyncRow = { sale_date: string; net_sales: number; fetched_at: string } | null;
 
-function lastLine(label: string, row: SyncRow) {
+export function lastLine(label: string, row: SyncRow, timezone?: string | null) {
   if (!row) return `${label}: not yet`;
-  const when = new Date(row.fetched_at).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = formatInStoreTimezone(row.fetched_at, 'MMM d, h:mm a', timezone);
   return `${label}: ${row.sale_date} · $${Number(row.net_sales).toFixed(2)} (updated ${when})`;
 }
 
@@ -222,6 +224,7 @@ function PairingSection({ locationId }: { locationId: string }) {
 
 export default function ToastIntegrationCard({ locationId, integration }: { locationId: string; integration: any }) {
   const qc = useQueryClient();
+  const { timezone, timezoneLoading } = useLocationTimezone(locationId); // store-time display (was hard-coded Pacific)
   const [guid, setGuid] = useState('');
   const [active, setActive] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -270,7 +273,7 @@ export default function ToastIntegrationCard({ locationId, integration }: { loca
       </div>
       {integration && (
         <div className="space-y-1 text-xs text-muted-foreground">
-          <p>{lastLine('Live check', status?.lastLive ?? null)}</p>
+          <p>{lastLine('Live check', status?.lastLive ?? null, timezoneLoading ? null : timezone)}</p>
         </div>
       )}
       <Button className="w-full" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
