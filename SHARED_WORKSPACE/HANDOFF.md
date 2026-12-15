@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan bug report 9:13 AM PT] Schedule time-off card blanked the whole screen — STATUS: fixed on branch ryan/fix-timeoff-cell-blank; merge/publish recorded below once done
+- Bug: Hemet schedule, tapping an approved time-off box (Desiree Ramos Fri 12/18, Jaysen Robertson this week) blanked the screen. Console: TypeError: (e ?? "").trim is not a function (quick-review code in chunk ConflictWarningDialog-*).
+- Root cause: RC-152 quick approve (QuickReviewStatus.tsx) looked up the approver name with query key ['profile-name', reviewed_by]. useScheduleData already uses ['profile-name', lastStatusChangedBy] but stores the profile ROW { full_name } there (staleTime Infinity). Hemet's schedule this week and next was last updated by Aubrey, and the time-off there was approved by Aubrey, so the card read the object and .trim() threw. Requests approved by someone else (e.g. Desiree 12/22-23 and Janessa 12/24 next week, approved by Jordan) and pending requests (no approver lookup) opened fine. Availability pop-ups don't use quick review, so they were fine.
+- Fix 515b9db72: quick review uses its own key ['quick-review-reviewer-name', id]; shortReviewerName accepts a string or { full_name } and ignores anything else. Test QuickReviewStatus.cacheCollision.test.tsx (fails before the fix with the same TypeError).
+- Safety net a45834b5f: SchedulePopupErrorBoundary around the desktop TimeOffRequestDetails (cell, split cell, shift-conflict card) and the phone request preview; a card crash now shows "Couldn't show this card" instead of blanking the schedule.
+- No DB change. Punch clock, pay math, 0158/0159 untouched.
+- Still open: LaborRuleProposalDialog also reads ['profile-name', decided_by] as a string; if the schedule cached that person's row first it could show nothing/odd text (not changed here).
+- Do NOT touch: punch clock, kiosk anon policies, pay math, 0155 chain.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan 9:03 AM PT] Other-store hours on the schedule name card use the OTHER store's meal rules — STATUS: built + tested on branch ryan/other-store-meal-rules; Andy OK'd the 0158 change; DB/merge/publish recorded below once done
 - DB 0159 (supabase/migrations + drizzle/migrations, 0159_cross_location_shift_flags_paid_hours.sql): DROP + CREATE of read-only cross_location_shift_flags adding paid_hours per other-store shift, computed server-side by the existing public.scheduled_paid_hours with THAT shift's own store labor_rules (looked up by s.location_id only, inside the same-org filter). No raw rule fields returned. Scope unchanged: visible range only, same org, has_location_access, 45-day cap.
 - After DROP + CREATE, re-applied: SECURITY DEFINER, SET search_path = public, pg_temp, REVOKE from PUBLIC and anon, GRANT to authenticated. Undo SHARED_WORKSPACE/undo/0159_cross_location_shift_flags_paid_hours.down.sql restores the exact 0158 definition with the same grants/settings.

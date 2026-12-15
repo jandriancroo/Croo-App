@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { MobileDayPreviewSheet } from './MobileDayPreviewSheet';
 import { AvailabilityRequest } from '@/hooks/useScheduleData';
 import { QuickReview, QuickReviewPill, QuickReviewFooter } from './QuickReviewStatus';
+import { SchedulePopupErrorBoundary } from './SchedulePopupErrorBoundary';
 import { ConflictWarningDialog } from './ConflictWarningDialog';
 import { useCrossLocationFlags, crossLocationConflicts } from '@/hooks/useCrossLocationFlags';
 import { isTemporaryAvailabilityRequest } from '@/lib/temporaryAvailability';
@@ -1275,6 +1276,7 @@ export function MobileAddScheduleSheet({
           </DialogHeader>
 
           {availPreviewRequest && (
+          <SchedulePopupErrorBoundary label="request preview">
           <QuickReview
             requestId={availPreviewRequest.id}
             status={availPreviewRequest.status}
@@ -1358,6 +1360,7 @@ export function MobileAddScheduleSheet({
               {!isTemporaryAvailabilityRequest(availPreviewRequest) && <QuickReviewFooter />}
             </div>
           </QuickReview>
+          </SchedulePopupErrorBoundary>
           )}
 
           <div className="px-4 py-3 border-t shrink-0">
