@@ -679,7 +679,7 @@ export default function PeriodDetailPanel({ count, locationId, onDeleteCount, on
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {count.counted_by_profile?.full_name || "Unknown"}
                   {count.completed_at &&
-                    ` • ${format(new Date(count.completed_at), "MMM d 'at' h:mm a")}`}
+                    ` • ${formatInTimeZone(new Date(count.completed_at), timezone, "MMM d 'at' h:mm a")}`}
                 </p>
                 {count.is_late_close && (
                   <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-[18px] uppercase border-amber-500/50 text-amber-600 mt-1">
@@ -866,7 +866,7 @@ export default function PeriodDetailPanel({ count, locationId, onDeleteCount, on
                 <p className="text-sm text-muted-foreground mt-0.5">
                   {count.counted_by_profile?.full_name || "Unknown"}
                   {count.completed_at &&
-                    ` • ${format(new Date(count.completed_at), "MMM d 'at' h:mm a")}`}
+                    ` • ${formatInTimeZone(new Date(count.completed_at), timezone, "MMM d 'at' h:mm a")}`}
                 </p>
               </div>
               <div className="flex items-center gap-2">

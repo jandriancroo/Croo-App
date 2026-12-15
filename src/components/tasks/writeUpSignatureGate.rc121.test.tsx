@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'emp-1', email: 'emp@example.invalid' } }) }));
 vi.mock('@/hooks/useIsIOS', () => ({ useIsIOS: () => false }));
+// Store-time display (2026-12-15): the dialog reads the store zone; the app always has a LocationProvider.
+vi.mock('@/hooks/useLocationTimezone', () => ({ useLocationTimezone: () => ({ timezone: 'America/Los_Angeles', timezoneLoading: false, formatStore: (_t: string, _p: string) => '' }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const writeUp = {

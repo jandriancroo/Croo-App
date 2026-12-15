@@ -3,20 +3,21 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Users, Pin, PinOff, ChevronDown } from 'lucide-react';
-import { format, isToday } from 'date-fns';
+import { isToday } from 'date-fns';
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 const formatLastMessageTime = (dateString: string) => {
   const date = new Date(dateString);
   if (isToday(date)) {
-    return format(date, 'h:mm a');
+    return formatInViewerTimezone(date, 'h:mm a');
   }
-  return format(date, 'MMM d');
+  return formatInViewerTimezone(date, 'MMM d');
 };
 
 interface Chat {

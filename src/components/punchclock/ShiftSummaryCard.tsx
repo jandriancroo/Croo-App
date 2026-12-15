@@ -9,6 +9,7 @@ import { format, differenceInMinutes } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { PUNCH_CLOCK_LOGO_LIGHT } from '@/lib/punchClockLogo';
 import './ShiftSummaryCard.tiles.css';
+import { formatInStoreTimezone } from '@/utils/timezoneUtils';
 
 interface ShiftSummaryCardProps {
   user: {
@@ -37,7 +38,11 @@ interface ShiftSummaryCardProps {
   locationId: string;
   timezone: string;
   onClockIn: () => void;
-  onBreak: (type: 'break_start' | 'break_end', duration: number) => void;
+  onBreak: (type: 'break_start' | 'break_end', duration: number, kind?: 'unpaid' | 'paid') => void;
+  /** Store meal length (labor_rules.meal_break_duration, blank = 30). */
+  mealBreakMinutes?: number;
+  /** Store rest length (labor_rules.rest_break_duration). null/0/missing = no Rest button. */
+  restBreakMinutes?: number | null;
   onClockOut: () => void;
   onEndBreak: () => void;
   onBack: () => void;
@@ -74,7 +79,7 @@ export function ShiftSummaryCard({
   lastPunch,
   breakStatus,
   locationId,
-  timezone: _timezone,
+  timezone,
   onClockIn,
   onBreak,
   onClockOut,
@@ -91,6 +96,8 @@ export function ShiftSummaryCard({
   onOpenApp,
   openAppBusy = false,
   tabletModeEnabled = false,
+  mealBreakMinutes = 30,
+  restBreakMinutes = null,
 }: ShiftSummaryCardProps) {
   const canExitPunchClock = !!onExitPunchClock && !!userRole &&
     ['manager', 'admin', 'org_admin', 'brand_admin', 'super_admin'].includes(userRole);
@@ -259,25 +266,26 @@ export function ShiftSummaryCard({
       variant="secondary"
       data-tile="meal"
       className="ssc-tile flex-col bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-500/50 text-amber-700 dark:text-amber-300"
-      onClick={() => onBreak('break_start', 30)}
+      onClick={() => onBreak('break_start', mealBreakMinutes, 'unpaid')}
       disabled={!onShift || isSaving}
     >
       <Coffee className="ssc-tile-icon" />
-      <span className="ssc-tile-label">30m Meal</span>
+      <span className="ssc-tile-label">{mealBreakMinutes}m Meal</span>
       <span className="ssc-tile-sub">Unpaid</span>
     </Button>
   );
+  const restMinutes = restBreakMinutes && restBreakMinutes > 0 ? restBreakMinutes : null;
   const restTile = (
     <Button
       key="rest"
       variant="secondary"
       data-tile="rest"
       className="ssc-tile flex-col bg-blue-500/20 hover:bg-blue-500/30 border-2 border-blue-500/50 text-blue-700 dark:text-blue-300"
-      onClick={() => onBreak('break_start', 10)}
+      onClick={() => restMinutes && onBreak('break_start', restMinutes, 'paid')}
       disabled={!onShift || isSaving}
     >
       <Coffee className="ssc-tile-icon" />
-      <span className="ssc-tile-label">10m Rest</span>
+      <span className="ssc-tile-label">{restMinutes}m Rest</span>
       <span className="ssc-tile-sub">Paid</span>
     </Button>
   );
@@ -342,17 +350,21 @@ export function ShiftSummaryCard({
     React.cloneElement(t, { className: t.props.className + ' ssc-tile-span' } as any);
   // Tablet mode on: 2x2 tiles, same tiles in every state; the ones that don't apply are greyed + disabled.
   // Tablet mode off: Meal + Rest on the top row, the primary tile (End Shift / Clock In / End Break) spans the second row.
+  // No Rest button at this store: Meal takes the full row so the grid stays even.
+  const breakTiles = restMinutes ? [mealTile, restTile] : [spanTile(mealTile)];
   const tiles = showOpenAppTile
     ? clockedOut
-      ? [clockInTile, openAppTile, mealTile, restTile]
+      ? [clockInTile, openAppTile, ...breakTiles]
       : isOnBreak
-        ? [endBreakTile, openAppTile, mealTile, restTile]
-        : [mealTile, restTile, endShiftTile, openAppTile]
+        ? [endBreakTile, openAppTile, ...breakTiles]
+        : restMinutes
+          ? [mealTile, restTile, endShiftTile, openAppTile]
+          : [spanTile(mealTile), endShiftTile, openAppTile]
     : clockedOut
-      ? [mealTile, restTile, spanTile(clockInTile)]
+      ? [...breakTiles, spanTile(clockInTile)]
       : isOnBreak
-        ? [mealTile, restTile, spanTile(endBreakTile)]
-        : [mealTile, restTile, spanTile(endShiftTile)];
+        ? [...breakTiles, spanTile(endBreakTile)]
+        : [...breakTiles, spanTile(endShiftTile)];
 
   const statusText = isOnBreak ? 'On Break' : isClockedIn ? 'Clocked In' : 'Clocked Out';
   const statusOn = isClockedIn || isOnBreak;
@@ -392,7 +404,7 @@ export function ShiftSummaryCard({
             <div className="ssc-name text-center">
               <h2 className="ssc-name-text font-bold text-foreground">{user.full_name}</h2>
               <p className="ssc-date text-muted-foreground">
-                {format(currentTime, 'EEEE, MMMM d')}
+                {formatInStoreTimezone(currentTime, 'EEEE, MMMM d', timezone)}
               </p>
             </div>
 
@@ -405,7 +417,7 @@ export function ShiftSummaryCard({
                 {clockInTime && (
                   <div className="ssc-started flex items-center justify-center gap-2 text-muted-foreground">
                     <Clock className="ssc-started-icon" />
-                    <span>Started at {format(clockInTime, 'h:mm a')}</span>
+                    <span>Started at {formatInStoreTimezone(clockInTime, 'h:mm a', timezone)}</span>
                   </div>
                 )}
               </div>
@@ -460,8 +472,8 @@ export function ShiftSummaryCard({
                       <div>
                         <p className="text-sm font-medium">{getBreakLabel(breakRecord.type)}</p>
                         <p className="text-xs text-muted-foreground">
-                          {format(breakRecord.startTime, 'h:mm a')}
-                          {breakRecord.endTime && ` - ${format(breakRecord.endTime, 'h:mm a')}`}
+                          {formatInStoreTimezone(breakRecord.startTime, 'h:mm a', timezone)}
+                          {breakRecord.endTime && ` - ${formatInStoreTimezone(breakRecord.endTime, 'h:mm a', timezone)}`}
                         </p>
                       </div>
                     </div>

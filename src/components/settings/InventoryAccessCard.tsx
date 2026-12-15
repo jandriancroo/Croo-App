@@ -99,7 +99,7 @@ export function InventoryAccessCard({ locationId }: Props) {
             Super admin only — controls counts, syncs, and deploys
           </p>
         </div>
-        <Switch
+        <Switch variant="compact"
           checked={enabled}
           disabled={isLoading || saving}
           onCheckedChange={handleToggleRequest}

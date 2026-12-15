@@ -21,6 +21,7 @@ import { useLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useScheduleLaborRules } from '@/hooks/useScheduleLaborRules';
 import { storeBreakMinutes, storeBreakNotes } from '@/lib/storeBreakLengths';
+import { formatInStoreTimezone } from '@/utils/timezoneUtils';
 
 interface QuickPunchDialogProps {
   open: boolean;
@@ -367,7 +368,7 @@ export function QuickPunchDialog({ open, onOpenChange, onSuccess }: QuickPunchDi
   const todayStr = getTodayStr();
   const isEmployeeClockedIn = selectedEmployee && activePunches[selectedEmployee] && date === todayStr;
   const clockedInTime = isEmployeeClockedIn 
-    ? format(new Date(activePunches[selectedEmployee].punch_time), 'h:mm a')
+    ? formatInStoreTimezone(activePunches[selectedEmployee].punch_time, 'h:mm a', timezone)
     : null;
 
   return (

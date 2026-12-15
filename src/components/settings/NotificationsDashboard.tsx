@@ -136,7 +136,7 @@ export function NotificationsDashboard() {
                   >
                     {setting.notification_label}
                   </Label>
-                  <Switch
+                  <Switch variant="compact"
                     id={setting.id}
                     checked={setting.enabled}
                     onCheckedChange={() => toggleSetting(setting.id, setting.enabled)}

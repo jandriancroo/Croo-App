@@ -1692,6 +1692,7 @@ export default function CompleteChecklist() {
 
   const runCtx: RunCtx = {
     title: checklist.title,
+    timezone: locationTimezoneLoading ? null : locationTimezone,
     description: checklist.description,
     doneCount,
     totalCount: answerable.length,

@@ -13,7 +13,7 @@ import { shouldShowOpenApp } from '@/lib/tabletMode';
 
 const base = {
   user: { id: 'u1', full_name: 'Test Worker', profile_photo_url: null },
-  todayShift: null, breakStatus: null, locationId: 'loc1', timezone: 'America/Los_Angeles',
+  todayShift: null, breakStatus: null, locationId: 'loc1', timezone: 'America/Los_Angeles', restBreakMinutes: 10, // store with a 10-minute rest rule (the pre-change tiles)
   onBack: () => {}, canClockIn: true, isDayMode: true,
   onClockIn: () => {}, onBreak: () => {}, onClockOut: () => {}, onEndBreak: () => {},
 };

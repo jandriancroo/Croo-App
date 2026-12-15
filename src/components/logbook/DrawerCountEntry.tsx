@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Eye, ShieldCheck } from "lucide-react";
-import { format } from "date-fns";
 import { COIN_ROLLS, rollCountFor } from "@/lib/coinRolls";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface DrawerCountData {
   counts: Record<string, number>;
@@ -38,6 +38,8 @@ interface DrawerCountEntryProps {
   createdAt: string;
   drawerBank?: number;
   createdByName?: string;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 const formatCurrency = (value: number) => {
@@ -47,7 +49,7 @@ const formatCurrency = (value: number) => {
   }).format(value);
 };
 
-export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByName, mode = 'card' }: DrawerCountEntryProps) {
+export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByName, mode = 'card', timezone }: DrawerCountEntryProps) {
   const [open, setOpen] = useState(false);
 
   const audit = data.audit;
@@ -75,13 +77,13 @@ export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByN
 
 
   const hasPriorPulls = (data.priorPullsTotal ?? 0) > 0;
-  const countTime = format(new Date(createdAt), 'h:mm a');
+  const countTime = formatInStoreTimezone(createdAt, 'h:mm a', timezone);
 
   const details = (<>
             
             <div className="space-y-4">
               <div className="text-sm text-muted-foreground">
-                Entered at {format(new Date(createdAt), 'h:mm a')} on {format(new Date(createdAt), 'MMM d, yyyy')}
+                Entered at {formatInStoreTimezone(createdAt, 'h:mm a', timezone)} on {formatInStoreTimezone(createdAt, 'MMM d, yyyy', timezone)}
               </div>
               
               <div className="grid grid-cols-2 gap-2 text-sm">
@@ -169,7 +171,7 @@ export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByN
                               )}
                             </div>
                             <div className="text-xs text-muted-foreground truncate">
-                              {pull.time ? format(new Date(pull.time), 'h:mm a') : 'Earlier today'}
+                              {pull.time ? formatInStoreTimezone(pull.time, 'h:mm a', timezone) : 'Earlier today'}
                               {pull.createdBy ? ` · ${pull.createdBy}` : ''}
                             </div>
                           </div>
@@ -213,7 +215,7 @@ export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByN
                     </div>
                     <div className="flex justify-between px-3 py-2 text-xs text-muted-foreground">
                       <span>{audit.auditedByName || 'Auditor'}</span>
-                      <span>{format(new Date(audit.auditedAt), 'MMM d, h:mm a')}</span>
+                      <span>{formatInStoreTimezone(audit.auditedAt, 'MMM d, h:mm a', timezone)}</span>
                     </div>
                   </div>
                 </div>

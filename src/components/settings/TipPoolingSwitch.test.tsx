@@ -30,6 +30,14 @@ afterEach(cleanup);
 beforeEach(() => { state.row = { id: 's1', tip_pooling_enabled: true }; state.isAdmin = true; state.updates = []; });
 
 describe('TipPoolingSwitch', () => {
+  it('uses the shared compact light-green settings toggle', async () => {
+    show();
+    const sw = await screen.findByRole('switch', { name: 'Tip pooling' });
+    expect(sw).toHaveAttribute('data-variant', 'compact');
+    expect(sw.className).toContain('data-[state=checked]:bg-green-500/20');
+    expect(sw.className).not.toContain('bg-primary');
+  });
+
   it('renders "Tip pooling" with the helper line, ON by default', async () => {
     show();
     expect(screen.getByText('Tip pooling')).toBeInTheDocument();

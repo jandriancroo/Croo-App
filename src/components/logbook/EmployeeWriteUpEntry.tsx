@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { AlertTriangle, Check, Clock, Eye, User } from "lucide-react";
-import { format } from "date-fns";
 import { CorrectiveActionNotesPanel } from "@/components/logbook/CorrectiveActionNotesPanel";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface WriteUpData {
   id: string;
@@ -28,9 +28,11 @@ interface WriteUpData {
 
 interface EmployeeWriteUpEntryProps {
   writeUp: WriteUpData;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
-export function EmployeeWriteUpEntry({ writeUp }: EmployeeWriteUpEntryProps) {
+export function EmployeeWriteUpEntry({ writeUp, timezone }: EmployeeWriteUpEntryProps) {
   const [showDetails, setShowDetails] = useState(false);
   const isSigned = !!writeUp.signature_url;
   const employeeName = writeUp.employee?.full_name || writeUp.employee_name || 'Unknown';
@@ -85,7 +87,7 @@ export function EmployeeWriteUpEntry({ writeUp }: EmployeeWriteUpEntryProps) {
               <div>
                 <p className="font-medium">{employeeName}</p>
                 <p className="text-sm text-muted-foreground">
-                  Written by {writeUp.created_by_profile?.full_name} • {format(new Date(writeUp.created_at), 'MMM d, yyyy')}
+                  Written by {writeUp.created_by_profile?.full_name} • {formatInStoreTimezone(writeUp.created_at, 'MMM d, yyyy', timezone)}
                 </p>
               </div>
             </div>
@@ -163,7 +165,7 @@ export function EmployeeWriteUpEntry({ writeUp }: EmployeeWriteUpEntryProps) {
                 </div>
                 {writeUp.signed_at && (
                   <p className="text-xs text-muted-foreground text-center">
-                    Signed on {format(new Date(writeUp.signed_at), 'MMM d, yyyy h:mm a')}
+                    Signed on {formatInStoreTimezone(writeUp.signed_at, 'MMM d, yyyy h:mm a', timezone)}
                   </p>
                 )}
               </div>

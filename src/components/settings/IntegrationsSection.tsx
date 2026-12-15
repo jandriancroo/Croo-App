@@ -944,7 +944,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             )}
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={isActive} onCheckedChange={setIsActive} />
+              <Switch variant="compact" checked={isActive} onCheckedChange={setIsActive} />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -998,7 +998,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={pfgIsActive} onCheckedChange={setPfgIsActive} />
+              <Switch variant="compact" checked={pfgIsActive} onCheckedChange={setPfgIsActive} />
             </div>
 
             {pfgHasToken && (
@@ -1243,7 +1243,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={paIsActive} onCheckedChange={async (checked) => {
+              <Switch variant="compact" checked={paIsActive} onCheckedChange={async (checked) => {
                 setPaIsActive(checked);
                 if (paIntegration) {
                   try {
@@ -1372,7 +1372,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Enabled</Label>
-              <Switch
+              <Switch variant="compact"
                 checked={kdsIsActive}
                 disabled={!locationKdsData?.fresh_kds_location_id}
                 onCheckedChange={async (checked) => {
@@ -1442,7 +1442,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             {ovationIntegration && (
               <div className="flex items-center justify-between">
                 <Label>Enabled</Label>
-                <Switch
+                <Switch variant="compact"
                   checked={ovationIsActive}
                   onCheckedChange={async (checked) => {
                     if (!ovationIntegration) return;
@@ -1655,7 +1655,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             {opusIntegration && (
               <div className="flex items-center justify-between">
                 <Label>Enabled</Label>
-                <Switch
+                <Switch variant="compact"
                   checked={opusIsActive}
                   onCheckedChange={async (checked) => {
                     if (!opusIntegration) return;
@@ -2012,7 +2012,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={cloverIsActive} onCheckedChange={setCloverIsActive} />
+              <Switch variant="compact" checked={cloverIsActive} onCheckedChange={setCloverIsActive} />
             </div>
 
             <div className="space-y-1.5">

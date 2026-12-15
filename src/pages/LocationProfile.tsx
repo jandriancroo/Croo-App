@@ -542,7 +542,7 @@ export default function LocationProfile() {
                         return (
                           <div key={day.value} className="flex items-center gap-2 p-2 rounded-lg bg-muted/30">
                             <span className="w-9 shrink-0 text-sm font-medium">{day.short}</span>
-                            <Switch
+                            <Switch variant="regular"
                               checked={!dayHours?.is_closed}
                               onCheckedChange={(checked) => updateDayHours(day.value, 'is_closed', !checked)}
                             />
@@ -627,7 +627,7 @@ export default function LocationProfile() {
                           Auto-deny time-off requests submitted too close to the start of the requested week (Monday). Managers can still approve denied requests in Availability.
                         </p>
                       </div>
-                      <Switch checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
+                      <Switch variant="regular" checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
                     </div>
 
                     {cutoffEnabled && (
@@ -662,7 +662,7 @@ export default function LocationProfile() {
                           Lets you schedule break times within shifts and assign a coverer for each break. Used by daycares and any location with pre-arranged break coverage. When off, no break UI appears on the schedule.
                         </p>
                       </div>
-                      <Switch checked={breakCoverageEnabled} onCheckedChange={setBreakCoverageEnabled} />
+                      <Switch variant="regular" checked={breakCoverageEnabled} onCheckedChange={setBreakCoverageEnabled} />
                     </div>
                   </div>
                 </>

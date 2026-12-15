@@ -277,7 +277,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
               return (
                 <div key={day.value} className="flex items-center gap-2 p-2 rounded-lg bg-muted/30">
                   <span className="w-9 shrink-0 text-sm font-medium">{day.short}</span>
-                  <Switch
+                  <Switch variant="regular"
                     checked={!dayHours?.is_closed}
                     onCheckedChange={(checked) => updateDayHours(day.value, 'is_closed', !checked)}
                   />
@@ -357,7 +357,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
                 Auto-deny time-off requests submitted too close to the start of the requested week (Monday). Managers can still approve denied requests in Availability.
               </p>
             </div>
-            <Switch checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
+            <Switch variant="regular" checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
           </div>
 
           {cutoffEnabled && (

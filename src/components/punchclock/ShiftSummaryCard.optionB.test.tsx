@@ -16,7 +16,7 @@ import { ShiftSummaryCard } from './ShiftSummaryCard';
 
 const base = {
   user: { id: 'u1', full_name: 'Test Worker', profile_photo_url: null },
-  todayShift: null, breakStatus: null, locationId: 'loc1', timezone: 'America/Los_Angeles',
+  todayShift: null, breakStatus: null, locationId: 'loc1', timezone: 'America/Los_Angeles', restBreakMinutes: 10, // store with a 10-minute rest rule (the pre-change tiles)
   onBack: () => {}, canClockIn: true, isDayMode: true,
 };
 const lp = (t: string) => ({ punch_type: t, punch_time: new Date().toISOString() });
@@ -129,8 +129,8 @@ describe('ShiftSummaryCard Option B: each tile fires the same handler as before'
     fireEvent.click(tile('rest'));
     fireEvent.click(tile('endshift'));
     fireEvent.click(tile('openapp'));
-    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30);
-    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10);
+    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30, 'unpaid');
+    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10, 'paid');
     expect(h.onClockOut).toHaveBeenCalledTimes(1);
     expect(onOpenApp).toHaveBeenCalledTimes(1);
     expect(h.onClockIn).not.toHaveBeenCalled();
@@ -163,8 +163,8 @@ describe('ShiftSummaryCard Option B: each tile fires the same handler as before'
     fireEvent.click(tile('meal'));
     fireEvent.click(tile('rest'));
     fireEvent.click(tile('endshift'));
-    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30);
-    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10);
+    expect(h.onBreak).toHaveBeenNthCalledWith(1, 'break_start', 30, 'unpaid');
+    expect(h.onBreak).toHaveBeenNthCalledWith(2, 'break_start', 10, 'paid');
     expect(h.onClockOut).toHaveBeenCalledTimes(1);
   });
 

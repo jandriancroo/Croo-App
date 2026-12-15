@@ -1,14 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AlertCircle } from "lucide-react";
-import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 export function LogBookAlerts() {
   const navigate = useNavigate();
-  const { timezone, getTodayInTimezone } = useLocationTimezone();
+  const { timezone, getTodayInTimezone, formatStore } = useLocationTimezone();
   
   const { data: alerts = [] } = useQuery({
     queryKey: ['logbook-alerts', timezone],
@@ -68,7 +67,7 @@ export function LogBookAlerts() {
             {' • '}
             <span>{alert.profiles?.full_name}</span>
             {' • '}
-            <span className="opacity-75">{format(new Date(alert.created_at), 'h:mm a')}</span>
+            <span className="opacity-75">{formatStore(alert.created_at, 'h:mm a')}</span>
           </button>
         ))}
         {alerts.length > 5 && (
