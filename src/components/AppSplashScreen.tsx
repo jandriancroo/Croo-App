@@ -37,7 +37,12 @@ export function AppSplashScreen({ onComplete, minDuration = 1800 }: AppSplashScr
       style={{ 
         willChange: 'opacity',
         contain: 'layout style paint',
+        // Fading / faded: let taps through. The splash can stay mounted at opacity 0 until auth
+        // finishes loading (App.tsx), and an invisible full-screen layer must not eat taps.
+        pointerEvents: phase === 'loading' ? 'auto' : 'none',
       }}
+      data-testid="app-splash"
+      data-phase={phase}
       initial={{ opacity: 1 }}
       animate={{ opacity: phase === 'exit' ? 0 : 1 }}
       transition={{ 

@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { performDeferrableReload } from '@/utils/deferrableReload';
+import { fetchServerVersion } from '@/utils/buildVersion';
+import { isNativeShell } from '@/utils/nativeShell';
 
 declare const __APP_VERSION__: string;
 
@@ -11,32 +13,32 @@ export function getCurrentAppVersion(): string {
   return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown';
 }
 
-// Fetch the latest version - simplified query
-async function fetchLatestKnownVersion(): Promise<string | null> {
-  try {
-    // Only fetch 10 most recent, not 50
-    const { data } = await supabase
-      .from('profiles')
-      .select('app_version')
-      .not('app_version', 'is', null)
-      .not('app_version', 'eq', 'unknown')
-      .order('updated_at', { ascending: false })
-      .limit(10);
-    
-    if (!data || data.length === 0) return null;
-    
-    const versions = data
-      .map(p => p.app_version)
-      .filter((v): v is string => v !== null);
-    
-    if (versions.length === 0) return null;
-    
-    versions.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    return versions[0];
-  } catch (error) {
-    console.error('[ForceReload] Error fetching latest version:', error);
-    return null;
-  }
+const RELOAD_ATTEMPT_KEY = 'croohq_outdated_reload_for_v1';
+
+/**
+ * Should this device reload to pick up a newer published build?
+ * Decided ONLY from the live /version.json (what croohq.com is actually serving), never from
+ * versions other users report on their profiles: a preview or native build there can be "newer"
+ * than anything published, a reload can never reach it, so it reloaded again and again.
+ * One reload per published version: if we already reloaded for that version and are still behind
+ * (stale cache), don't try again.
+ */
+export function shouldReloadForVersion(
+  current: string,
+  serverVersion: string | null,
+  lastAttemptFor: string | null,
+): boolean {
+  if (!serverVersion || !current || current === 'unknown') return false;
+  if (current.localeCompare(serverVersion, undefined, { numeric: true }) >= 0) return false;
+  if (lastAttemptFor === serverVersion) return false;
+  return true;
+}
+
+function readAttempt(): string | null {
+  try { return sessionStorage.getItem(RELOAD_ATTEMPT_KEY); } catch { return null; }
+}
+function writeAttempt(v: string) {
+  try { sessionStorage.setItem(RELOAD_ATTEMPT_KEY, v); } catch { /* ignore */ }
 }
 
 export function useForceReload() {
@@ -53,13 +55,15 @@ export function useForceReload() {
     const currentVersion = getCurrentAppVersion();
     if (currentVersion === 'unknown') return;
 
-    const latestVersion = await fetchLatestKnownVersion();
-    if (!latestVersion) return;
+    // Native app: the bundle ships inside the app; a reload can't load a newer build.
+    if (isNativeShell()) return;
 
-    if (currentVersion.localeCompare(latestVersion, undefined, { numeric: true }) < 0) {
-      console.log(`[ForceReload] Outdated version detected (${currentVersion} < ${latestVersion}), reloading...`);
-      performDeferrableReload(() => window.location.reload(), 'outdated_version');
-    }
+    const serverVersion = await fetchServerVersion();
+    if (!shouldReloadForVersion(currentVersion, serverVersion, readAttempt())) return;
+
+    console.log(`[ForceReload] Outdated version detected (${currentVersion} < ${serverVersion}), reloading...`);
+    writeAttempt(serverVersion as string);
+    performDeferrableReload(() => window.location.reload(), 'outdated_version');
   }, []);
 
   // Universal update: one public channel every client listens on, signed in or
@@ -68,6 +72,8 @@ export function useForceReload() {
     // Punch-clock tablets handle the same signal themselves so a reload can
     // never land mid-punch.
     if (window.location.pathname.startsWith('/punch-clock')) return;
+    // Native app: a reload re-opens the same bundled build (and can blank the webview).
+    if (isNativeShell()) return;
     return subscribeUniversalUpdate(() => {
       console.log('[ForceReload] Universal update received, reloading...');
       performDeferrableReload(() => window.location.reload(), 'universal_update');
@@ -81,6 +87,7 @@ export function useForceReload() {
     const channel = supabase
       .channel(`user-updates:${user.id}`)
       .on('broadcast', { event: 'force-reload' }, () => {
+        if (isNativeShell()) return;
         console.log('[ForceReload] Received reload signal, refreshing...');
         performDeferrableReload(() => window.location.reload(), 'personal_force_reload');
       })
