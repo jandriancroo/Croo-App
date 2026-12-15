@@ -14,6 +14,7 @@ import {
   reviewHint,
   reviewChainErrorMessage,
 } from "@/lib/availabilityReviewChain";
+import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
 import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
@@ -120,19 +121,8 @@ export function useAvailabilityData() {
       const applyQuickStatusChange = async () => {
         setProcessing(true);
         try {
-          const { data: { user: authUser } } = await supabase.auth.getUser();
-          if (!authUser) throw new Error("Not authenticated");
-
-          const { error } = await supabase
-            .from("availability_requests")
-            .update({
-              status: editStatus,
-              reviewed_by: authUser.id,
-              reviewed_at: new Date().toISOString(),
-            })
-            .eq("id", selectedRequest);
-
-          if (error) throw error;
+          // Same write the schedule pop-up cards use (src/lib/availabilityRequestReview.ts).
+          await reviewAvailabilityRequest(selectedRequest, editStatus as ReviewDecision);
           toast.success(`Request ${editStatus}`);
           fetchData();
         } catch (error: any) {
