@@ -10314,6 +10314,82 @@ export type Database = {
           },
         ]
       }
+      logbook_template_categories: {
+        Row: {
+          alert_enabled: boolean
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          name: string
+          push_notification_enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_enabled?: boolean
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name: string
+          push_notification_enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alert_enabled?: boolean
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name?: string
+          push_notification_enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      logbook_template_fields: {
+        Row: {
+          created_at: string
+          display_order: number
+          field_name: string
+          field_type: string
+          id: string
+          is_required: boolean
+          options: Json | null
+          template_category_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          field_name: string
+          field_type: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          template_category_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          field_name?: string
+          field_type?: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          template_category_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logbook_template_fields_template_category_id_fkey"
+            columns: ["template_category_id"]
+            isOneToOne: false
+            referencedRelation: "logbook_template_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maintenance_queue: {
         Row: {
           completed_at: string | null
