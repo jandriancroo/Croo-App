@@ -13,7 +13,9 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship 10:00 AM PT (voice)] Per-store tip pooling switch + Andy piggyback on location_settings admin writes — STATUS: built + tested on branch feat/tip-pool-per-store; merge/DB/publish recorded below once done
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship 10:00 AM PT (voice)] Per-store tip pooling switch + Andy piggyback on location_settings admin writes — STATUS: merged to main (a7b7354f2); 0160 + 0161 APPLIED live via query_database; published, live on croohq.com (bundle index-C5b7P5mP.js)
+- DB: 0160 applied, 18/18 location_settings rows tip_pooling_enabled = true. 0161 applied; rolled-back checks: Aubrey own Hemet 1 row, other-org Sewell 0; Aidan own Sewell 1, other-org Hemet 0; super admin 18/18; all 58 active admin/org-admin own-store pairs still update. Kiosk anon read policy unchanged.
+- Deploy cdd91daf; LocationProfile chunk contains the toggle helper text.
 - Ask: stores without tips (Hemet) still show "Syncing tips…" on pay period close. Add a per-store "Tip pooling" switch inside each POS integration card on Location settings, default ON.
 - DB 0160 (drizzle/migrations/0160_tip_pooling_per_store.sql, undo SHARED_WORKSPACE/undo/0160_tip_pooling_per_store.down.sql): location_settings.tip_pooling_enabled boolean NOT NULL DEFAULT true. Additive.
 - DB 0161 Andy piggyback (0161_location_settings_admin_store_scope.sql + undo): "Admins can manage location settings" now requires admin AND (super_admin OR has_location_access to that store). Pre-check passed: every admin/org admin keeps their own stores; org_admin and super_admin pass has_role admin. Kiosk anon policies untouched.
