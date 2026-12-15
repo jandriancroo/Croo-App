@@ -344,4 +344,8 @@ REVOKE ALL ON FUNCTION public.enforce_availability_review_chain() FROM PUBLIC, a
 -- Old one-argument version from the first draft (never applied live); drop so only the org-checked version exists.
 DROP FUNCTION IF EXISTS public.time_off_request_at_my_stores(uuid);
 
+-- Piggyback (Andy): signed-in and anonymous clients cannot TRUNCATE time-off requests.
+-- Rollback: GRANT TRUNCATE ON public.availability_requests TO anon, authenticated;
+REVOKE TRUNCATE ON public.availability_requests FROM anon, authenticated;
+
 COMMIT;
