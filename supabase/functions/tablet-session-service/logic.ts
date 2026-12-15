@@ -5,7 +5,7 @@
 //   body { deviceId, deviceSecret, code }
 //   1. caller is a punch-device user AND owns deviceId; device live (not revoked); device secret matches
 //   2. tablet_session_check_code (SQL, service role): tablet mode on, not locked, code matches someone
-//      assigned to THIS store, normal role only, clocked in AT this store; 3 misses / 5 min per
+//      assigned to THIS store, any role (0154; tablet device logins still refused), clocked in AT this store; 3 misses / 5 min per
 //      device + store => 1-minute lock; every attempt logged without the code
 //   3. mint a session for that employee (admin generateLink magiclink -> verifyOtp), record it in
 //      tablet_sessions (pins auth.sessions.not_after to the expiry), return the tokens
@@ -74,7 +74,7 @@ const SAFE_MESSAGES: Record<string, string> = {
   locked: 'Too many tries. Wait a minute.',
   tablet_mode_off: 'Tablet mode is off for this store.',
   not_paired: 'This punch clock needs re-pairing. Ask a manager.',
-  role_not_allowed: 'Managers above shift level sign in on their own device.',
+  role_not_allowed: "This login can't open the app here.",
   not_clocked_in: 'Clock in first to open the app here.',
   error: "Couldn't open the app. Try again.",
 };
