@@ -7,6 +7,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ShiftCard } from "./ShiftCard";
 import { HatchClock, SplitBlockedCell, timeOffHatch } from "./availabilityVisuals";
 import { AvailabilityDetails, TimeOffRequestDetails } from "./BlockedDayDetails";
+import { CrossLocationFlagBox, useCrossLocationFlagsContext } from "./CrossLocationFlag";
+import { flagsForCell } from "@/hooks/useCrossLocationFlags";
 import { scheduleBlockedLabel } from "@/lib/temporaryAvailability";
 import { SmartTapPopover } from "./SmartTapPopover";
 import { addDays, format } from "date-fns";
@@ -427,6 +429,11 @@ function DayCell({
   const timeOffPopoverId = activePopover?.startsWith(`${userId}${idSuffix}-${dayIndex}-timeoff-`)
     ? activePopover.slice(`${userId}${idSuffix}-${dayIndex}-timeoff-`.length)
     : null;
+  // Cross-store flag: same shared one-popup-at-a-time state, keyed per flag index.
+  const crossLocPrefix = `${userId}${idSuffix}-${dayIndex}-crossloc-`;
+  const crossLocOpenIndex = activePopover?.startsWith(crossLocPrefix) ? Number(activePopover.slice(crossLocPrefix.length)) : null;
+  const setCrossLocOpenIndex = (i: number | null) => setActiveCellPopover(i === null ? null : crossLocPrefix + i);
+  const crossLocFlags = flagsForCell(useCrossLocationFlagsContext(), userId, cellDateStr);
   const setSmartTapOpen = (open: boolean) => setActiveCellPopover(open ? smartTapKey : null);
   const setAvailabilityPopoverOpen = (open: boolean) => setActiveCellPopover(open ? availKey : null);
   const setTimeOffPopoverId = (requestId: string | null) => setActiveCellPopover(requestId ? timeOffKey(requestId) : null);
@@ -595,6 +602,20 @@ function DayCell({
             availabilityLines={availabilityLines}
           />;
         })}
+        {/* Cross-store double-booking flag: employee also works at another store in the org that day. */}
+        {userId !== "unassigned" && crossLocFlags.map((flag, i) => (
+          <CrossLocationFlagBox
+            key={`${flag.location_name}-${flag.start_time}-${i}`}
+            flag={flag}
+            index={i}
+            compact={!!isCompactMode}
+            open={crossLocOpenIndex === i}
+            smartTapOpen={smartTapOpen}
+            setOpen={(o) => setCrossLocOpenIndex(o ? i : null)}
+            setSmartTapOpen={setSmartTapOpen}
+            canSmartTap={canSmartTap}
+          />
+        ))}
         {/* Only show time-off requests that don't have a conflicting shift covering them */}
         {!showSplitBlockedCell && visibleTimeOff.map(request => (
           <Popover key={request.id} open={timeOffPopoverId === request.id} onOpenChange={(open) => setTimeOffPopoverId(open ? request.id : null)}>

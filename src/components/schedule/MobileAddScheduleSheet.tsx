@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils';
 import { MobileDayPreviewSheet } from './MobileDayPreviewSheet';
 import { AvailabilityRequest } from '@/hooks/useScheduleData';
 import { QuickReview, QuickReviewPill, QuickReviewFooter } from './QuickReviewStatus';
+import { ConflictWarningDialog } from './ConflictWarningDialog';
+import { useCrossLocationFlags, crossLocationConflicts } from '@/hooks/useCrossLocationFlags';
 import { isTemporaryAvailabilityRequest } from '@/lib/temporaryAvailability';
 import {
   chipLabels,
@@ -198,6 +200,19 @@ export function MobileAddScheduleSheet({
   const [shiftEnd, setShiftEnd] = useState('17:00');
   const [selectedDayIdxs, setSelectedDayIdxs] = useState<number[]>([]);
   const [savingShift, setSavingShift] = useState(false);
+  // Cross-store overlap warning on save (0158), same warn-only dialog as desktop.
+  const crossLocationFlags = useCrossLocationFlags(
+    locationId ?? undefined,
+    format(mondayStart, 'yyyy-MM-dd'),
+    format(addDays(mondayStart, 6), 'yyyy-MM-dd'),
+    open,
+  );
+  const [crossWarn, setCrossWarn] = useState<{ conflicts: any[]; proceed: () => void } | null>(null);
+  const crossConflictsFor = (userId: string | null | undefined, rows: { shift_date: string; start_time: string; end_time: string }[]) => {
+    if (!userId) return [];
+    const name = (profiles.find((p) => p.id === userId) as any)?.full_name ?? '';
+    return rows.flatMap((r) => crossLocationConflicts(crossLocationFlags, userId, [r.shift_date], r, name));
+  };
 
   // ============ EMPLOYEE SCHEDULE TAB STATE ============
   const [empUserId, setEmpUserId] = useState<string>('');
@@ -400,7 +415,7 @@ export function MobileAddScheduleSheet({
     return (await ensureDraftSchedule(locationId, weekStartStr, weekEndStr)).id;
   };
 
-  const handleSaveShift = async () => {
+  const handleSaveShift = async (skipCrossCheck = false) => {
     if (!shiftUserId) {
       toast.error("Pick an employee — shifts can't be left unassigned.");
       return;
@@ -408,6 +423,14 @@ export function MobileAddScheduleSheet({
     if (selectedDayIdxs.length === 0) {
       toast.error('Select at least one day');
       return;
+    }
+    if (!skipCrossCheck) {
+      const pendingRows = selectedDayIdxs.map(i => ({ shift_date: format(weekDays[i], 'yyyy-MM-dd'), start_time: shiftStart, end_time: shiftEnd }));
+      const found = crossConflictsFor(shiftUserId, pendingRows);
+      if (found.length > 0) {
+        setCrossWarn({ conflicts: found, proceed: () => handleSaveShift(true) });
+        return;
+      }
     }
     setSavingShift(true);
     try {
@@ -442,7 +465,7 @@ export function MobileAddScheduleSheet({
     }
   };
 
-  const handleApplyWeek = async () => {
+  const handleApplyWeek = async (skipCrossCheck = false) => {
     if (!empUserId) {
       toast.error('Pick a team member first');
       return;
@@ -451,6 +474,14 @@ export function MobileAddScheduleSheet({
     if (entries.length === 0) {
       toast.error('No shifts drafted');
       return;
+    }
+    if (!skipCrossCheck) {
+      const pendingRows = entries.map(([idxStr, v]) => ({ shift_date: format(weekDays[parseInt(idxStr)], 'yyyy-MM-dd'), start_time: v.start, end_time: v.end }));
+      const found = crossConflictsFor(empUserId, pendingRows);
+      if (found.length > 0) {
+        setCrossWarn({ conflicts: found, proceed: () => handleApplyWeek(true) });
+        return;
+      }
     }
     setSavingWeek(true);
     try {
@@ -613,7 +644,7 @@ export function MobileAddScheduleSheet({
 
               <DialogFooter className="gap-2">
                 <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-                <Button onClick={handleSaveShift} disabled={savingShift || selectedDayIdxs.length === 0}>
+                <Button onClick={() => handleSaveShift(false)} disabled={savingShift || selectedDayIdxs.length === 0}>
                   {savingShift ? 'Creating...' : `Create ${selectedDayIdxs.length || ''} Shift${selectedDayIdxs.length === 1 ? '' : 's'}`}
                 </Button>
               </DialogFooter>
@@ -1195,7 +1226,7 @@ export function MobileAddScheduleSheet({
             </div>
             <DialogFooter className="gap-2 flex-row">
               <Button variant="outline" onClick={() => { setPendingEmpSwitchId(null); setReviewOpen(false); }} className="flex-1">Back</Button>
-              <Button onClick={handleApplyWeek} disabled={savingWeek} className="flex-1">
+              <Button onClick={() => handleApplyWeek(false)} disabled={savingWeek} className="flex-1">
                 {savingWeek ? 'Applying...' : 'Apply'}
               </Button>
             </DialogFooter>
@@ -1226,6 +1257,13 @@ export function MobileAddScheduleSheet({
           }
         />
       )}
+
+      <ConflictWarningDialog
+        open={!!crossWarn}
+        onOpenChange={(o) => !o && setCrossWarn(null)}
+        onConfirm={() => { const w = crossWarn; setCrossWarn(null); w?.proceed(); }}
+        conflicts={crossWarn?.conflicts ?? []}
+      />
 
       {/* ============ AVAILABILITY REQUEST PREVIEW ============ */}
       <Dialog open={!!availPreviewRequest} onOpenChange={(o) => !o && setAvailPreviewRequest(null)}>
