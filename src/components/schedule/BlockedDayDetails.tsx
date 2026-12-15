@@ -33,7 +33,7 @@ export function TimeOffRequestDetails({ request }: { request: TimeOffDetail }) {
   // so a range is never read as a yearly repeat.
   const isBlock = isTemporaryAvailabilityRequest(request);
   const dateLabel = (date: string) => DateTime.fromFormat(date, "yyyy-MM-dd").toFormat(isBlock ? "MMM d, yyyy" : "MMM d");
-  return <SchedulePopupErrorBoundary label="time-off card"><QuickReview requestId={request.id} status={request.status} reviewedBy={request.reviewed_by} reviewedAt={request.reviewed_at} variant="desktop" disabled={isBlock} locationId={request.location_id}>
+  return <SchedulePopupErrorBoundary label="time-off card"><QuickReview requestId={request.id} status={request.status} reviewedBy={request.reviewed_by} reviewedAt={request.reviewed_at} variant="desktop" disabled={isBlock} locationId={request.location_id} startDate={request.start_date} endDate={request.end_date}>
   <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
       <CalendarOff className="h-4 w-4 text-muted-foreground" />

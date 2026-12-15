@@ -1412,6 +1412,8 @@ export function MobileAddScheduleSheet({
             variant="mobile"
             disabled={isTemporaryAvailabilityRequest(availPreviewRequest)}
             locationId={(availPreviewRequest as { location_id?: string | null }).location_id}
+            startDate={availPreviewRequest.start_date}
+            endDate={availPreviewRequest.end_date}
           >
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
               {/* Status badge */}

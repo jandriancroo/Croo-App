@@ -28,6 +28,7 @@ import {
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
 import { useLocation } from "@/hooks/useLocation";
 import { fetchTimeOffStoreInfo, submittedAtLabel } from "@/lib/multiStoreTimeOff";
+import { blackoutLines, findBlackoutConflicts, type BlackoutHit } from "@/lib/timeOffBlackouts";
 
 export type QuickReviewVariant = "desktop" | "mobile";
 
@@ -43,6 +44,9 @@ export interface QuickReviewStatusProps {
   className?: string;
   /** RC-147: store the request was submitted from; a different store than the one viewed gets a label. */
   locationId?: string | null;
+  /** RC-147 blackout check fallback (this store's blackout dates) needs the request's dates. */
+  startDate?: string | null;
+  endDate?: string | null;
 }
 
 const DESKTOP_PILL = "text-xs font-medium px-2 py-0.5 rounded-full";
@@ -86,7 +90,10 @@ interface QuickReviewState {
   byline: string | null;
   showButtons: boolean;
   saving: boolean;
-  decide: (next: ReviewDecision) => void;
+  decide: (next: ReviewDecision, force?: boolean) => void;
+  /** RC-147: blackout dates found when Approve was tapped; the approver must confirm or cancel. */
+  blackoutHits: BlackoutHit[] | null;
+  cancelBlackout: () => void;
   className?: string;
   /** RC-147: "Submitted at Sewell" for a request from another of the person's stores. */
   storeLine: string | null;
@@ -98,9 +105,9 @@ const QuickReviewContext = createContext<QuickReviewState | null>(null);
  * <QuickReviewFooter/> at the bottom of the card (buttons / approver line).
  */
 export function QuickReview({
-  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, children,
+  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, startDate, endDate, children,
 }: QuickReviewStatusProps & { children: ReactNode }) {
-  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className, locationId });
+  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className, locationId, startDate, endDate });
   return <QuickReviewContext.Provider value={state}>{children}</QuickReviewContext.Provider>;
 }
 
@@ -142,7 +149,20 @@ export function QuickReviewFooter() {
       {s.byline && (
         <div className="text-[11px] text-muted-foreground" data-quick-review-byline>{s.byline}</div>
       )}
-      {s.showButtons && (
+      {s.showButtons && s.blackoutHits && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 space-y-1"
+          data-quick-review-blackout {...STOP_CELL_TAP}>
+          <div className="font-medium">Blackout date. You can still approve it.</div>
+          {blackoutLines(s.blackoutHits).map((line) => <div key={line}>{line}</div>)}
+          <div className="flex gap-2 pt-1">
+            <button type="button" disabled={s.saving} onClick={() => s.decide("approved", true)}
+              className={cn(ACTION_BTN, "bg-green-600 hover:bg-green-700 active:bg-green-800 py-1.5")}>Approve anyway</button>
+            <button type="button" disabled={s.saving} onClick={s.cancelBlackout}
+              className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-semibold text-foreground">Cancel</button>
+          </div>
+        </div>
+      )}
+      {s.showButtons && !s.blackoutHits && (
         // The desktop card is portaled, but React events still bubble up to the schedule cell, whose
         // tap handler / Smart Tap trigger would treat this click as the cell's "second tap".
         <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions {...STOP_CELL_TAP}>
@@ -160,7 +180,7 @@ export function QuickReviewFooter() {
   );
 }
 
-function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId }: QuickReviewStatusProps): QuickReviewState {
+function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, startDate, endDate }: QuickReviewStatusProps): QuickReviewState {
   const { canApproveRequests } = useUserRole();
   const { currentLocation, locations: myLocations } = useLocation();
   const fromOtherStore = !!locationId && !!currentLocation?.id && locationId !== currentLocation.id;
@@ -168,6 +188,7 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
   const queryClient = useQueryClient();
   const [decision, setDecision] = useState<{ status: ReviewDecision; by: string | null; at: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [blackoutHits, setBlackoutHits] = useState<BlackoutHit[] | null>(null);
   const decidedRef = useRef(false);
 
   const shown = decision?.status ?? status ?? "";
@@ -203,9 +224,22 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const decide = async (next: ReviewDecision) => {
+  const decide = async (next: ReviewDecision, force = false) => {
     if (!requestId || saving) return;
     setSaving(true);
+    // RC-147: warn (never block) when any of the person's stores has a blackout in the request.
+    if (next === "approved" && !force) {
+      const hits = await findBlackoutConflicts(
+        { id: requestId, start_date: startDate, end_date: endDate },
+        currentLocation ? { id: currentLocation.id, name: currentLocation.name } : null,
+      );
+      if (hits.length > 0) {
+        setBlackoutHits(hits);
+        setSaving(false);
+        return;
+      }
+    }
+    setBlackoutHits(null);
     try {
       const reviewerId = await reviewAvailabilityRequest(requestId, next);
       decidedRef.current = true;
@@ -244,5 +278,8 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     myLocations,
   });
 
-  return { variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine };
+  return {
+    variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine,
+    blackoutHits, cancelBlackout: () => setBlackoutHits(null),
+  };
 }
