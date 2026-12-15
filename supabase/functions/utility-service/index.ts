@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireAuthorizedCaller } from "../_shared/callerAuth.ts";
+import { setUserRole } from "../_shared/userRoleWrite.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -110,12 +111,8 @@ async function handleCreateTestUsers(req: Request, supabaseAdmin: any): Promise<
           })
           .eq('id', userId);
 
-        await supabaseAdmin
-          .from('user_roles')
-          .upsert({
-            user_id: userId,
-            role: testUser.role,
-          }, { onConflict: 'user_id,role' });
+        // One person = one role: replaces the signup trigger's team_member row instead of adding a 2nd row.
+        await setUserRole(supabaseAdmin, userId, testUser.role);
 
         if (locationId) {
           await supabaseAdmin

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { highestRoleByUser } from '../../../supabase/functions/_shared/appRoles';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -84,9 +85,10 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
           .from('user_roles')
           .select('user_id, role');
 
+        const roleByUser = highestRoleByUser(roles);
         const profilesWithRoles = (profileData || []).map(p => ({
           ...p,
-          role: roles?.find(r => r.user_id === p.id)?.role || 'team_member'
+          role: (roleByUser.get(p.id) as NonNullable<typeof roles>[number]['role'] | undefined) || 'team_member'
         }));
 
         setProfiles(profilesWithRoles);
@@ -109,9 +111,10 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
           .from('user_roles')
           .select('user_id, role');
 
+        const roleByUser = highestRoleByUser(roles);
         const profilesWithRoles = (data || []).map(p => ({
           ...p,
-          role: roles?.find(r => r.user_id === p.id)?.role || 'team_member'
+          role: (roleByUser.get(p.id) as NonNullable<typeof roles>[number]['role'] | undefined) || 'team_member'
         }));
 
         setProfiles(profilesWithRoles);
