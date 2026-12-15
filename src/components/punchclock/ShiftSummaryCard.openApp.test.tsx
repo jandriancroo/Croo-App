@@ -32,16 +32,18 @@ describe('shouldShowOpenApp (button visibility rule)', () => {
 });
 
 describe('ShiftSummaryCard Open app button', () => {
-  it('without onOpenApp (Tablet mode off) no Open app button in any state, and the punch buttons are exactly the same set', () => {
+  // Option B (Dec 14 2026): the Open app tile is always drawn in the 2x2 grid; when it does not
+  // apply it is greyed out and disabled instead of hidden.
+  it('without onOpenApp (Tablet mode off) the Open app tile is shown greyed + disabled in every state, and the punch tiles are the same set', () => {
     for (const st of [clockedIn, onBreak, clockedOut]) {
       const { unmount } = render(<ShiftSummaryCard {...(base as any)} {...st} />);
-      expect(screen.queryByRole('button', { name: /open app/i })).toBeNull();
+      expect(screen.getByRole('button', { name: /open app/i })).toBeDisabled();
       unmount();
     }
     const { container: off } = render(<ShiftSummaryCard {...(base as any)} {...clockedIn} />);
     const offButtons = [...off.querySelectorAll('button')].map((b) => b.textContent);
-    expect(offButtons).toEqual(expect.arrayContaining(['30m Meal', '10m Rest', 'End Shift']));
-    expect(offButtons.some((t) => /open app/i.test(t || ''))).toBe(false);
+    expect(offButtons).toEqual(expect.arrayContaining(['30m MealUnpaid', '10m RestPaid', 'End Shift']));
+    expect(offButtons.some((t) => /open app/i.test(t || ''))).toBe(true);
   });
 
   it('with onOpenApp and clocked in: Open app sits under End Shift and calls the handler; punch buttons unchanged', () => {
@@ -55,10 +57,14 @@ describe('ShiftSummaryCard Open app button', () => {
     expect(labels.indexOf('Open app')).toBe(labels.indexOf('End Shift') + 1);
   });
 
-  it('on break or clocked out the button never shows even if a handler is passed', () => {
+  it('on break or clocked out the Open app tile is disabled and does nothing even if a handler is passed', () => {
     for (const st of [onBreak, clockedOut]) {
-      const { unmount } = render(<ShiftSummaryCard {...(base as any)} {...st} onOpenApp={() => {}} />);
-      expect(screen.queryByRole('button', { name: /open app/i })).toBeNull();
+      const onOpenApp = vi.fn();
+      const { unmount } = render(<ShiftSummaryCard {...(base as any)} {...st} onOpenApp={onOpenApp} />);
+      const t = screen.getByRole('button', { name: /open app/i });
+      expect(t).toBeDisabled();
+      fireEvent.click(t);
+      expect(onOpenApp).not.toHaveBeenCalled();
       unmount();
     }
   });

@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Clock, Coffee, LogOut, Play, Check, ArrowLeft, DoorOpen, Smartphone } from 'lucide-react';
 import { format, differenceInMinutes } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
+import { PUNCH_CLOCK_LOGO_LIGHT } from '@/lib/punchClockLogo';
+import './ShiftSummaryCard.tiles.css';
 
 interface ShiftSummaryCardProps {
   user: {
@@ -236,163 +238,194 @@ export function ShiftSummaryCard({
     return type === 'meal' ? 'Meal break' : 'Rest break';
   };
 
-  return (
-    <div className="w-full grid grid-cols-[1fr_auto_1fr] items-start gap-3 px-4 pt-2">
-      {/* Left column: Back button aligned to the card edge */}
-      <div className="flex justify-end">
-        <Button
-          variant="ghost"
-          onClick={onBack}
-          className={`mt-6 shrink-0 h-12 px-5 text-lg border ${
-            isDayMode
-              ? 'border-border/60 bg-background/80 text-foreground hover:bg-muted'
-              : 'border-white/15 bg-white/10 text-white hover:bg-white/15'
-          }`}
-        >
-          <ArrowLeft className="mr-2 h-6 w-6" />
-          Back
-        </Button>
-      </div>
 
-      {/* White Card Container - Square, Two Column Layout */}
-      <div className="bg-white dark:bg-card rounded-2xl shadow-neumorphic-lg border border-border/30 p-12 min-h-[480px] min-w-[720px] max-w-4xl">
-        <div className="flex gap-12 h-full">
-          {/* Left Column - Profile, Name, Status */}
-          <div className="flex flex-col items-center justify-center min-w-[260px] space-y-6 border-r border-border pr-12">
-            <Avatar className="h-40 w-40 border-4 border-primary/20 shadow-neumorphic">
+  // ---- Option B layout (Jordan picked, Dec 14 2026). UI only: every handler call below is the same
+  // call the previous buttons made. ----
+  const clockedOut = !isClockedIn && !isOnBreak;
+  const onShift = isClockedIn && !isOnBreak;
+  // Open app: PunchClock passes onOpenApp only when shouldShowOpenApp(...) is true. Otherwise the tile
+  // is shown greyed and disabled (no handler).
+  const openAppEnabled = !!onOpenApp && onShift && !isSaving && !openAppBusy;
+
+  const mealTile = (
+    <Button
+      key="meal"
+      variant="secondary"
+      data-tile="meal"
+      className="ssc-tile flex-col bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-500/50 text-amber-700 dark:text-amber-300"
+      onClick={() => onBreak('break_start', 30)}
+      disabled={!onShift || isSaving}
+    >
+      <Coffee className="ssc-tile-icon" />
+      <span className="ssc-tile-label">30m Meal</span>
+      <span className="ssc-tile-sub">Unpaid</span>
+    </Button>
+  );
+  const restTile = (
+    <Button
+      key="rest"
+      variant="secondary"
+      data-tile="rest"
+      className="ssc-tile flex-col bg-blue-500/20 hover:bg-blue-500/30 border-2 border-blue-500/50 text-blue-700 dark:text-blue-300"
+      onClick={() => onBreak('break_start', 10)}
+      disabled={!onShift || isSaving}
+    >
+      <Coffee className="ssc-tile-icon" />
+      <span className="ssc-tile-label">10m Rest</span>
+      <span className="ssc-tile-sub">Paid</span>
+    </Button>
+  );
+  const openAppTile = (
+    <Button
+      key="openapp"
+      variant="outline"
+      data-tile="openapp"
+      className="ssc-tile flex-col border-2"
+      onClick={onOpenApp}
+      disabled={!openAppEnabled}
+    >
+      <Smartphone className="ssc-tile-icon" />
+      <span className="ssc-tile-label">{openAppBusy && onOpenApp ? 'Opening…' : 'Open app'}</span>
+    </Button>
+  );
+  const endShiftTile = (
+    <Button
+      key="endshift"
+      variant="destructive"
+      data-tile="endshift"
+      className="ssc-tile flex-col"
+      onClick={onClockOut}
+      disabled={!onShift || isSaving}
+    >
+      <LogOut className="ssc-tile-icon" />
+      <span className="ssc-tile-label">End Shift</span>
+    </Button>
+  );
+  const clockInTile = (
+    <Button
+      key="clockin"
+      data-tile="clockin"
+      className="ssc-tile flex-col"
+      onClick={onClockIn}
+      disabled={!canClockIn || isSaving}
+    >
+      <Play className="ssc-tile-icon" />
+      <span className="ssc-tile-label">Clock In</span>
+    </Button>
+  );
+  const endBreakTile = (
+    <Button
+      key="endbreak"
+      data-tile="endbreak"
+      variant={breakStatus?.canEnd ? 'default' : 'outline'}
+      className="ssc-tile flex-col"
+      onClick={onEndBreak}
+      disabled={!breakStatus?.canEnd || isSaving}
+    >
+      <Coffee className="ssc-tile-icon" />
+      <span className="ssc-tile-label">
+        {breakStatus?.canEnd
+          ? 'End Break'
+          : `Wait ${Math.floor((breakStatus?.remaining || 0) / 60)}:${((breakStatus?.remaining || 0) % 60).toString().padStart(2, '0')}`}
+      </span>
+    </Button>
+  );
+
+  // Same tiles in every state; the ones that don't apply are greyed + disabled, not hidden.
+  const tiles = clockedOut
+    ? [clockInTile, openAppTile, mealTile, restTile]
+    : isOnBreak
+      ? [endBreakTile, openAppTile, mealTile, restTile]
+      : [mealTile, restTile, endShiftTile, openAppTile];
+
+  const statusText = isOnBreak ? 'On Break' : isClockedIn ? 'Clocked In' : 'Clocked Out';
+  const statusOn = isClockedIn || isOnBreak;
+
+  return (
+    <div className="ssc-root w-full flex justify-center">
+      <div className="ssc-card bg-white dark:bg-card rounded-2xl shadow-neumorphic-lg border border-border/30 flex flex-col">
+        {/* Header: Back inside the card (top-left), status pill (top-right) */}
+        <div className="ssc-header flex items-center justify-between gap-3">
+          <Button
+            variant="ghost"
+            onClick={onBack}
+            className="ssc-back shrink-0 border border-border/60 bg-muted/40 text-foreground hover:bg-muted"
+          >
+            <ArrowLeft className="ssc-back-icon" />
+            Back
+          </Button>
+          <Badge
+            variant="secondary"
+            className={`ssc-status shrink-0 ${statusOn ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}
+          >
+            <span className={`ssc-status-dot ${statusOn ? 'bg-primary' : 'bg-muted-foreground/60'}`} />
+            {statusText}
+          </Badge>
+        </div>
+
+        <div className="ssc-body">
+          {/* Employee info + status */}
+          <div className="ssc-info flex flex-col items-center justify-center text-center">
+            <Avatar className="ssc-avatar border-4 border-primary/20 shadow-neumorphic">
               <AvatarImage src={user.profile_photo_url} alt={user.full_name} />
-              <AvatarFallback className="text-5xl font-semibold bg-primary/10 text-primary">
+              <AvatarFallback className="ssc-initials font-semibold bg-primary/10 text-primary">
                 {initials}
               </AvatarFallback>
             </Avatar>
 
-            <div className="text-center space-y-1">
-              <h2 className="text-xl font-semibold text-foreground">{user.full_name}</h2>
-              <p className="text-base text-muted-foreground">
+            <div className="ssc-name text-center">
+              <h2 className="ssc-name-text font-bold text-foreground">{user.full_name}</h2>
+              <p className="ssc-date text-muted-foreground">
                 {format(currentTime, 'EEEE, MMMM d')}
               </p>
             </div>
 
-            {/* Status Badge - Below Name */}
-            {(isClockedIn || isOnBreak) && (
-              <Badge variant="secondary" className="text-base px-4 py-1 bg-primary/10 text-primary">
-                {isOnBreak ? 'On Break' : 'Clocked In'}
-              </Badge>
+            {(isClockedIn || isOnBreak) ? (
+              <div className="ssc-hours w-full rounded-xl bg-muted/50 text-center">
+                <p className="ssc-hours-num font-bold font-mono text-foreground tracking-tight">
+                  {formatTimeWorked()}
+                </p>
+                <p className="ssc-hours-label text-muted-foreground">Hours Worked</p>
+                {clockInTime && (
+                  <div className="ssc-started flex items-center justify-center gap-2 text-muted-foreground">
+                    <Clock className="ssc-started-icon" />
+                    <span>Started at {format(clockInTime, 'h:mm a')}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="ssc-hours w-full rounded-xl bg-muted/50 text-center">
+                {todayShift ? (
+                  <div className="ssc-started flex items-center justify-center gap-2 text-muted-foreground">
+                    <Clock className="ssc-started-icon" />
+                    <span>
+                      Scheduled: {format(new Date(`2000-01-01T${todayShift.start_time}`), 'h:mm a')} - {format(new Date(`2000-01-01T${todayShift.end_time}`), 'h:mm a')}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="ssc-started flex items-center justify-center gap-2 text-amber-600 font-medium">
+                    <span>⚠️ Not scheduled today</span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Right Column - Status, Actions, Break History */}
-          <div className="flex-1 flex flex-col justify-center space-y-6">
-            {/* Hours Worked - Above Started At */}
-            {(isClockedIn || isOnBreak) && (
-              <div className="text-center">
-                <p className="text-5xl font-bold font-mono text-foreground tracking-tight">
-                  {formatTimeWorked()}
-                </p>
-                <p className="text-sm text-muted-foreground mt-2">Hours Worked</p>
-              </div>
-            )}
-
-            {/* Schedule/Status Info */}
-            <div className="w-full text-center p-4 rounded-xl bg-muted/50">
-              {clockInTime && (isClockedIn || isOnBreak) ? (
-                <div className="flex items-center justify-center gap-2 text-base text-muted-foreground">
-                  <Clock className="h-5 w-5" />
-                  <span>Started at {format(clockInTime, 'h:mm a')}</span>
-                </div>
-              ) : todayShift ? (
-                <div className="flex items-center justify-center gap-2 text-base text-muted-foreground">
-                  <Clock className="h-5 w-5" />
-                  <span>
-                    Scheduled: {format(new Date(`2000-01-01T${todayShift.start_time}`), 'h:mm a')} - {format(new Date(`2000-01-01T${todayShift.end_time}`), 'h:mm a')}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center gap-2 text-amber-600 text-base font-medium">
-                  <span>⚠️ Not scheduled today</span>
-                </div>
-              )}
-            </div>
-
-            {/* Action Buttons */}
-            <div className="w-full">
-              {!isClockedIn && !isOnBreak ? (
-                <Button
-                  className="w-full h-18 text-2xl py-6"
-                  onClick={onClockIn}
-                  disabled={!canClockIn || isSaving}
-                >
-                  <Play className="mr-3 h-7 w-7" />
-                  Clock In
-                </Button>
-              ) : isOnBreak ? (
-                <Button
-                  className="w-full h-18 text-2xl py-6"
-                  variant={breakStatus?.canEnd ? 'default' : 'outline'}
-                  onClick={onEndBreak}
-                  disabled={!breakStatus?.canEnd || isSaving}
-                >
-                  <Coffee className="mr-3 h-7 w-7" />
-                  {breakStatus?.canEnd 
-                    ? 'End Break' 
-                    : `Wait ${Math.floor((breakStatus?.remaining || 0) / 60)}:${((breakStatus?.remaining || 0) % 60).toString().padStart(2, '0')}`
-                  }
-                </Button>
-              ) : (
-                <div className="space-y-5">
-                  <div className="flex gap-5">
-                    <Button
-                      variant="secondary"
-                      className="flex-1 h-16 text-lg font-semibold bg-amber-500/20 hover:bg-amber-500/30 border-2 border-amber-500/50 text-amber-700 dark:text-amber-300"
-                      onClick={() => onBreak('break_start', 30)}
-                      disabled={isSaving}
-                    >
-                      <Coffee className="mr-2 h-6 w-6" />
-                      30m Meal
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      className="flex-1 h-16 text-lg font-semibold bg-blue-500/20 hover:bg-blue-500/30 border-2 border-blue-500/50 text-blue-700 dark:text-blue-300"
-                      onClick={() => onBreak('break_start', 10)}
-                      disabled={isSaving}
-                    >
-                      <Coffee className="mr-2 h-6 w-6" />
-                      10m Rest
-                    </Button>
-                  </div>
-                  <Button
-                    variant="destructive"
-                    className="w-full h-16 text-lg"
-                    onClick={onClockOut}
-                    disabled={isSaving}
-                  >
-                    <LogOut className="mr-2 h-6 w-6" />
-                    End Shift
-                  </Button>
-                  {onOpenApp && (
-                    <Button
-                      variant="outline"
-                      className="w-full h-16 text-lg border-2"
-                      onClick={onOpenApp}
-                      disabled={isSaving || openAppBusy}
-                    >
-                      <Smartphone className="mr-2 h-6 w-6" />
-                      {openAppBusy ? 'Opening…' : 'Open app'}
-                    </Button>
-                  )}
-                </div>
-              )}
+          {/* Actions: 2x2 tiles + Exit Punch Clock */}
+          <div className="ssc-actions flex flex-col justify-center">
+            <div className="ssc-tiles grid grid-cols-2">
+              {tiles}
             </div>
 
             {savingLabel && (
-              <p className="text-center text-base text-muted-foreground" role="status" aria-live="polite">{savingLabel}</p>
+              <p className="text-center text-base text-muted-foreground ssc-saving" role="status" aria-live="polite">{savingLabel}</p>
             )}
 
-            {/* Manager-only: Exit Punch Clock */}
+            {/* Manager-only: Exit Punch Clock (same role gate as before) */}
             {canExitPunchClock && (
               <Button
                 variant="outline"
-                className="w-full h-12 text-base border-2 border-dashed border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="ssc-exit w-full border-2 border-dashed border-muted-foreground/30 text-muted-foreground hover:bg-muted hover:text-foreground"
                 onClick={onExitPunchClock}
               >
                 <DoorOpen className="mr-2 h-5 w-5" />
@@ -400,11 +433,9 @@ export function ShiftSummaryCard({
               </Button>
             )}
 
-
-
             {/* Break History */}
             {breaks.length > 0 && (
-              <div className="space-y-2 pt-2">
+              <div className="ssc-history space-y-2">
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Break History</p>
                 {breaks.map((breakRecord, index) => (
                   <div key={breakRecord.id || index} className="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/30">
@@ -420,8 +451,8 @@ export function ShiftSummaryCard({
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-muted-foreground">
-                        {breakRecord.status === 'in_progress' 
-                          ? `${breakRecord.duration}m...` 
+                        {breakRecord.status === 'in_progress'
+                          ? `${breakRecord.duration}m...`
                           : `${breakRecord.duration}m`
                         }
                       </span>
@@ -437,6 +468,13 @@ export function ShiftSummaryCard({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Powered by + logo, centered at the bottom of the card (same as the PIN pad: h-10, opacity-70).
+            The card is white in both day and night mode, so the light-mode logo (dark "croo" text) is used. */}
+        <div className="ssc-footer flex items-center justify-center gap-3">
+          <span className="text-base font-medium text-muted-foreground">Powered by</span>
+          <img src={PUNCH_CLOCK_LOGO_LIGHT} alt="Croo" className="ssc-logo w-auto opacity-70" />
         </div>
       </div>
     </div>

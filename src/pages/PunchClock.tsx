@@ -1916,11 +1916,15 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           />
         </div>
       ) : (
-        <div ref={shiftSwipeRef} className={`min-h-screen flex flex-col items-center justify-center p-4 overflow-hidden touch-none ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`} style={{ touchAction: 'none' }}>
-          {/* Logo - larger size */}
-          <div className="mb-8">
-            <img src={activeCrooLogo} alt="Croo" className="h-24 w-auto" />
-          </div>
+        <div ref={shiftSwipeRef} className={`min-h-screen flex flex-col items-center justify-center p-4 pb-16 overflow-hidden touch-none ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`} style={{ touchAction: 'none' }}>
+          {/* Option B: the big logo above the shift card is gone; ShiftSummaryCard shows
+              "Powered by" + logo at the bottom of the card, like the PIN pad. The post-clock-in
+              tasks card keeps the logo above it, as before. */}
+          {showPostClockInTasks && (
+            <div className="mb-8">
+              <img src={activeCrooLogo} alt="Croo" className="h-24 w-auto" />
+            </div>
+          )}
           
           {/* Certification Expiry Alerts */}
           {expiringCerts.length > 0 && (
