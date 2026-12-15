@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: (...a: unknown[]) => h.rpc(...a) } }));
 
-import { chunk, fetchTimeOffStoreInfo, isMissingDbFunction, mergeById, submittedAtLabel } from "./multiStoreTimeOff";
+import { chunk, fetchTimeOffStoreInfo, isMissingDbFunction, mergeById, submittedAtLabel, withdrawTimeOffRequest } from "./multiStoreTimeOff";
 
 beforeEach(() => h.rpc.mockReset());
 
@@ -61,5 +61,26 @@ describe("fetchTimeOffStoreInfo", () => {
   it("skips the call for an empty list", async () => {
     expect(await fetchTimeOffStoreInfo([])).toEqual({});
     expect(h.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("withdrawTimeOffRequest", () => {
+  it("sends the store acted from (0163)", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: null });
+    await withdrawTimeOffRequest("r1", "sw");
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(h.rpc).toHaveBeenCalledWith("withdraw_availability_request", { _request_id: "r1", _decision_location_id: "sw" });
+  });
+  it("falls back to the original 1-argument call when 0163 is not applied", async () => {
+    h.rpc
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST202", message: "Could not find the function" } })
+      .mockResolvedValueOnce({ data: null, error: null });
+    await withdrawTimeOffRequest("r1", "sw");
+    expect(h.rpc).toHaveBeenLastCalledWith("withdraw_availability_request", { _request_id: "r1" });
+  });
+  it("passes a permission error straight through (no retry)", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "You don't have permission to withdraw this request" } });
+    await expect(withdrawTimeOffRequest("r1", "sw")).rejects.toMatchObject({ message: /permission/ });
+    expect(h.rpc).toHaveBeenCalledTimes(1);
   });
 });

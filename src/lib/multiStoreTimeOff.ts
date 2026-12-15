@@ -125,3 +125,20 @@ export function mergeById<T extends { id: string }>(own: T[], extra: T[]): T[] {
   }
   return merged;
 }
+
+/**
+ * Withdraw a time-off request. 0163 lets a manager at ANY of the requester's stores (same org) withdraw and
+ * records the store acted from. Before 0163 is applied the 2-argument call doesn't exist, so this retries
+ * the original 1-argument call (submitted store's managers only, as today). Throws the database error.
+ */
+export async function withdrawTimeOffRequest(requestId: string, decisionLocationId?: string | null): Promise<void> {
+  const rpc = supabase.rpc as any;
+  const { error } = await rpc("withdraw_availability_request", {
+    _request_id: requestId,
+    _decision_location_id: decisionLocationId ?? null,
+  });
+  if (!error) return;
+  if (!isMissingDbFunction(error)) throw error;
+  const { error: legacyError } = await rpc("withdraw_availability_request", { _request_id: requestId });
+  if (legacyError) throw legacyError;
+}

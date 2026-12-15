@@ -21,6 +21,7 @@ import {
   chunk,
   mergeById,
   submittedAtLabel,
+  withdrawTimeOffRequest,
   type TimeOffStoreInfoMap,
 } from "@/lib/multiStoreTimeOff";
 import {
@@ -360,10 +361,8 @@ export function useAvailabilityData() {
     if (!deletingRequestId) return;
     setProcessing(true);
     try {
-      const { error } = await supabase.rpc("withdraw_availability_request" as any, {
-        _request_id: deletingRequestId,
-      });
-      if (error) throw error;
+      // RC-147: works from any of the person's stores once 0163 is applied; records the store acted from.
+      await withdrawTimeOffRequest(deletingRequestId, currentLocation?.id);
       toast.success("Request withdrawn. It stays on record.");
       setDeleteDialogOpen(false);
       setDeletingRequestId(null);
