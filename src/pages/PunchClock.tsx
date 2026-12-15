@@ -14,7 +14,7 @@ import { punchClockCrooLogo } from '@/lib/punchClockLogo';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
-import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
+import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE, formatInStoreTimezone } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
 import { usePunchClockThemeSync } from '@/hooks/usePunchClockThemeSync';
 import { revealAfterPunchExitFade } from '@/lib/punchExitFade';
@@ -180,7 +180,9 @@ export default function PunchClock() {
     revealAfterPunchExitFade();
   }, []);
   const { currentLocation, refetchLocations } = useAppLocation();
-  const { timezone, closeTime } = useLocationTimezone();
+  const { timezone, closeTime, timezoneLoading } = useLocationTimezone();
+  // Display-only: live clock shows the STORE's time (viewer zone until the store zone loads).
+  const displayTimezone = timezoneLoading ? null : timezone;
 
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState(false);
@@ -1659,7 +1661,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                       ))}
                     </div>
                     <div className="text-5xl font-bold">
-                      {format(currentTime, 'h:mm:ss a')}
+                      {formatInStoreTimezone(currentTime, 'h:mm:ss a', displayTimezone)}
                     </div>
                     <p className="text-2xl mt-6 text-center italic">
                       Wishing you a wonderful day full of joy and blessings!
@@ -1804,10 +1806,10 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                   {/* Time Display - moved from image side */}
                   <div className="text-center pb-2">
                     <div className={`text-4xl sm:text-5xl font-bold tracking-tight ${isDayMode ? 'text-foreground' : 'text-white'}`}>
-                      {format(currentTime, 'h:mm:ss a')}
+                      {formatInStoreTimezone(currentTime, 'h:mm:ss a', displayTimezone)}
                     </div>
                     <p className={`text-sm mt-1 ${isDayMode ? 'text-muted-foreground' : 'text-neutral-400'}`}>
-                      {format(currentTime, 'EEEE, MMMM d')}
+                      {formatInStoreTimezone(currentTime, 'EEEE, MMMM d', displayTimezone)}
                     </p>
                   </div>
                   

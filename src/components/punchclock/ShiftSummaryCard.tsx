@@ -9,6 +9,7 @@ import { format, differenceInMinutes } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { PUNCH_CLOCK_LOGO_LIGHT } from '@/lib/punchClockLogo';
 import './ShiftSummaryCard.tiles.css';
+import { formatInStoreTimezone } from '@/utils/timezoneUtils';
 
 interface ShiftSummaryCardProps {
   user: {
@@ -74,7 +75,7 @@ export function ShiftSummaryCard({
   lastPunch,
   breakStatus,
   locationId,
-  timezone: _timezone,
+  timezone,
   onClockIn,
   onBreak,
   onClockOut,
@@ -392,7 +393,7 @@ export function ShiftSummaryCard({
             <div className="ssc-name text-center">
               <h2 className="ssc-name-text font-bold text-foreground">{user.full_name}</h2>
               <p className="ssc-date text-muted-foreground">
-                {format(currentTime, 'EEEE, MMMM d')}
+                {formatInStoreTimezone(currentTime, 'EEEE, MMMM d', timezone)}
               </p>
             </div>
 
@@ -405,7 +406,7 @@ export function ShiftSummaryCard({
                 {clockInTime && (
                   <div className="ssc-started flex items-center justify-center gap-2 text-muted-foreground">
                     <Clock className="ssc-started-icon" />
-                    <span>Started at {format(clockInTime, 'h:mm a')}</span>
+                    <span>Started at {formatInStoreTimezone(clockInTime, 'h:mm a', timezone)}</span>
                   </div>
                 )}
               </div>
@@ -460,8 +461,8 @@ export function ShiftSummaryCard({
                       <div>
                         <p className="text-sm font-medium">{getBreakLabel(breakRecord.type)}</p>
                         <p className="text-xs text-muted-foreground">
-                          {format(breakRecord.startTime, 'h:mm a')}
-                          {breakRecord.endTime && ` - ${format(breakRecord.endTime, 'h:mm a')}`}
+                          {formatInStoreTimezone(breakRecord.startTime, 'h:mm a', timezone)}
+                          {breakRecord.endTime && ` - ${formatInStoreTimezone(breakRecord.endTime, 'h:mm a', timezone)}`}
                         </p>
                       </div>
                     </div>
