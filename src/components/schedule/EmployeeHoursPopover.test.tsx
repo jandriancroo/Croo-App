@@ -69,3 +69,32 @@ describe('EmployeeHoursPopover', () => {
     expect(screen.queryByText(/^Max /)).not.toBeInTheDocument();
   });
 });
+
+describe('EmployeeHoursPopover RC-165 mobile picker props', () => {
+  const rows = [
+    { name: 'Mullica Hill', kind: 'this' as const, hours: 16, pending: true },
+    { name: 'Sewell', kind: 'other' as const, hours: 16, pending: true },
+  ];
+  const base = { profileId: 'u1', name: 'Aidan C.', scheduled: 32, min: 40, max: 50, canSetMinMax: true, canViewProfile: true, onViewProfile: () => {} };
+
+  it('desktop default: keeps both rows and the this/other store tags, no heading', () => {
+    wrap(<EmployeeHoursPopover {...base} storeTotals={rows} />);
+    expect(screen.getAllByTestId('store-total-row')).toHaveLength(2);
+    expect(screen.getByText(/this store/)).toBeInTheDocument();
+    expect(screen.getByText(/other store/)).toBeInTheDocument();
+    expect(screen.queryByTestId('also-scheduled-at-heading')).not.toBeInTheDocument();
+  });
+
+  it('mobile picker: hides the current store row and the tags, shows the Also scheduled at heading', () => {
+    wrap(<EmployeeHoursPopover {...base} storeTotals={rows} hideCurrentStore hideKindTag />);
+    const list = screen.getAllByTestId('store-total-row');
+    expect(list).toHaveLength(1);
+    expect(list[0]).toHaveAttribute('data-kind', 'other');
+    expect(screen.getByText('Sewell')).toBeInTheDocument();
+    expect(screen.queryByText('Mullica Hill')).not.toBeInTheDocument();
+    expect(screen.queryByText(/other store/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('also-scheduled-at-heading')).toHaveTextContent('Also scheduled at');
+    expect(screen.getByText('Scheduled 32.0')).toBeInTheDocument();
+    expect(screen.getByTestId('store-total-pending')).toBeInTheDocument();
+  });
+});
