@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { preferencesLink } from "@/components/availability/SchedulingPreferencesSection";
 import { Link } from "react-router-dom";
 import { ArrowRight, EyeOff } from "lucide-react";
@@ -62,6 +63,13 @@ interface EmployeeHoursPopoverProps {
 }
 
 const hrs = (n: number) => (Math.round(n * 10) / 10).toString();
+
+/** Place the "Scheduled N" label centered on the fill end, kept inside the bar at either edge. */
+function scheduledLabelStyle(pct: number): CSSProperties {
+  if (pct <= 15) return { left: 0 };
+  if (pct >= 85) return { right: 0 };
+  return { left: pct + "%", transform: "translateX(-50%)" };
+}
 
 export function SetMinMaxLink({ profileId, className = "", arrow = true }: { profileId: string; className?: string; arrow?: boolean }) {
   return (
@@ -146,7 +154,7 @@ export function EmployeeHoursPopover({
         </>
       ) : (
         <>
-          <div className="relative mt-5 mb-7 mx-1 h-2.5" data-testid="hours-range-bar">
+          <div className="relative mt-8 mb-7 mx-1 h-2.5" data-testid="hours-range-bar">
             <div className="absolute inset-0 rounded-full bg-[#e9ebf0]" />
             {geo.minPct !== null && geo.maxPct !== null && (
               <div
@@ -162,6 +170,14 @@ export function EmployeeHoursPopover({
               className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-[3px] shadow ${MARKER_CLASS[status]}`}
               style={{ left: `${geo.scheduledPct}%` }}
             />
+            {/* v3: the scheduled figure rides above the fill end, so the bar carries min / max / scheduled. */}
+            <div
+              className={`absolute bottom-4 text-[11px] font-bold whitespace-nowrap`}
+              style={scheduledLabelStyle(geo.scheduledPct)}
+              data-testid="hours-scheduled-label"
+            >
+              <span className={HOURS_STATUS_TEXT_CLASS[status]}>Scheduled {scheduled.toFixed(1)}</span>
+            </div>
             {geo.minPct !== null && (
               <>
                 <div className="absolute -top-1.5 h-5 w-[2px] -translate-x-1/2 rounded bg-[#3d455a]" style={{ left: `${geo.minPct}%` }} />
