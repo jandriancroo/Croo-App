@@ -219,7 +219,10 @@ function EmployeeRowComponent({
   const weekStartStr = format(currentWeekStart, "yyyy-MM-dd");
   const weekEndStr = format(addDays(currentWeekStart, 6), "yyyy-MM-dd");
   const otherStoreTotals = otherStoreWeekTotals(useCrossLocationFlagsContext(), profile.id, weekStartStr, weekEndStr, laborRules);
-  const hasCrossStore = otherStoreTotals.length > 0;
+  // Jordan 9:12 AM PT: the store list and the "· N stores" suffix show only when the person has at least
+  // one shift (published or draft) at 2 or more stores in the visible week.
+  const storesWithShifts = (shifts.length > 0 ? 1 : 0) + otherStoreTotals.length;
+  const hasCrossStore = storesWithShifts >= 2;
   const combinedScheduledHours = round1(rowScheduledHours + otherStoreTotals.reduce((t, o) => t + o.hours, 0));
   const cardScheduledHours = hasCrossStore ? combinedScheduledHours : rowScheduledHours;
   const storeTotalRows: StoreTotalRow[] = [
@@ -270,7 +273,7 @@ function EmployeeRowComponent({
                   <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
                     {/* Always the hour count. Colored only when min and/or max is set; otherwise it
                         inherits the original muted style. "Set min max hours" lives in the popover only. */}
-                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{hasCrossStore ? cardScheduledHours.toFixed(1) : calculateTotalHours()} hrs{hasCrossStore ? ` · ${1 + otherStoreTotals.length} stores` : ""}</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{hasCrossStore ? cardScheduledHours.toFixed(1) : calculateTotalHours()} hrs{hasCrossStore ? ` · ${storesWithShifts} stores` : ""}</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
                   </p>
                 </div>
               </div>
@@ -302,7 +305,7 @@ function EmployeeRowComponent({
             roleLabel={profile.role ? (ROLE_DISPLAY_NAMES[profile.role as AppRole] ?? null) : null}
             photoUrl={profile.profile_photo_url}
             scheduled={cardScheduledHours}
-            storeTotals={storeTotalRows}
+            storeTotals={hasCrossStore ? storeTotalRows : undefined}
             min={rowMinHours}
             max={rowMaxHours}
             canSetMinMax={canApproveRequests}
