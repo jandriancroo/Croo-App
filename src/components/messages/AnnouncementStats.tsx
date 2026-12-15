@@ -6,8 +6,8 @@ import { CheckCircle2, XCircle, Bell, Loader2, Clock } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
 import { getDisplayName } from '@/utils/displayName';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface AnnouncementStatsProps {
   chatId: string;
@@ -146,7 +146,7 @@ export function AnnouncementStats({ chatId, announcementTitle }: AnnouncementSta
         {isScheduledForFuture && (
           <div className="flex items-center gap-2 text-sm text-amber-600 bg-amber-500/10 rounded-lg p-2">
             <Clock className="h-4 w-4" />
-            <span>Scheduled for {format(new Date(scheduledAt), 'MMM d, h:mm a')}</span>
+            <span>Scheduled for {formatInViewerTimezone(scheduledAt, 'MMM d, h:mm a')}</span>
           </div>
         )}
 

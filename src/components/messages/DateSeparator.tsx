@@ -1,4 +1,5 @@
-import { format, isToday, isYesterday } from 'date-fns';
+import { isToday, isYesterday } from 'date-fns';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface DateSeparatorProps {
   date: Date;
@@ -8,7 +9,7 @@ export function DateSeparator({ date }: DateSeparatorProps) {
   const getDateLabel = () => {
     if (isToday(date)) return 'Today';
     if (isYesterday(date)) return 'Yesterday';
-    return format(date, 'EEEE, MMMM d, yyyy');
+    return formatInViewerTimezone(date, 'EEEE, MMMM d, yyyy');
   };
 
   return (

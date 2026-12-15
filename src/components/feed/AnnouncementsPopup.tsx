@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lock, MapPin, Maximize2, X } from 'lucide-react';
-import { format } from 'date-fns';
 import { useLocation } from '@/hooks/useLocation';
 import { MediaLightbox } from '@/components/feed/MediaLightbox';
 import { toast } from 'sonner';
@@ -9,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { whenInviteAllowed } from '@/lib/startupSequence';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 const MAX_FAILED_LAUNCHES = 3;
 const dismissedKey = (uid: string) => `croo-ann-dismissed:${uid}`;
@@ -102,7 +102,7 @@ export function AnnouncementsPopup({ enabled }: { enabled: boolean }) {
   const authorRole = (post.author as { role?: string | null } | null)?.role || null;
   const initials = authorName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || '?';
   let dateLabel = '';
-  try { dateLabel = format(new Date(post.created_at), 'MMM d · h:mm a'); } catch { dateLabel = ''; }
+  try { dateLabel = formatInViewerTimezone(post.created_at, 'MMM d · h:mm a'); } catch { dateLabel = ''; }
   const images = post.media.map((m, i) => ({ m, i })).filter(x => x.m.type === 'image');
   const files = post.media.map((m, i) => ({ m, i })).filter(x => x.m.type !== 'image');
   const locationName = currentLocation?.name;

@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { format } from 'date-fns';
 import { getDisplayName, getInitials } from '@/utils/displayName';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -12,6 +11,7 @@ import { ReadReceipts } from './ReadReceipts';
 import { LazyImage } from './LazyImage';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { canDeleteChatMessage } from '@/lib/chatMessages';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 
 interface ParentMessageData {
@@ -228,12 +228,12 @@ export function MessageBubble({
               {isPending ? 'You' : getDisplayName(message.profiles?.full_name, (message.profiles as any)?.nickname) || 'Unknown'}
             </span>
             <span className="text-[10px] text-muted-foreground/70">
-              {isPending ? 'Sending...' : format(new Date(message.created_at), 'h:mm a')}
+              {isPending ? 'Sending...' : formatInViewerTimezone(message.created_at, 'h:mm a')}
             </span>
             {message.scheduled_at && isOwnMessage && (
               <span className="text-[10px] text-amber-500 flex items-center gap-0.5">
                 <Clock className="h-2.5 w-2.5" />
-                {format(new Date(message.scheduled_at), 'MMM d, h:mm a')}
+                {formatInViewerTimezone(message.scheduled_at, 'MMM d, h:mm a')}
               </span>
             )}
           </div>
