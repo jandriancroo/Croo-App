@@ -76,7 +76,7 @@ describe('v3 schedule hours card', () => {
     user_id: 'u1', shift_date: '2026-12-11', location_name: 'Mullica Hill', start_time: '12:00:00', end_time: '18:00:00', is_published: true, ...o,
   });
 
-  function renderRow(flags: CrossLocationFlag[], isPublished = true) {
+  function renderRow(flags: CrossLocationFlag[], isPublished = true, rowShifts: unknown[] = shifts) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={qc}>
@@ -86,7 +86,7 @@ describe('v3 schedule hours card', () => {
               <CrossLocationFlagsContext.Provider value={flags}>
                 <EmployeeRow
                   profile={profile as unknown as React.ComponentProps<typeof EmployeeRow>['profile']}
-                  shifts={shifts as never[]}
+                  shifts={rowShifts as never[]}
                   templates={[]}
                   availabilityRequests={[]}
                   currentWeekStart={new Date('2026-12-07T12:00:00')}
@@ -111,15 +111,12 @@ describe('v3 schedule hours card', () => {
     }
   };
 
-  it('single store: one "this store" row, row line unchanged, removed rows stay gone', () => {
+  it('single store: store list hidden, row line unchanged, removed rows stay gone', () => {
     renderRow([]);
     expect(screen.getByTestId('row-hours').textContent).toBe('32.0 hrs');
     openCard();
-    const rows = screen.getAllByTestId('store-total-row');
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent('Sewell');
-    expect(rows[0]).toHaveTextContent('this store');
-    expect(rows[0]).toHaveTextContent('32.0 hrs');
+    expect(screen.queryByTestId('store-totals-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('store-total-row')).not.toBeInTheDocument();
     expect(screen.queryByTestId('store-total-pending')).not.toBeInTheDocument();
     expect(screen.queryByText('Min / week')).not.toBeInTheDocument();
     expect(screen.queryByText('Max / week')).not.toBeInTheDocument();
@@ -176,10 +173,53 @@ describe('v3 schedule hours card', () => {
     expect(rows[0]).not.toHaveTextContent('Pending');
   });
 
-  it('unpublished week at this store shows Pending on this store row', () => {
+  it('unpublished week at this store, no other store: list hidden', () => {
     renderRow([], false);
     openCard();
-    expect(screen.getAllByTestId('store-total-row')[0]).toHaveTextContent('Pending');
+    expect(screen.queryByTestId('store-totals-list')).not.toBeInTheDocument();
+  });
+
+  it('unpublished (draft) shifts at this store plus another store: list shows with Pending on this store', () => {
+    renderRow([mh({ shift_date: '2026-12-12' })], false);
+    openCard();
+    const rows = screen.getAllByTestId('store-total-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Pending');
+  });
+
+  it('one published + one pending shift at another store shows the list', () => {
+    renderRow([mh({ shift_date: '2026-12-12' }), mh({ shift_date: '2026-12-13', is_published: false })]);
+    expect(screen.getByTestId('row-hours').textContent).toMatch(/ · 2 stores$/);
+    openCard();
+    const rows = screen.getAllByTestId('store-total-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent('Pending');
+  });
+
+  it('zero-shift person hides the list and keeps the bar area, pill and footer', () => {
+    renderRow([], true, []);
+    expect(screen.getByTestId('row-hours').textContent).toBe('0.0 hrs');
+    openCard();
+    expect(screen.queryByTestId('store-totals-list')).not.toBeInTheDocument();
+    expect(screen.getByText('Under min')).toBeInTheDocument();
+    expect(screen.getByTestId('hours-range-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('hours-scheduled-label')).toHaveTextContent('Scheduled 0.0');
+    expect(screen.getByTestId('hide-this-week-button')).toBeInTheDocument();
+    expect(screen.getByTestId('view-profile-link')).toBeInTheDocument();
+  });
+
+  it('no shifts here but shifts at only one other store: one store, list hidden, no suffix', () => {
+    renderRow([mh({ shift_date: '2026-12-12' })], true, []);
+    expect(screen.getByTestId('row-hours').textContent).toBe('0.0 hrs');
+    openCard();
+    expect(screen.queryByTestId('store-totals-list')).not.toBeInTheDocument();
+  });
+
+  it('no shifts here but shifts at two other stores: list shows', () => {
+    renderRow([mh({ shift_date: '2026-12-12' }), mh({ shift_date: '2026-12-13', location_name: 'Glassboro' })], true, []);
+    expect(screen.getByTestId('row-hours').textContent).toMatch(/ · 2 stores$/);
+    openCard();
+    expect(screen.getAllByTestId('store-total-row')).toHaveLength(3);
   });
 
   it('popover without storeTotals renders no store list', () => {
