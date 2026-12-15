@@ -13,6 +13,8 @@ export interface CrossLocationFlag {
   start_time: string;
   end_time: string;
   is_published: boolean;
+  /** 0159: paid hours of this other-store shift under ITS OWN store's meal rules (server-computed). */
+  paid_hours?: number | string | null;
 }
 
 export const crossLocationFlagsKey = (locationId: string | undefined, start: string, end: string) =>

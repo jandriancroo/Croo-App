@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan 9:03 AM PT] Other-store hours on the schedule name card use the OTHER store's meal rules — STATUS: built + tested on branch ryan/other-store-meal-rules; Andy OK'd the 0158 change; DB/merge/publish recorded below once done
+- DB 0159 (supabase/migrations + drizzle/migrations, 0159_cross_location_shift_flags_paid_hours.sql): DROP + CREATE of read-only cross_location_shift_flags adding paid_hours per other-store shift, computed server-side by the existing public.scheduled_paid_hours with THAT shift's own store labor_rules (looked up by s.location_id only, inside the same-org filter). No raw rule fields returned. Scope unchanged: visible range only, same org, has_location_access, 45-day cap.
+- After DROP + CREATE, re-applied: SECURITY DEFINER, SET search_path = public, pg_temp, REVOKE from PUBLIC and anon, GRANT to authenticated. Undo SHARED_WORKSPACE/undo/0159_cross_location_shift_flags_paid_hours.down.sql restores the exact 0158 definition with the same grants/settings.
+- UI: otherStoreWeekTotals uses paid_hours for other-store rows (feeds the combined total, bar, pill and the "N hrs · 2 stores" row line). Falls back to the old viewed-store rule only if paid_hours is missing. This-store row unchanged. Pay math and punch clock untouched.
+- Tests: crossLocationShiftFlagsPaidHoursMigration 7 (PGlite, DB config); ScheduleCardStoreTotals 12. Build OK, tsc 0.
+- Do NOT touch: punch clock, kiosk anon policies, pay math.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship on call (7:45 AM PT)] v3 compact schedule hours card: per-store week totals — STATUS: built + tested on branch ryan/schedule-card-store-totals; no DB change; merge/publish recorded below once done
 - Card = EmployeeHoursPopover (opened by tapping a name on the desktop grid from EmployeeRow). NOT EmployeeProfileDialog.
 - Removed the MIN/WEEK, MAX/WEEK, SCHEDULED stat row and the "x hrs above min · y hrs under max" line. Range bar kept: Min/Max tick labels under it, new "Scheduled N" label above the fill end. Status pill unchanged.

@@ -47,6 +47,17 @@ describe('otherStoreWeekTotals', () => {
     );
     expect(out).toEqual([{ name: 'Mullica Hill', hours: 11, pending: true }]);
   });
+  it('uses server paid_hours (the OTHER store meal rules), not the viewed store rules', () => {
+    // Viewed store deducts a 30-min meal over 5 hrs (6.0 -> 5.5); the other store has no meal rule (paid_hours 6).
+    const out = otherStoreWeekTotals([f({ paid_hours: 6 }), f({ shift_date: '2026-12-09', paid_hours: '6.000' })], 'u1', '2026-12-07', '2026-12-13', rules);
+    expect(out).toEqual([{ name: 'Mullica Hill', hours: 12, pending: false }]);
+    // Other store stricter: 6.0 -> 5.0.
+    expect(otherStoreWeekTotals([f({ paid_hours: 5 })], 'u1', '2026-12-07', '2026-12-13', rules)[0].hours).toBe(5);
+  });
+  it('falls back to the viewed store rules only when paid_hours is missing (0159 not applied)', () => {
+    expect(otherStoreWeekTotals([f({})], 'u1', '2026-12-07', '2026-12-13', rules)[0].hours).toBe(5.5);
+    expect(otherStoreWeekTotals([f({ paid_hours: null })], 'u1', '2026-12-07', '2026-12-13', rules)[0].hours).toBe(5.5);
+  });
   it('uses the grid draft rule for this store', () => {
     const shift = { id: 's1', user_id: 'u1', start_time: '09:00', end_time: '16:00', shift_date: '2026-12-08' };
     expect(isGridShiftDraft(shift, false, null)).toBe(true);
@@ -139,6 +150,22 @@ describe('v3 schedule hours card', () => {
     expect(screen.getByText('Over max')).toBeInTheDocument();
     // No per-store shift days or times on the card.
     expect(screen.getByTestId('employee-hours-popover').textContent).not.toMatch(/12:00|Dec 1/);
+  });
+
+  it('card and row line use the other store paid_hours for its total and the combined total; pay unchanged', () => {
+    // Three other-store shifts; server says the other store pays full hours: 6 + 6 + 2.5 = 14.5 (viewed rules would give 13.5).
+    renderRow([
+      mh({ paid_hours: 6 }),
+      mh({ shift_date: '2026-12-12', paid_hours: 6 }),
+      mh({ shift_date: '2026-12-13', start_time: '10:00:00', end_time: '12:30:00', paid_hours: 2.5 }),
+    ]);
+    expect(screen.getByTestId('row-hours').textContent).toBe('46.5 hrs · 2 stores');
+    expect(screen.getByText(/\$320\.00/)).toBeInTheDocument();
+    openCard();
+    const rows = screen.getAllByTestId('store-total-row');
+    expect(rows[0]).toHaveTextContent('32.0 hrs');
+    expect(rows[1]).toHaveTextContent('14.5 hrs');
+    expect(screen.getByTestId('hours-scheduled-label')).toHaveTextContent('Scheduled 46.5');
   });
 
   it('draft at the other store shows Pending on that store row', () => {
