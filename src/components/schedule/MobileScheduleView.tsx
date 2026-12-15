@@ -84,6 +84,7 @@ interface Event {
   } | null;
 }
 import { SchedulePostButton } from "./SchedulePostButton";
+import { LiveDot } from "./LiveStatusBadge";
 import { ScheduleApprovalBanner } from "./ScheduleApprovalBanner";
 import type { useScheduleApproval } from "@/hooks/useScheduleApproval";
 
@@ -1150,21 +1151,18 @@ export function MobileScheduleView({
                                 type="button"
                                 onClick={onSendUpdate}
                                 disabled={isPublishing}
-                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500 active:scale-95 transition"
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-yellow-400 border border-yellow-400 active:scale-95 transition"
                               >
                                 <span className="relative flex h-2 w-2">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                                  <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-yellow-800 opacity-75"></span>
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-800"></span>
                                 </span>
-                                <span className="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Update</span>
+                                <span className="text-[10px] font-semibold text-yellow-950 uppercase tracking-wide">Update</span>
                               </button>
                             ) : (
-                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-destructive/10 border border-destructive">
-                                <span className="relative flex h-2 w-2">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive shadow-[0_0_6px_rgba(239,68,68,0.9)]"></span>
-                                </span>
-                                <span className="text-[10px] font-semibold text-destructive uppercase tracking-wide">Live</span>
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-green-600">
+                                <LiveDot className="bg-green-200" />
+                                <span className="text-[10px] font-semibold text-white uppercase tracking-wide">Live</span>
                               </div>
                             )}
                           </div>
@@ -1399,7 +1397,7 @@ export function MobileScheduleView({
                             <Button
                               variant="outline"
                               size="xs"
-                              className="px-2 border-amber-500 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
+                              className="px-2 border-yellow-400 bg-yellow-400 text-yellow-950 hover:bg-yellow-500 hover:text-yellow-950"
                               onClick={onSendUpdate}
                               disabled={isPublishing}
                             >
@@ -1410,14 +1408,9 @@ export function MobileScheduleView({
                               )}
                             </Button>
                           ) : (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-destructive/10 border border-destructive rounded-md">
-                              <span className="relative flex items-end gap-[1px] h-3">
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-1" style={{ height: '25%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-2" style={{ height: '50%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-3" style={{ height: '75%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-4" style={{ height: '100%' }}></span>
-                              </span>
-                              <span className="text-[10px] font-semibold text-destructive uppercase tracking-wide">Live</span>
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-green-600 rounded-md">
+                              <LiveDot className="bg-green-200" />
+                              <span className="text-[10px] font-semibold text-white uppercase tracking-wide">Live</span>
                             </div>
                           )}
                         </>

@@ -43,6 +43,16 @@ const TOOLBAR_BTN = "h-[46px] rounded-lg";
 /** Status text on its own line under Post / Update / Live: right-aligned, small, gray. */
 const STATUS_LINE = "mt-1.5 text-right text-[10px] leading-none text-muted-foreground whitespace-nowrap hidden md:inline";
 
+/** Small dot that blinks; holds still when the device asks for reduced motion. */
+export function LiveDot({ className = "bg-green-300" }: { className?: string }) {
+  return (
+    <span className="relative flex h-2 w-2" aria-hidden="true">
+      <span className={`absolute inline-flex h-full w-full rounded-full opacity-75 animate-ping motion-reduce:animate-none ${className}`} />
+      <span className={`relative inline-flex h-2 w-2 rounded-full ${className}`} />
+    </span>
+  );
+}
+
 function StatusControl({ 
   isPublished, 
   isPublishing, 
@@ -108,7 +118,7 @@ function StatusControl({
           onClick={onUpdate} 
           disabled={isPublishing}
           variant="outline"
-          className={`${TOOLBAR_BTN} border border-amber-500 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500`}
+          className={`${TOOLBAR_BTN} border border-yellow-400 bg-yellow-400 text-yellow-950 hover:bg-yellow-500 hover:text-yellow-950`}
         >
           {isPublishing ? (
             <>
@@ -141,14 +151,9 @@ function StatusControl({
   // State 3: Published with no changes - show "LIVE" badge with status info
   return (
     <div className="relative flex flex-col items-end">
-      <div className="relative inline-flex h-[46px] items-center gap-1.5 px-3 bg-red-500/10 border-2 border-red-500 rounded-lg">
-        <span className="relative flex items-end gap-[2px] h-3">
-          <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-1" style={{ height: '25%' }}></span>
-          <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-2" style={{ height: '50%' }}></span>
-          <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-3" style={{ height: '75%' }}></span>
-          <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-4" style={{ height: '100%' }}></span>
-        </span>
-        <span className="font-semibold text-red-500 uppercase tracking-wide text-xs">Live</span>
+      <div className="relative inline-flex h-[46px] items-center gap-2 px-4 bg-green-600 rounded-lg">
+        <LiveDot className="bg-green-200" />
+        <span className="font-semibold text-white uppercase tracking-wide text-xs">Live</span>
       </div>
       {statusInfo && (
         <Tooltip>
