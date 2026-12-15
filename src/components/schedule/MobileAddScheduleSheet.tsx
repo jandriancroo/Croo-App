@@ -19,6 +19,8 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { MobileDayPreviewSheet } from './MobileDayPreviewSheet';
 import { AvailabilityRequest } from '@/hooks/useScheduleData';
+import { QuickReview, QuickReviewPill, QuickReviewFooter } from './QuickReviewStatus';
+import { isTemporaryAvailabilityRequest } from '@/lib/temporaryAvailability';
 import {
   chipLabels,
   dayHasRestriction,
@@ -1235,20 +1237,19 @@ export function MobileAddScheduleSheet({
           </DialogHeader>
 
           {availPreviewRequest && (
+          <QuickReview
+            requestId={availPreviewRequest.id}
+            status={availPreviewRequest.status}
+            reviewedBy={(availPreviewRequest as { reviewed_by?: string | null }).reviewed_by}
+            reviewedAt={(availPreviewRequest as { reviewed_at?: string | null }).reviewed_at}
+            variant="mobile"
+            disabled={isTemporaryAvailabilityRequest(availPreviewRequest)}
+          >
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
               {/* Status badge */}
-              <div className="flex items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "text-xs px-2.5 py-1 rounded-full",
-                    availPreviewRequest.status === 'pending'
-                      ? "border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300"
-                      : "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
-                  )}
-                >
-                  {availPreviewRequest.status === 'pending' ? 'Pending Approval' : 'Approved'}
-                </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Status badge (never a tap target). Approvers get Approve / Deny at the bottom of the card. */}
+                <QuickReviewPill />
                 <span className="text-xs text-muted-foreground">
                   {availPreviewRequest.request_type === 'time_off' ? 'Time off' : 'Availability'}
                 </span>
@@ -1316,7 +1317,9 @@ export function MobileAddScheduleSheet({
                   </div>
                 );
               })()}
+              {!isTemporaryAvailabilityRequest(availPreviewRequest) && <QuickReviewFooter />}
             </div>
+          </QuickReview>
           )}
 
           <div className="px-4 py-3 border-t shrink-0">

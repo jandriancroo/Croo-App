@@ -1,4 +1,13 @@
-import { render, screen, cleanup } from '@testing-library/react';
+import { render as rtlRender, screen, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { vi } from 'vitest';
+
+// The request card now asks the role + approval chain (quick approve); stub them for this display test.
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'viewer' } }) }));
+vi.mock('@/hooks/useUserRole', () => ({ useUserRole: () => ({ canApproveRequests: false }) }));
+vi.mock('@/hooks/useLocation', () => ({ useLocation: () => ({ currentLocation: null }) }));
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+import type React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AvailabilityDetails, TimeOffRequestDetails } from './BlockedDayDetails';
 import { SplitBlockedCell } from './availabilityVisuals';

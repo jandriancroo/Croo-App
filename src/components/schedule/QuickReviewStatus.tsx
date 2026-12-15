@@ -1,0 +1,202 @@
+// Quick approve / deny from the schedule pop-up cards (Ryan, Dec 14 2026, Jordan's approved design).
+// For users who can approve THIS pending request, the card opens with green Approve and red Deny
+// already visible on a bottom row under a divider. The Pending pill is never a tap target; no chevron,
+// no toggle. After a decision the card is read-only: status pill (green Approved / red Denied) plus a
+// small gray "Approved by <first name last initial> · <Mon D>" line. Quick approvals only; no edit
+// controls here, edits stay on the Availability page.
+//
+// Who sees the buttons: the same checks the Availability page uses.
+//   1. canApproveRequests (manager and up; scheduling / shift managers are false), and
+//   2. the server's approval-chain answer for THAT request (availability_review_permissions, migration 0155).
+// An unknown answer (still loading, or the check failed) shows NO buttons, so nobody the chain blocks
+// ever gets them by default. The write is the Availability page's own status write (reviewAvailabilityRequest).
+
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, X } from "lucide-react";
+import { DateTime } from "luxon";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
+import { useUserRole } from "@/hooks/useUserRole";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import {
+  useAvailabilityReviewPermissions,
+  reviewChainErrorMessage,
+} from "@/lib/availabilityReviewChain";
+import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
+
+export type QuickReviewVariant = "desktop" | "mobile";
+
+export interface QuickReviewStatusProps {
+  requestId?: string;
+  status?: string;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  variant: QuickReviewVariant;
+  /** Temporary availability blocks have no approval step; they never get buttons. */
+  disabled?: boolean;
+  /** Extra classes for the pill wrapper (e.g. ml-auto on desktop). */
+  className?: string;
+}
+
+const DESKTOP_PILL = "text-xs font-medium px-2 py-0.5 rounded-full";
+const DESKTOP_TONE: Record<string, string> = {
+  pending: "bg-[hsl(var(--warning-soft))] text-[hsl(var(--warning))]",
+  approved: "bg-[hsl(var(--success-soft))] text-[hsl(var(--success))]",
+  denied: "bg-destructive/10 text-destructive",
+};
+const MOBILE_BADGE = "text-xs px-2.5 py-1 rounded-full";
+const MOBILE_TONE: Record<string, string> = {
+  pending: "border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300",
+  approved: "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
+  denied: "border-red-300 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300",
+};
+
+function label(variant: QuickReviewVariant, status: string) {
+  if (status === "approved") return "Approved";
+  if (status === "denied") return "Denied";
+  return variant === "mobile" ? "Pending Approval" : "Pending";
+}
+
+/** "Desiree Martinez" -> "Desiree M"; single names stay as they are. */
+export function shortReviewerName(fullName: string | null | undefined): string | null {
+  const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0];
+  return parts[0] + " " + parts[parts.length - 1].charAt(0).toUpperCase();
+}
+
+interface QuickReviewState {
+  variant: QuickReviewVariant;
+  shown: string;
+  showPill: boolean;
+  byline: string | null;
+  showButtons: boolean;
+  saving: boolean;
+  decide: (next: ReviewDecision) => void;
+  className?: string;
+}
+const QuickReviewContext = createContext<QuickReviewState | null>(null);
+
+/**
+ * Wrap a pop-up card in this, then place <QuickReviewPill/> in the header row and
+ * <QuickReviewFooter/> at the bottom of the card (buttons / approver line).
+ */
+export function QuickReview({
+  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, children,
+}: QuickReviewStatusProps & { children: ReactNode }) {
+  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className });
+  return <QuickReviewContext.Provider value={state}>{children}</QuickReviewContext.Provider>;
+}
+
+export function QuickReviewPill({ className }: { className?: string }) {
+  const s = useContext(QuickReviewContext);
+  if (!s || !s.showPill) return null;
+  const text = label(s.variant, s.shown);
+  const pill = s.variant === "mobile" ? (
+    <Badge variant="outline" className={cn(MOBILE_BADGE, MOBILE_TONE[s.shown] ?? MOBILE_TONE.approved)} data-quick-review-pill>{text}</Badge>
+  ) : (
+    <span className={cn(DESKTOP_PILL, DESKTOP_TONE[s.shown] ?? DESKTOP_TONE.pending)} data-quick-review-pill>{text}</span>
+  );
+  return <span className={cn("inline-flex", className ?? s.className)}>{pill}</span>;
+}
+
+const ACTION_BTN = "flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-white disabled:opacity-60 transition-colors";
+
+export function QuickReviewFooter() {
+  const s = useContext(QuickReviewContext);
+  if (!s) return null;
+  return (
+    <>
+      {s.byline && (
+        <div className="text-[11px] text-muted-foreground" data-quick-review-byline>{s.byline}</div>
+      )}
+      {s.showButtons && (
+        // The desktop card is portaled, but React events still bubble up to the schedule cell, whose
+        // tap handler / Smart Tap trigger would treat this click as the cell's "second tap".
+        <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions>
+          <button type="button" disabled={s.saving} onClick={() => s.decide("approved")}
+            className={cn(ACTION_BTN, "bg-green-600 hover:bg-green-700 active:bg-green-800")}>
+            <Check className="h-4 w-4" aria-hidden="true" /> Approve
+          </button>
+          <button type="button" disabled={s.saving} onClick={() => s.decide("denied")}
+            className={cn(ACTION_BTN, "bg-red-600 hover:bg-red-700 active:bg-red-800")}>
+            <X className="h-4 w-4" aria-hidden="true" /> Deny
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className }: QuickReviewStatusProps): QuickReviewState {
+  const { canApproveRequests } = useUserRole();
+  const { timezone } = useLocationTimezone();
+  const queryClient = useQueryClient();
+  const [decision, setDecision] = useState<{ status: ReviewDecision; by: string | null; at: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const decidedRef = useRef(false);
+
+  const shown = decision?.status ?? status ?? "";
+  const isPending = shown === "pending";
+  const isDecided = shown === "approved" || shown === "denied";
+
+  // Ask the server only when this card is pending and the role could approve at all.
+  const askServer = !disabled && !!requestId && isPending && canApproveRequests;
+  const permissions = useAvailabilityReviewPermissions(requestId ? [requestId] : [], askServer);
+  const serverAllows = !!permissions && !!requestId && permissions[requestId]?.canReview === true;
+  const showButtons = askServer && serverAllows;
+
+  const reviewerId = decision ? decision.by : reviewedBy ?? null;
+  const reviewedWhen = decision ? decision.at : reviewedAt ?? null;
+  const { data: reviewerName } = useQuery({
+    queryKey: ["profile-name", reviewerId],
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("full_name").eq("id", reviewerId!).maybeSingle();
+      return data?.full_name ?? null;
+    },
+    enabled: isDecided && !!reviewerId,
+    staleTime: Infinity,
+  });
+
+  // Refresh the schedule grid / mobile day strip once the card closes after a decision, so a denied
+  // request's card stays on screen long enough to show "Denied" (denied requests leave the schedule).
+  useEffect(() => {
+    return () => {
+      if (decidedRef.current) queryClient.invalidateQueries({ queryKey: ["schedule"] });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const decide = async (next: ReviewDecision) => {
+    if (!requestId || saving) return;
+    setSaving(true);
+    try {
+      const reviewerId = await reviewAvailabilityRequest(requestId, next);
+      decidedRef.current = true;
+      setDecision({ status: next, by: reviewerId ?? null, at: new Date().toISOString() });
+      toast.success("Request " + next);
+    } catch (error: any) {
+      console.error("Error updating status:", error);
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to update status");
+      // Stays pending with the buttons, so the approver can try again or close.
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Desktop only ever showed Pending / Approved pills; keep that for other statuses.
+  const showPill = variant === "mobile" || isPending || isDecided;
+
+  let byline: string | null = null;
+  if (isDecided && reviewedWhen) {
+    const when = DateTime.fromISO(reviewedWhen, { zone: "utc" }).setZone(timezone || "America/Los_Angeles");
+    const name = shortReviewerName(reviewerName);
+    const verb = shown === "approved" ? "Approved" : "Denied";
+    if (when.isValid) byline = verb + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
+  }
+
+  return { variant, shown, showPill, byline, showButtons, saving, decide, className };
+}

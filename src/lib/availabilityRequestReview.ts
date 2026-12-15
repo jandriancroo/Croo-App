@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type ReviewDecision = "approved" | "denied";
 
-export async function reviewAvailabilityRequest(requestId: string, status: ReviewDecision): Promise<void> {
+/** Returns the id of the signed-in reviewer (written to reviewed_by). */
+export async function reviewAvailabilityRequest(requestId: string, status: ReviewDecision): Promise<string> {
   const { data: { user: authUser } } = await supabase.auth.getUser();
   if (!authUser) throw new Error("Not authenticated");
 
@@ -21,4 +22,5 @@ export async function reviewAvailabilityRequest(requestId: string, status: Revie
     .eq("id", requestId);
 
   if (error) throw error;
+  return authUser.id;
 }
