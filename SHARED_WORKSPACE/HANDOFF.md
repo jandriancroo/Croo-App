@@ -13,7 +13,7 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan approved ship ("can you add change rolls for drawer counts")] Drawer Count: coin rolls — STATUS: built + tested on branch ryan/drawer-count-coin-rolls; NOT merged, NOT published
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan approved ship ("can you add change rolls for drawer counts")] Drawer Count: coin rolls — STATUS: merged to main (bce5275eb); published (deploy 5f786396), live on croohq.com (bundle index-D0FuGc_u.js, LogBook chunk LogBook-CoYmJluI.js contains "Coin Rolls")
 - Ask: add coin rolls (Penny $0.50, Nickel $2, Dime $5, Quarter $10) to the drawer count. Safe Count already had rolls.
 - New src/lib/coinRolls.ts: shared COIN_ROLLS list (values unchanged from Safe Count) + sanitizers. Saved rolls are untrusted: only non-negative whole numbers count; negative, decimal, string, NaN, missing or a non-object map count as 0.
 - src/components/logbook/DrawerCountForm.tsx: bills stay in the existing grid; loose coins moved into a Coin Rolls block with the Safe Count Loose / Rolls columns. Roll value is added to totalDrawer, so Actual Deposit, variance and removal suggestions follow. Rolls are included in "Remove from drawer" by value ("Quarter roll" etc.). Saves an optional `rolls` key in drawer_data (logbook_entry_values.value_text JSON).
@@ -22,7 +22,7 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - No migration, no backfill, no DB change. Old drawer counts (no `rolls`) read as 0 rolls and render as before; saved totals are never recalculated.
 - Tests: src/components/logbook/DrawerCountCoinRolls.test.tsx (15). Full suite: only known failures (blogDemoCtas x2, autoDeactivate, dndModeMigration, payPeriods timeout, crossLocationShiftFlagsMigration). DB suite 418/418. Build passes.
 - Not touched: DepositAuditDialog (bank deposit audit has no rolls), safe count behavior, bank deposit math, reports, pay, punch clock, kiosk anon policies.
-- Open: merge + publish wait for the security check and Jordan's go.
+- Security check cleared (Andy: no piggyback). Jordan approved merge + publish. Merged bce5275eb and published Dec 15 ~12:00 PM PT; live check passed. Still open: Jordan to try a drawer count with rolls on his device.
 
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship 10:00 AM PT (voice)] Per-store tip pooling switch + Andy piggyback on location_settings admin writes — STATUS: merged to main (a7b7354f2); 0160 + 0161 APPLIED live via query_database; published, live on croohq.com (bundle index-C5b7P5mP.js)
 - DB: 0160 applied, 18/18 location_settings rows tip_pooling_enabled = true. 0161 applied; rolled-back checks: Aubrey own Hemet 1 row, other-org Sewell 0; Aidan own Sewell 1, other-org Hemet 0; super admin 18/18; all 58 active admin/org-admin own-store pairs still update. Kiosk anon read policy unchanged.
