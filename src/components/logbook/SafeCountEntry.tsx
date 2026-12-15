@@ -3,9 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Eye, Sun, Moon, CheckCircle2, Banknote } from "lucide-react";
-import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { SafeCountData } from "@/components/logbook/SafeCountForm";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 export type { SafeCountData };
 
@@ -16,6 +16,8 @@ interface SafeCountEntryProps {
   createdAt: string;
   bankRunCompleted?: boolean;
   safeTarget?: number;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 const formatCurrency = (value: number) => {
@@ -43,7 +45,7 @@ export function checkBankRunCompleted(data: SafeCountData): boolean {
   return onesCount > 100;
 }
 
-export function SafeCountEntry({ data, createdAt, bankRunCompleted, safeTarget = 300, mode = 'card' }: SafeCountEntryProps) {
+export function SafeCountEntry({ data, createdAt, bankRunCompleted, safeTarget = 300, mode = 'card', timezone }: SafeCountEntryProps) {
   const [open, setOpen] = useState(false);
   
   // Check if safe count needs bank run (< $30 in $1 bills)
@@ -53,7 +55,7 @@ export function SafeCountEntry({ data, createdAt, bankRunCompleted, safeTarget =
             
             <div className="space-y-4">
               <div className="text-sm text-muted-foreground">
-                Entered at {format(new Date(createdAt), 'h:mm a')} on {format(new Date(createdAt), 'MMM d, yyyy')}
+                Entered at {formatInStoreTimezone(createdAt, 'h:mm a', timezone)} on {formatInStoreTimezone(createdAt, 'MMM d, yyyy', timezone)}
               </div>
               
               {/* Loose counts */}

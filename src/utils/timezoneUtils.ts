@@ -1,3 +1,5 @@
+import { format as formatDateFns } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 /**
  * TIMEZONE GATEWAY - SINGLE SOURCE OF TRUTH
  * ==========================================
@@ -305,6 +307,59 @@ export const formatDateTimeDisplay = (
     minute: '2-digit',
     hour12: true
   }).format(date);
+};
+
+/**
+ * STORE time: format a business-event timestamp (punch, drawer count, log
+ * entry, alert about a store event...) with a date-fns pattern in the store's
+ * configured timezone (location_settings.timezone).
+ *
+ * Fallback: when the store zone is not known yet (null/undefined/invalid),
+ * format in the viewer's device zone — the pre-fix behavior — so nothing ever
+ * renders worse than before.
+ */
+export const formatInStoreTimezone = (
+  timestamp: string | Date,
+  pattern: string,
+  timezone?: string | null
+): string => {
+  const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
+  if (!timezone) return formatDateFns(date, pattern);
+  try {
+    return formatInTimeZone(date, timezone, pattern);
+  } catch (err) {
+    if (err instanceof RangeError && !isNaN(date.getTime())) {
+      // Bad timezone string — fall back to the viewer's zone.
+      return formatDateFns(date, pattern);
+    }
+    throw err;
+  }
+};
+
+/**
+ * VIEWER time: the device's own timezone. Personal items (chat messages,
+ * announcements, notification inbox, system notices) intentionally show in
+ * the reader's zone, not the store's.
+ */
+export const getViewerTimezone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+};
+
+/**
+ * VIEWER time: format a personal-item timestamp with a date-fns pattern in the
+ * viewer's device zone. Same output as plain date-fns format(); the named
+ * helper documents that viewer time is intentional here.
+ */
+export const formatInViewerTimezone = (
+  timestamp: string | Date | number,
+  pattern: string
+): string => {
+  const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
+  return formatDateFns(date, pattern);
 };
 
 /**

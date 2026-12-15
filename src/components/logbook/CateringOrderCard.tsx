@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ChefHat, Check, MoreVertical, Trash2, Eye, DollarSign } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface CateringOrderCardProps {
   order: {
@@ -29,6 +30,8 @@ interface CateringOrderCardProps {
   onDelete?: () => void;
   canComplete?: boolean;
   canDelete?: boolean;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 const VENDOR_LABELS: Record<string, string> = {
@@ -54,6 +57,7 @@ export function CateringOrderCard({
   onDelete,
   canComplete,
   canDelete,
+  timezone,
 }: CateringOrderCardProps) {
   const isCompleted = variant === "completed";
   
@@ -115,7 +119,7 @@ export function CateringOrderCard({
               </div>
               <div className="flex items-center gap-2 shrink-0 ml-2">
                 <div className="text-xs text-muted-foreground whitespace-nowrap">
-                  {format(new Date(order.created_at), 'h:mm a')}
+                  {formatInStoreTimezone(order.created_at, 'h:mm a', timezone)}
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

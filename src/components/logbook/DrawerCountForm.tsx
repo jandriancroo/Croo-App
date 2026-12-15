@@ -9,6 +9,7 @@ import { AlertCircle, CheckCircle2, ArrowDown, DollarSign, Coins, Calculator, Lo
 import { supabase } from "@/integrations/supabase/client";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { COIN_ROLLS, rollCountFor, rollsTotalCents, sanitizeRolls } from "@/lib/coinRolls";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 const DEFAULT_DRAWER_BANK = 200; // $200 default starting drawer
 
@@ -45,6 +46,8 @@ interface DrawerCountFormProps {
   drawerBank?: number;
   businessDate?: string;
   priorPulls?: PriorPull[];
+  /** Store timezone (location_settings.timezone) for pull times. Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 export interface DrawerCountData {
@@ -71,7 +74,7 @@ export interface DrawerCountData {
   expectedSource?: "pos_live" | "pos_cache" | "manual" | "none";
 }
 
-export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0, drawerBank = DEFAULT_DRAWER_BANK, businessDate, priorPulls = [] }: DrawerCountFormProps) {
+export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0, drawerBank = DEFAULT_DRAWER_BANK, businessDate, priorPulls = [], timezone }: DrawerCountFormProps) {
   const { currentLocation } = useAppLocation();
   const DRAWER_BANK = drawerBank;
   const [counts, setCounts] = useState<Record<string, number>>(() => {
@@ -566,7 +569,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                 <CollapsibleContent className="pt-2">
                   <div className="border-2 border-foreground/20 rounded-lg p-4 bg-background shadow-sm">
                     <div className="flex justify-between items-start mb-6">
-                      <span className="font-medium text-sm">{new Date().toLocaleDateString()}</span>
+                      <span className="font-medium text-sm">{formatInStoreTimezone(new Date(), 'M/d/yyyy', timezone)}</span>
                       <span className="font-medium text-sm">{userName || "Your Name"}</span>
                     </div>
                     <div className="text-center">
@@ -599,7 +602,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                     <div className="flex items-center gap-2 text-sm">
                       <Badge variant="outline" className="text-xs px-1.5">Pull #{idx + 1}</Badge>
                       <span className="text-muted-foreground">
-                        {new Date(pull.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        {formatInStoreTimezone(pull.time, 'h:mm a', timezone)}
                       </span>
                       {pull.createdBy && <span className="text-muted-foreground">· {pull.createdBy}</span>}
                     </div>
@@ -669,7 +672,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                   {priorPulls.map((pull, idx) => (
                     <div key={idx} className="flex justify-between">
                       <span className="text-muted-foreground">
-                        {idx === 0 ? "" : "+ "}Pull #{idx + 1} · {new Date(pull.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        {idx === 0 ? "" : "+ "}Pull #{idx + 1} · {formatInStoreTimezone(pull.time, 'h:mm a', timezone)}
                       </span>
                       <span className="tabular-nums">{formatCurrency(pull.amount)}</span>
                     </div>

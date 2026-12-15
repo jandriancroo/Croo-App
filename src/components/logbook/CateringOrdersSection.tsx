@@ -40,7 +40,7 @@ interface CateringOrdersSectionProps {
 
 export function CateringOrdersSection({ showHeader: _showHeader = true, externalUploadOpen, onExternalUploadChange, searchQuery = "" }: CateringOrdersSectionProps) {
   const { currentLocation } = useLocation();
-  const { getTodayInTimezone, timezone } = useLocationTimezone();
+  const { getTodayInTimezone, getDateInTimezone, timezone, timezoneLoading } = useLocationTimezone();
   const { isAdmin, isManager, isShiftManager, isGeneralManager } = useUserRole();
   const [orders, setOrders] = useState<CateringOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,7 +248,7 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
   // Group orders by pickup date for pending, by completed_at date for completed
   const ordersByDate = orders.reduce((acc, order) => {
     const dateKey = order.status === "completed" && order.completed_at 
-      ? format(new Date(order.completed_at), 'yyyy-MM-dd')
+      ? getDateInTimezone(new Date(order.completed_at))
       : order.pickup_date;
     if (!acc[dateKey]) acc[dateKey] = [];
     acc[dateKey].push(order);
@@ -321,6 +321,7 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
                         onDelete={() => handleDelete(order.id)}
                         canComplete={canComplete}
                         canDelete={isAdmin}
+                        timezone={timezoneLoading ? null : timezone}
                       />
                     ))}
                 </div>

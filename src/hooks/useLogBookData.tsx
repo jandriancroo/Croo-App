@@ -28,7 +28,7 @@ export function useLogBookData() {
   const queryClient = useQueryClient();
   const { isAdmin, isManager, isShiftManager, loading: roleLoading } = useUserRole();
   const { currentLocation } = useAppLocation();
-  const { getDateInTimezone, getBusinessDateInTimezone, closeTime, timezone } = useLocationTimezone();
+  const { getDateInTimezone, getBusinessDateInTimezone, closeTime, timezone, timezoneLoading } = useLocationTimezone();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -358,19 +358,19 @@ export function useLogBookData() {
   // ─── Combined entries ────────────────────────────────────────
 
   const writeUpEntries = useMemo(() => (searchTerms.length > 0 ? filteredWriteUps : employeeWriteUps).map((wu: any) => ({
-    id: wu.id, entry_date: format(new Date(wu.created_at), 'yyyy-MM-dd'), created_at: wu.created_at,
+    id: wu.id, entry_date: getDateInTimezone(new Date(wu.created_at)), created_at: wu.created_at,
     created_by: wu.created_by, profiles: wu.created_by_profile, logbook_categories: { name: 'Corrective Action' },
     _isWriteUp: true, _writeUpData: wu, _virtualId: `writeup-${wu.id}`,
   })), [searchTerms, filteredWriteUps, employeeWriteUps]);
 
   const readAndSignEntries = useMemo(() => readAndSignDocs.map((doc: any) => ({
-    id: doc.id, entry_date: format(new Date(doc.created_at), 'yyyy-MM-dd'), created_at: doc.created_at,
+    id: doc.id, entry_date: getDateInTimezone(new Date(doc.created_at)), created_at: doc.created_at,
     created_by: doc.created_by, profiles: doc.created_by_profile, logbook_categories: { name: 'Read & Sign' },
     _isReadAndSign: true, _readAndSignData: doc, _virtualId: `readandsign-${doc.id}`,
   })), [readAndSignDocs]);
 
   const performanceReviewEntries = useMemo(() => performanceReviews.map((review: any) => ({
-    id: review.id, entry_date: format(new Date(review.created_at), 'yyyy-MM-dd'), created_at: review.created_at,
+    id: review.id, entry_date: getDateInTimezone(new Date(review.created_at)), created_at: review.created_at,
     created_by: review.created_by, profiles: review.created_by_profile, logbook_categories: { name: 'Performance Review' },
     _isPerformanceReview: true, _performanceReviewData: review, _virtualId: `review-${review.id}`,
   })), [performanceReviews]);
@@ -641,6 +641,8 @@ export function useLogBookData() {
     currentLocation, isMobile,
     // Timezone
     getDateInTimezone, getBusinessDateInTimezone, closeTime,
+    // Store timezone for displaying business-event times (null until loaded → viewer zone)
+    timezone: timezoneLoading ? null : timezone,
     // UI state
     selectedDate, setSelectedDate,
     searchQuery, setSearchQuery,

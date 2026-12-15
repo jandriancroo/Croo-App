@@ -8,6 +8,7 @@ import { getBankVerificationUrl } from "./BankVerificationPhoto";
 
 export type { BankDepositData } from "./BankDepositForm";
 import type { BankDepositData, BankDepositDayAudit } from "./BankDepositForm";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 function VerificationPhotoLink({ path, label }: { path: string; label: string }) {
   const [open, setOpen] = useState(false);
@@ -61,9 +62,11 @@ interface BankDepositEntryProps {
   mode?: 'card' | 'inline' | 'tags';
   data: BankDepositData;
   createdAt: string;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
-export function BankDepositEntry({ data, createdAt, mode = 'card' }: BankDepositEntryProps) {
+export function BankDepositEntry({ data, createdAt, mode = 'card', timezone }: BankDepositEntryProps) {
   const [open, setOpen] = useState(false);
 
   // Prefer day-level data (slip + audit apply once per day). Fall back to the
@@ -97,7 +100,7 @@ export function BankDepositEntry({ data, createdAt, mode = 'card' }: BankDeposit
             
             <div className="space-y-4">
               <div className="text-sm text-muted-foreground">
-                Entered at {format(new Date(createdAt), 'h:mm a')} on {format(new Date(createdAt), 'MMM d, yyyy')}
+                Entered at {formatInStoreTimezone(createdAt, 'h:mm a', timezone)} on {formatInStoreTimezone(createdAt, 'MMM d, yyyy', timezone)}
               </div>
               
               {/* Date range */}

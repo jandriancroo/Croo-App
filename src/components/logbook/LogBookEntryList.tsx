@@ -17,6 +17,7 @@ import { ReadAndSignEntry } from "@/components/logbook/ReadAndSignEntry";
 import { PerformanceReviewEntry } from "@/components/logbook/PerformanceReviewEntry";
 
 import type { useLogBookData } from "@/hooks/useLogBookData";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 type LogBookData = ReturnType<typeof useLogBookData>;
 
@@ -69,7 +70,7 @@ export function LogBookEntryList({ data }: LogBookEntryListProps) {
                         <div>
                           <p className="text-sm font-medium leading-tight">{getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname) || 'Unknown'}</p>
                           <p className="text-xs text-muted-foreground">
-                            {entry.logbook_categories?.name} • {format(new Date(entry.created_at), 'h:mm a')}
+                            {entry.logbook_categories?.name} • {formatInStoreTimezone(entry.created_at, 'h:mm a', data.timezone)}
                           </p>
                         </div>
                       </div>
@@ -199,7 +200,7 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
   return (
     <>
                     <div className="mt-2 space-y-1">
-                      {!tags && entry._isWriteUp && entry._writeUpData && <EmployeeWriteUpEntry writeUp={entry._writeUpData} />}
+                      {!tags && entry._isWriteUp && entry._writeUpData && <EmployeeWriteUpEntry writeUp={entry._writeUpData} timezone={data.timezone} />}
 
                       {!tags && entry._isReadAndSign && entry._readAndSignData && (
                         <ReadAndSignEntry
@@ -226,19 +227,19 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
 
                       {!entry._isWriteUp && !entry._isReadAndSign && !entry._isPerformanceReview && entry.logbook_entry_values?.map((val: any) => {
                         const bankDepositData = val.value_text ? parseBankDepositData(val.value_text) : null;
-                        if (bankDepositData) return <BankDepositEntry mode={mode} key={val.id} data={bankDepositData} createdAt={entry.created_at} />;
+                        if (bankDepositData) return <BankDepositEntry mode={mode} key={val.id} data={bankDepositData} createdAt={entry.created_at} timezone={data.timezone} />;
 
                         const drawerData = val.value_text ? parseDrawerCountData(val.value_text) : null;
-                        if (drawerData && drawerData.actualDeposit !== undefined) return <DrawerCountEntry mode={mode} key={val.id} data={drawerData} createdAt={entry.created_at} drawerBank={locationSettings?.drawer_bank || 200} createdByName={getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname)} />;
+                        if (drawerData && drawerData.actualDeposit !== undefined) return <DrawerCountEntry mode={mode} key={val.id} data={drawerData} createdAt={entry.created_at} timezone={data.timezone} drawerBank={locationSettings?.drawer_bank || 200} createdByName={getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname)} />;
 
                         const safeData = val.value_text ? parseSafeCountData(val.value_text) : null;
                         if (safeData) {
                           const bankRunCompleted = safeData.shift === 'AM' && checkPreviousNightNeededBankRun(entry.entry_date) && checkBankRunCompleted(safeData);
-                          return <SafeCountEntry mode={mode} key={val.id} data={safeData} createdAt={entry.created_at} bankRunCompleted={bankRunCompleted} safeTarget={locationSettings?.safe_target ?? 300} />;
+                          return <SafeCountEntry mode={mode} key={val.id} data={safeData} createdAt={entry.created_at} timezone={data.timezone} bankRunCompleted={bankRunCompleted} safeTarget={locationSettings?.safe_target ?? 300} />;
                         }
 
                         const summaryData = val.value_text ? parseWeeklySummaryData(val.value_text) : null;
-                        if (summaryData) return <WeeklySummaryEntry mode={mode} key={val.id} data={summaryData} createdAt={entry.created_at} />;
+                        if (summaryData) return <WeeklySummaryEntry mode={mode} key={val.id} data={summaryData} createdAt={entry.created_at} timezone={data.timezone} />;
 
                         if (tags) return null;
                         return (
@@ -259,7 +260,7 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
                         {entry.followup_completed_at ? (
                           <div className="flex items-center gap-2">
                             <Button size="sm" variant="outline" className="bg-green-500/20 text-green-600 border-green-500/30 hover:bg-green-500/30 cursor-default" disabled>✓ Re-Make Completed</Button>
-                            <span className="text-xs text-muted-foreground">{format(new Date(entry.followup_completed_at), 'MMM d, h:mm a')}</span>
+                            <span className="text-xs text-muted-foreground">{formatInStoreTimezone(entry.followup_completed_at, 'MMM d, h:mm a', data.timezone)}</span>
                           </div>
                         ) : (
                           <Button size="sm" variant="outline" className="border-amber-500/50 text-amber-600 hover:bg-amber-500/10" onClick={() => followupMutation.mutate(entry.id)} disabled={followupMutation.isPending}>Pending Remake</Button>
@@ -272,7 +273,7 @@ export function EntryBody({ data, entry, mode = 'card' }: { data: LogBookData; e
                         {entry.followup_completed_at ? (
                           <div className="flex items-center gap-2">
                             <Button size="sm" variant="outline" className="bg-green-500/20 text-green-600 border-green-500/30 hover:bg-green-500/30 cursor-default" disabled>✓ Refund Completed</Button>
-                            <span className="text-xs text-muted-foreground">{format(new Date(entry.followup_completed_at), 'MMM d, h:mm a')}</span>
+                            <span className="text-xs text-muted-foreground">{formatInStoreTimezone(entry.followup_completed_at, 'MMM d, h:mm a', data.timezone)}</span>
                           </div>
                         ) : (
                           <Button size="sm" variant="outline" className="border-amber-500/50 text-amber-600 hover:bg-amber-500/10" onClick={() => followupMutation.mutate(entry.id)} disabled={followupMutation.isPending}>Pending Refund</Button>
@@ -331,7 +332,7 @@ export function DuoLogRows({ data, selectedKey, onSelect }: { data: LogBookData;
                 <AvatarFallback>{initials(entry)}</AvatarFallback>
               </Avatar>
               <span className="min-w-0 flex-1">
-                <span className="duo-log-top"><b>{getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname) || 'Unknown'}</b><small>{format(new Date(entry.created_at), 'h:mm a')}</small></span>
+                <span className="duo-log-top"><b>{getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname) || 'Unknown'}</b><small>{formatInStoreTimezone(entry.created_at, 'h:mm a', data.timezone)}</small></span>
                 <span className="duo-log-cat">{entry.logbook_categories?.name || (entry._isWriteUp ? 'Corrective Action' : entry._isReadAndSign ? 'Read & Sign' : entry._isPerformanceReview ? 'Performance Review' : '')}</span>
                 <span className="duo-log-tags"><EntryBody data={data} entry={entry} mode="tags" /></span>
                 {previewOf(entry) && <span className="duo-log-prev">{previewOf(entry)}</span>}
@@ -400,7 +401,7 @@ export function LogEntryInspector({ data, entry, onEdit, onDone }: { data: LogBo
         </Avatar>
         <div className="min-w-0">
           <p className="text-base font-semibold leading-tight">{getDisplayName(entry.profiles?.full_name, entry.profiles?.nickname) || 'Unknown'}</p>
-          <p className="text-sm text-muted-foreground">{entry.logbook_categories?.name} • {format(new Date(entry.created_at), 'EEE, MMM d • h:mm a')}</p>
+          <p className="text-sm text-muted-foreground">{entry.logbook_categories?.name} • {formatInStoreTimezone(entry.created_at, 'EEE, MMM d • h:mm a', data.timezone)}</p>
         </div>
       </div>
       <div className="space-y-2"><EntryBody data={data} entry={entry} mode="inline" /></div>
