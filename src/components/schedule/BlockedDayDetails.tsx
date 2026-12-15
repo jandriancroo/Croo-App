@@ -3,6 +3,7 @@ import { DateTime } from "luxon";
 import { formatTime12h } from "@/types/availability";
 import { isTemporaryAvailabilityRequest } from "@/lib/temporaryAvailability";
 import { QuickReview, QuickReviewPill, QuickReviewFooter } from "./QuickReviewStatus";
+import { SchedulePopupErrorBoundary } from "./SchedulePopupErrorBoundary";
 
 export interface TimeOffDetail {
   id?: string;
@@ -30,7 +31,7 @@ export function TimeOffRequestDetails({ request }: { request: TimeOffDetail }) {
   // so a range is never read as a yearly repeat.
   const isBlock = isTemporaryAvailabilityRequest(request);
   const dateLabel = (date: string) => DateTime.fromFormat(date, "yyyy-MM-dd").toFormat(isBlock ? "MMM d, yyyy" : "MMM d");
-  return <QuickReview requestId={request.id} status={request.status} reviewedBy={request.reviewed_by} reviewedAt={request.reviewed_at} variant="desktop" disabled={isBlock}>
+  return <SchedulePopupErrorBoundary label="time-off card"><QuickReview requestId={request.id} status={request.status} reviewedBy={request.reviewed_by} reviewedAt={request.reviewed_at} variant="desktop" disabled={isBlock}>
   <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
       <CalendarOff className="h-4 w-4 text-muted-foreground" />
@@ -47,5 +48,5 @@ export function TimeOffRequestDetails({ request }: { request: TimeOffDetail }) {
     {request.notes && <div className="pt-2 border-t border-border flex items-start gap-2 text-sm text-muted-foreground"><AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" /><span>{request.notes}</span></div>}
     {!isBlock && <QuickReviewFooter />}
   </div>
-  </QuickReview>;
+  </QuickReview></SchedulePopupErrorBoundary>;
 }
