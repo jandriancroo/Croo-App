@@ -30,6 +30,7 @@ import { fetchTipPoolingEnabled, shouldSyncTipsOnClose } from '@/lib/payroll/tip
 import { toast } from 'sonner';
 import { displayEmployeeName } from '@/utils/displayName';
 import { buildPayPeriods } from '@/lib/payPeriods/payPeriods';
+import { buildPtoTagDates, PAID_TIME_OFF_TYPES, type PtoTagRequest } from '@/lib/timeTracking/ptoTag';
 
 /** Export-row name map from timeCards profiles (deleted people → "Former employee, <name>"). */
 export function buildPayrollNameById(timeCards: any[] | null | undefined): Record<string, string> {
@@ -668,7 +669,7 @@ export function usePayrollData() {
 
     if (!profiles) return;
 
-    const [allPunchesResult, allShiftsResult, wagesResult] = await Promise.all([
+    const [allPunchesResult, allShiftsResult, wagesResult, ptoTagResult] = await Promise.all([
       supabase
         .from('time_punches')
         .select('*')
@@ -684,7 +685,22 @@ export function usePayrollData() {
         .gte('shift_date', selectedPeriod.startDate)
         .lte('shift_date', selectedPeriod.endDate) as any,
       supabase.rpc('get_current_wages_batch', { p_user_ids: allUserIds }),
+      // RC-166: approved PAID requests tied to THIS store, for the PTO tag only (display; hours math unchanged).
+      supabase
+        .from('availability_requests')
+        .select('user_id, location_id, status, request_type, start_date, end_date')
+        .eq('location_id', currentLocation.id)
+        .eq('status', 'approved')
+        .in('request_type', [...PAID_TIME_OFF_TYPES])
+        .in('user_id', allUserIds)
+        .lte('start_date', selectedPeriod.endDate),
     ]);
+    const ptoTagByUser = buildPtoTagDates(
+      ((ptoTagResult as any)?.data || []) as PtoTagRequest[],
+      currentLocation.id,
+      selectedPeriod.startDate,
+      selectedPeriod.endDate,
+    );
 
     const wageByUserId = new Map<string, number>();
     ((wagesResult.data as any[]) || []).forEach((row: any) => {
@@ -776,6 +792,7 @@ export function usePayrollData() {
           punches: punches || [],
           punchesByDay,
           shiftsByDate,
+          ptoTagDates: ptoTagByUser.get(profile.id) ?? new Set<string>(),
         };
       })
       // Roster visibility rules:
