@@ -14,7 +14,8 @@ import { useSchedulePreferences } from "@/hooks/useSchedulePreferences";
 import { invalidatePunchViews } from '@/lib/punchEditGuard';
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Clock, CalendarPlus, LayoutGrid, FileDown, Plus, Settings, Calendar, Copy, Trash2, Wrench, ChevronDown, AlertTriangle, Sparkles, History, Minimize2, Maximize2, Printer } from "lucide-react";
+import { Clock, CalendarPlus, LayoutGrid, FileDown, Plus, Settings, Calendar, Copy, Trash2, Wrench, ChevronDown, AlertTriangle, History, Minimize2, Maximize2, Printer } from "lucide-react";
+import { TheoOrbIcon } from "@/components/dock/TheoOrbIcon";
 import { shareSchedulePdf } from "@/utils/shareSchedulePdf";
 import { exportScheduleToPrint } from "@/utils/exportSchedulePrint";
 import { Badge } from "@/components/ui/badge";
@@ -356,7 +357,7 @@ export default function Schedule() {
     if (!duo.isOpen || isMobile || !canEditSchedule) return;
     const list: import('@/lib/duoPageActions').DuoPageAction[] = [];
     // Full grid: New Shift = tap a cell (Smart Tap), Punch lives on the phone day view, so neither is here.
-    list.push({ label: 'Croo AI', icon: Sparkles, run: () => setAutoScheduleOpen(true) });
+    list.push({ label: 'Build with Theo', icon: TheoOrbIcon, run: () => setAutoScheduleOpen(true) });
     list.push({ label: 'Share PDF', icon: FileDown, run: () => handleSharePdfRef.current?.(), disabled: !isPublished });
     list.push({ label: 'View Availability', icon: Calendar, run: () => navigate('/availability') });
     list.push({ label: 'Copy to Future Week', icon: Copy, run: () => setCopyScheduleDialogOpen(true), disabled: !scheduleId, info: SCHEDULE_ACTION_INFO.copy });
@@ -507,7 +508,7 @@ export default function Schedule() {
                   </Button>
 
                   <Button size="xs" variant="outline" onClick={() => setAutoScheduleOpen(true)} className="gap-1.5 px-2.5">
-                    <Sparkles className="h-4 w-4" /><span className="hidden lg:inline">Croo AI</span>
+                    <TheoOrbIcon size={16} className="text-current" /><span className="hidden lg:inline">Build with Theo</span>
                   </Button>
 
 

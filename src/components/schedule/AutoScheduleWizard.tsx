@@ -24,6 +24,7 @@ import {
   reviewHint,
   reviewChainErrorMessage,
 } from "@/lib/availabilityReviewChain";
+import { TheoOrbIcon } from "@/components/dock/TheoOrbIcon";
 import {
   Sparkles,
   Calendar,
@@ -450,8 +451,8 @@ export function AutoScheduleWizard({
       <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
-            Croo AI Auto Schedule
+            <TheoOrbIcon size={20} className="text-primary" />
+            Build with Theo
             <Badge variant="secondary" className="ml-2">
               Step {step} of 4
             </Badge>
