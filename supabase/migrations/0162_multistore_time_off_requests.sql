@@ -53,11 +53,13 @@ GRANT SELECT ON public.time_off_request_decisions TO authenticated;
 GRANT ALL ON public.time_off_request_decisions TO service_role;
 
 -- ---------------------------------------------------------------------------
--- 2) Read helper: does the viewer manage any store the requester is currently assigned to?
+-- 2) Read helper: does the viewer manage any store the requester is currently assigned to,
+--    in the SAME organization as the store the request was submitted from? A request with a NULL
+--    location_id gets no cross-store visibility.
 --    SECURITY DEFINER so it can read user_locations regardless of that table's RLS.
 --    Viewer is always auth.uid(); no viewer id parameter.
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.time_off_request_at_my_stores(_requester_id uuid)
+CREATE OR REPLACE FUNCTION public.time_off_request_at_my_stores(_requester_id uuid, _request_location_id uuid)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -66,11 +68,14 @@ SET search_path = public, pg_temp
 AS $$
   SELECT auth.uid() IS NOT NULL
      AND _requester_id IS NOT NULL
+     AND _request_location_id IS NOT NULL
      AND EXISTS (
        SELECT 1
        FROM public.user_locations ul
        JOIN public.locations l ON l.id = ul.location_id
+       JOIN public.locations req ON req.id = _request_location_id
        WHERE ul.user_id = _requester_id
+         AND l.organization_id = req.organization_id   -- same org as the store the request was submitted from
          AND (
            public.is_super_admin(auth.uid())
            OR EXISTS (SELECT 1 FROM public.user_locations me
@@ -82,8 +87,8 @@ AS $$
          )
      );
 $$;
-REVOKE ALL ON FUNCTION public.time_off_request_at_my_stores(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.time_off_request_at_my_stores(uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.time_off_request_at_my_stores(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.time_off_request_at_my_stores(uuid, uuid) TO authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- 3) Audit writer (trigger). Logs approve / deny / withdraw / status change / manager edit.
@@ -208,7 +213,7 @@ CREATE POLICY "Time-off decisions readable by requester or managers at covered s
              OR public.has_role(auth.uid(), 'scheduling_manager'::app_role))
             AND (
               public.has_location_access(auth.uid(), ar.location_id)
-              OR public.time_off_request_at_my_stores(ar.user_id)
+              OR public.time_off_request_at_my_stores(ar.user_id, ar.location_id)
             )
           )
         )
@@ -253,7 +258,7 @@ CREATE POLICY "Users can view availability requests at their locations"
         OR has_role(auth.uid(), 'manager'::app_role)
         OR has_role(auth.uid(), 'scheduling_manager'::app_role)
       )
-      AND public.time_off_request_at_my_stores(availability_requests.user_id)
+      AND public.time_off_request_at_my_stores(availability_requests.user_id, availability_requests.location_id)
     )
   );
 
@@ -269,12 +274,15 @@ CREATE POLICY "Admins can update requests at their locations"
     (has_role(auth.uid(), 'admin'::app_role) OR has_role(auth.uid(), 'manager'::app_role))
     AND (
       has_location_access(auth.uid(), availability_requests.location_id)
-      OR public.time_off_request_at_my_stores(availability_requests.user_id)
+      OR public.time_off_request_at_my_stores(availability_requests.user_id, availability_requests.location_id)
     )
   );
 
 -- Not changed (flag for Andy / Jordan): withdraw_availability_request lets a manager withdraw only when
 -- has_location_access(manager, request.location_id). A manager at another covered store cannot withdraw
 -- until that function is widened the same way.
+
+-- Old one-argument version from the first draft (never applied live); drop so only the org-checked version exists.
+DROP FUNCTION IF EXISTS public.time_off_request_at_my_stores(uuid);
 
 COMMIT;
