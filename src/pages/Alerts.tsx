@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 export default function Alerts() {
   const navigate = useNavigate();
   const { currentLocation } = useLocation();
-  const { timezone } = useLocationTimezone();
+  const { timezone, formatStore } = useLocationTimezone();
   const { isSuperAdmin } = useUserRole();
   const [showCreateTicket, setShowCreateTicket] = useState(false);
 
@@ -421,7 +421,7 @@ export default function Alerts() {
               <CardDescription className="text-xs mt-1">
                 {alert.type === 'punch_clock' 
                   ? `${format(parseISO(alert.shift_date), 'MMM d, yyyy')} • Shift: ${formatTime12Hour(alert.shift_start_time)}`
-                  : format(new Date(alert.created_at || alert.date), 'MMM d, yyyy • h:mm a')}
+                  : formatStore(alert.created_at || alert.date, 'MMM d, yyyy • h:mm a')}
                 {alert.managerNames && alert.managerNames.length > 0 && (
                   <span className="text-muted-foreground"> • {alert.managerNames.join(', ')}</span>
                 )}

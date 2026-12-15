@@ -8,7 +8,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, TrendingUp, TrendingDown, Package, RefreshCcw, Flame, Activity, AlertCircle } from 'lucide-react';
 import { ResponsiveContainer, Tooltip, ComposedChart, Bar, Area, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
-import { format } from 'date-fns';
 import { DateTime } from 'luxon';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -88,7 +87,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   const duoPresentation = useDuoDashPresentation();
   const { currentLocation } = useAppLocation();
   const toastFresh = useToastFreshness(currentLocation?.id);
-  const { getBusinessDateInTimezone, timezone } = useLocationTimezone();
+  const { getBusinessDateInTimezone, timezone, formatStore } = useLocationTimezone();
   const locationZone = timezone || 'America/Los_Angeles';
 
   const toBusinessDateTime = useCallback((dateStr: string) => {
@@ -1944,7 +1943,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                 const label = pos === 'clover' ? 'Clover' : pos === 'qubeyond' ? 'QU' : pos === 'toast' ? 'Toast' : pos === 'aloha' ? 'Aloha' : 'POS';
                 return (
                   <p className="mt-2 text-center text-[10px] font-medium text-muted-foreground">
-                    Updated from {label} at {format(lastFetchTimestamp, 'h:mm a')}
+                    Updated from {label} at {formatStore(lastFetchTimestamp, 'h:mm a')}
                   </p>
                 );
               })()}

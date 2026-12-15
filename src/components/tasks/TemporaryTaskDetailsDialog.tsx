@@ -10,11 +10,12 @@ import { useAuth } from "@/lib/auth";
 import { useIsIOS } from "@/hooks/useIsIOS";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { compressImage, uploadWithRetry } from "@/utils/imageCompression";
 import { WriteUpSignatureView } from "@/components/logbook/WriteUpSignatureView";
 import { getAlarmIntervalKey, DEFAULT_TIMEZONE } from "@/utils/timezoneUtils";
 import { PhotoPickerButton } from "@/components/PhotoPickerButton";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface TemporaryTaskDetailsDialogProps {
   open: boolean;
@@ -40,6 +41,7 @@ export function TemporaryTaskDetailsDialog({
   task,
   onComplete 
 }: TemporaryTaskDetailsDialogProps) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const isIOS = useIsIOS();
@@ -514,7 +516,7 @@ export function TemporaryTaskDetailsDialog({
                               </Button>
                               {subtask.completed_by_profile && (
                                 <p className="text-xs text-muted-foreground mt-1">
-                                  by {subtask.completed_by_profile.full_name} · {format(new Date(subtask.completed_at), "h:mm a")}
+                                  by {subtask.completed_by_profile.full_name} · {formatStore(subtask.completed_at, "h:mm a")}
                                 </p>
                               )}
                             </div>
@@ -559,7 +561,7 @@ export function TemporaryTaskDetailsDialog({
                             </p>
                             {subtask.completed_at && subtask.completed_by_profile && (
                               <p className="text-xs text-muted-foreground">
-                                by {subtask.completed_by_profile.full_name} · {format(new Date(subtask.completed_at), "h:mm a")}
+                                by {subtask.completed_by_profile.full_name} · {formatStore(subtask.completed_at, "h:mm a")}
                               </p>
                             )}
                           </div>

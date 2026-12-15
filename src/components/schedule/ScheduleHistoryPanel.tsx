@@ -17,6 +17,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useScheduleRestore, type RestorePreview, type RestoreTarget } from '@/hooks/useScheduleRestore';
 import { cn } from '@/lib/utils';
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface Props {
   open: boolean;
@@ -80,6 +81,7 @@ const TYPE: Record<string, { label: string; icon: any; cls: string }> = {
 
 /** Schedule history (every change, draft and live) + Revert tools for draft weeks. */
 export function ScheduleHistoryPanel({ open, onOpenChange, scheduleId, weekStartDate, onChanged }: Props) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const { restorePreview, restore } = useScheduleRestore(scheduleId, { onChanged });
   const [confirm, setConfirm] = useState<{ target: RestoreTarget; preview: RestorePreview } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -168,7 +170,7 @@ export function ScheduleHistoryPanel({ open, onOpenChange, scheduleId, weekStart
   };
 
   const origSub = schedQ.data?.original_published_at
-    ? `posted ${format(new Date(schedQ.data.original_published_at), "EEE h:mm a")}${schedQ.data.original_published_by ? ` by ${names[schedQ.data.original_published_by] || '…'}` : ''}`
+    ? `posted ${formatStore(schedQ.data.original_published_at, "EEE h:mm a")}${schedQ.data.original_published_by ? ` by ${names[schedQ.data.original_published_by] || '…'}` : ''}`
     : null;
 
   return (
@@ -230,7 +232,7 @@ export function ScheduleHistoryPanel({ open, onOpenChange, scheduleId, weekStart
                         </>
                       )}
                       <p className="mt-1.5 text-xs text-muted-foreground">
-                        {r.changed_by ? `Changed by ${names[r.changed_by] || 'Unknown'}` : 'System'} • {format(new Date(r.created_at), "MMM d 'at' h:mm a")}
+                        {r.changed_by ? `Changed by ${names[r.changed_by] || 'Unknown'}` : 'System'} • {formatStore(r.created_at, "MMM d 'at' h:mm a")}
                         {r.undone_at && ` • Undone by ${names[r.undone_by || ''] || 'someone'}`}
                       </p>
                     </div>

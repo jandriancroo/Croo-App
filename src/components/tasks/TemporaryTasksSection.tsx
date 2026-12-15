@@ -15,7 +15,7 @@ import { QRTaskCodeDialog } from "./QRTaskCodeDialog";
 import { QuickTaskTemplateLibrary } from "./QuickTaskTemplateLibrary";
 import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
 import { QuickTaskEmptyState } from "./QuickTaskEmptyState";
-import { formatDistanceToNow, isPast, format } from "date-fns";
+import { formatDistanceToNow, isPast } from "date-fns";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 const ROLE_LABELS: Record<string, string> = {
   super_admin: "Super Admin",
@@ -50,6 +51,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { duoAction?: string | null; onDuoActionDone?: () => void } = {}) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const duo = useDuo();
   const { currentLocation } = useAppLocation();
   const { user } = useAuth();
@@ -438,7 +440,7 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
                           </div>
                           {subtask.completed_at && subtask.completed_by_profile && (
                             <p className="text-xs text-muted-foreground">
-                              by {subtask.completed_by_profile.full_name} · {format(new Date(subtask.completed_at), "h:mm a")}
+                              by {subtask.completed_by_profile.full_name} · {formatStore(subtask.completed_at, "h:mm a")}
                             </p>
                           )}
                         </div>

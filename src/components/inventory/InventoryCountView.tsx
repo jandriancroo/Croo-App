@@ -7,7 +7,6 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DollarSign, Package, History, User, Clock, ChevronDown, BarChart3 } from "lucide-react";
-import { format } from "date-fns";
 import VarianceReport from "./VarianceReport";
 import { calculateCountItemValue } from "@/utils/countItemValue";
 import { useBrandConversions } from "@/hooks/useBrandConversions";
@@ -17,6 +16,7 @@ import { fetchRecipeCosts } from "@/utils/recipeCostCalculation";
 import { formatPackConfigDisplayLabel } from "@/utils/formatPackConfigDisplayLabel";
 import { SandboxFlagButton } from "./SandboxFlagButton";
 import { SandboxFlagsPanel } from "./SandboxFlagsPanel";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 
 
@@ -65,6 +65,7 @@ function getInnerPackLabel(itemName: string | null | undefined): string {
 }
 
 const InventoryCountView = ({ countId, locationId, periodEndDate }: InventoryCountViewProps) => {
+  const { formatStore } = useLocationTimezone(locationId); // store-time display
   // Resolve brand for Pipeline 1 conversion fallback (standard SOT contract)
   const { data: brandId } = useQuery({
     queryKey: ["location-brand-id", locationId],
@@ -589,7 +590,7 @@ const InventoryCountView = ({ countId, locationId, periodEndDate }: InventoryCou
                                                     </span>
                                                     <span className="flex items-center gap-1">
                                                       <Clock className="h-3 w-3" />
-                                                      {format(new Date(edit.logged_at), "MMM d 'at' h:mm a")}
+                                                      {formatStore(edit.logged_at, "MMM d 'at' h:mm a")}
                                                     </span>
                                                   </div>
                                                   <Badge variant="outline" className="font-mono text-xs">

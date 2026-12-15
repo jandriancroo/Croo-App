@@ -20,6 +20,7 @@ import { toForm } from '@/lib/laborRules/schema';
 import { formatPT } from '@/lib/laborRules/lawCheck';
 import { LaborRulesWizard } from './LaborRulesWizard';
 import { LaborRuleProposalDialog } from './LaborRuleProposalDialog';
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface LaborRulesSectionProps {
   locationId?: string;
@@ -112,6 +113,7 @@ const presetFields = (p: any): Omit<LaborRulePreset, 'id'> => {
 const SOURCE_LABEL: Record<string, string> = { manual: 'Manual', preset: 'Preset', migration: 'Migration', ai: 'AI' };
 
 export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
+  const { formatStore } = useLocationTimezone(locationId); // store-time display
   const {
     rules, presets, history, canEdit, access, proposals, pendingProposal, lastChecked, checkAllowed,
     save, refetchPresets, runCheck,
@@ -216,7 +218,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
 
   const handleRevert = async (h: LaborRulesHistoryRow) => {
     if (!h.after) return;
-    if (!confirm(`Revert labor rules to ${format(new Date(h.changed_at), 'MMM d, yyyy h:mm a')}?`)) return;
+    if (!confirm(`Revert labor rules to ${formatStore(h.changed_at, 'MMM d, yyyy h:mm a')}?`)) return;
     await save(toForm(h.after, rules ? toForm(rules) : undefined), 'manual', `Revert to ${format(new Date(h.changed_at), 'yyyy-MM-dd HH:mm')}`);
   };
 
@@ -618,7 +620,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                   <div key={h.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                     <div className="min-w-0">
                       <div>
-                        {format(new Date(h.changed_at), 'MMM d, yyyy h:mm a')}{' '}
+                        {formatStore(h.changed_at, 'MMM d, yyyy h:mm a')}{' '}
                         <Badge variant="outline" className="text-xs ml-1">
                           {h.source === 'ai' ? `AI${nameOf(h.changed_by) ? ` (approved by ${nameOf(h.changed_by)})` : ' (approved)'}` : SOURCE_LABEL[h.source] || h.source}
                         </Badge>
