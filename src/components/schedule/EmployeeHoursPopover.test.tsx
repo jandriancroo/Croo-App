@@ -8,7 +8,7 @@ afterEach(cleanup);
 const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('EmployeeHoursPopover', () => {
-  it('shows min, max, scheduled, the range bar and View profile when set', () => {
+  it('shows the status pill, the range bar and View profile when set, without the min/max/scheduled stat row', () => {
     const onViewProfile = vi.fn();
     wrap(
       <EmployeeHoursPopover
@@ -23,10 +23,10 @@ describe('EmployeeHoursPopover', () => {
       />,
     );
     expect(screen.getByText('Within range')).toBeInTheDocument();
-    expect(screen.getByText('Min / week')).toBeInTheDocument();
-    expect(screen.getByText('Max / week')).toBeInTheDocument();
+    expect(screen.queryByText('Min / week')).not.toBeInTheDocument();
+    expect(screen.queryByText('Max / week')).not.toBeInTheDocument();
     expect(screen.getByTestId('hours-range-bar')).toBeInTheDocument();
-    expect(screen.getByText('7.5 hrs above min · 2.5 hrs under max')).toBeInTheDocument();
+    expect(screen.queryByText(/hrs above min|hrs under max/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('view-profile-link'));
     expect(onViewProfile).toHaveBeenCalledTimes(1);
@@ -65,6 +65,7 @@ describe('EmployeeHoursPopover', () => {
       <EmployeeHoursPopover profileId="u1" name="X" scheduled={10} min={20} max={null} canSetMinMax canViewProfile onViewProfile={() => {}} />,
     );
     expect(screen.getByText('Under min')).toBeInTheDocument();
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('Min 20')).toBeInTheDocument();
+    expect(screen.queryByText(/^Max /)).not.toBeInTheDocument();
   });
 });

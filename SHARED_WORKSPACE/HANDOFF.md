@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship on call (7:45 AM PT)] v3 compact schedule hours card: per-store week totals — STATUS: built + tested on branch ryan/schedule-card-store-totals; no DB change; merge/publish recorded below once done
+- Card = EmployeeHoursPopover (opened by tapping a name on the desktop grid from EmployeeRow). NOT EmployeeProfileDialog.
+- Removed the MIN/WEEK, MAX/WEEK, SCHEDULED stat row and the "x hrs above min · y hrs under max" line. Range bar kept: Min/Max tick labels under it, new "Scheduled N" label above the fill end. Status pill unchanged.
+- New per-store list: one row per store (store name, "this store"/"other store", week total hrs, amber Pending if any of that store's shifts are drafts). No per-store days/times. Colored left edge (blue this store, amber other).
+- Bar, pill and row color use the combined total across stores. Grid row hour line shows "N hrs · 2 stores" only when the person has cross-store time. Pay $ figure and pay/labor math unchanged.
+- Data: reuses the RC-153 CrossLocationFlagsContext (useCrossLocationFlags -> cross_location_shift_flags 0158) already loaded for the visible week only; filtered again to the visible week client-side. 0158 NOT modified. Other-store hours summed with paidShiftHours using THIS store's labor rules (other store's rules are not exposed by 0158). This store's hours = the row's existing calculateTotalHours().
+- Hide this week / View profile unchanged.
+- Tests: ScheduleCardStoreTotals.test.tsx 9. Full suite: only known/pre-existing failures (blogDemoCtas x2, autoDeactivate, dndModeMigration, and crossLocationShiftFlagsMigration suite fails to load PGlite on main too). npm run build OK. tsc 0 errors.
+- Do NOT touch: punch clock, kiosk anon policies, pay math, 0158.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship (7:22 AM PT, reconfirmed 7:24 AM PT)] Cross-store double-booking flag on the schedule — STATUS: built + tested on branch ryan/cross-location-flags; DB 0158 applied; merge/publish recorded below once done
 - DB 0158 supabase/migrations/0158_cross_location_shift_flags.sql (same file in drizzle/migrations/): read-only SECURITY DEFINER function cross_location_shift_flags(_location_id, _start_date, _end_date), search_path public, pg_temp; caller = auth.uid(); requires has_location_access; only employees in that location's user_locations; other-store shifts only from stores in the SAME organization; range max 45 days; returns only user_id, shift_date, other store name, start/end, is_published. EXECUTE revoked from PUBLIC/anon, granted to authenticated. Draft = grid rule (schedule unpublished, or shift new/changed vs published_shifts_snapshot). Undo: SHARED_WORKSPACE/undo/0158_cross_location_shift_flags.down.sql (drops the function).
 - Desktop grid: EmployeeRow day cell shows a hatched flag per other-store shift, e.g. "Mullica Hill 12–6", with amber PENDING when draft. Two taps like time off: 1st = details card (store, "Shift 12:00p – 6:00p", Published/Pending, "Tap again to schedule anyway"), 2nd = Smart Tap. Card stops click/pointer/mouse/touch bubbling (same guard as quick approve).

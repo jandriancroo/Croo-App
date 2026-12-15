@@ -1,0 +1,56 @@
+// v3 schedule hours card: per-store week totals (Ryan, Dec 15 2026).
+// Display only. Other-store shifts come from the read-only cross_location_shift_flags (0158) data the
+// grid already loads for the visible week; hours use the SAME paidShiftHours rule as the row's own hours.
+
+import { paidShiftHours, type MealRules } from "@/utils/shiftUtils";
+import type { CrossLocationFlag } from "@/hooks/useCrossLocationFlags";
+
+export interface OtherStoreTotal {
+  name: string;
+  hours: number;
+  /** True when any of this store's shifts in the week is a draft (unpublished). */
+  pending: boolean;
+}
+
+/** Sum one employee's other-store shifts per store, within [start, end] (the visible week). */
+export function otherStoreWeekTotals(
+  flags: CrossLocationFlag[],
+  userId: string,
+  start: string,
+  end: string,
+  rules: MealRules | null | undefined,
+): OtherStoreTotal[] {
+  const byStore = new Map<string, OtherStoreTotal>();
+  for (const f of flags) {
+    if (f.user_id !== userId) continue;
+    if (start && f.shift_date < start) continue;
+    if (end && f.shift_date > end) continue;
+    const cur = byStore.get(f.location_name) ?? { name: f.location_name, hours: 0, pending: false };
+    cur.hours += paidShiftHours(f.start_time, f.end_time, rules);
+    if (!f.is_published) cur.pending = true;
+    byStore.set(f.location_name, cur);
+  }
+  return [...byStore.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Same draft rule the grid cells use: schedule unpublished, or shift new/changed since the last publish. */
+export function isGridShiftDraft(
+  shift: any,
+  isPublished: boolean,
+  publishedSnapshot: any[] | null | undefined,
+): boolean {
+  if (!isPublished) return true;
+  if (!publishedSnapshot || publishedSnapshot.length === 0) return false;
+  const snap = publishedSnapshot.find((s: any) => s.id === shift.id);
+  if (!snap) return true;
+  return (
+    snap.user_id !== shift.user_id ||
+    snap.start_time !== shift.start_time ||
+    snap.end_time !== shift.end_time ||
+    snap.template_id !== shift.template_id ||
+    snap.shift_date !== shift.shift_date ||
+    snap.day_of_week !== shift.day_of_week
+  );
+}
+
+export const round1 = (n: number) => Math.round(n * 10) / 10;
