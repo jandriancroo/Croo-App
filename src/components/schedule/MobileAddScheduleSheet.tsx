@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { ChevronLeft, ChevronRight, Trash2, Check, Eye, CalendarOff, Clock, AlertTriangle, Plus, X as XIcon, Sparkles, MapPin } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Trash2, Check, Eye, CalendarOff, Clock, AlertTriangle, Plus, X as XIcon, Sparkles, MapPin } from 'lucide-react';
 import { ensureDraftSchedule } from '@/lib/scheduleActions';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -23,6 +23,11 @@ import { QuickReview, QuickReviewPill, QuickReviewFooter } from './QuickReviewSt
 import { SchedulePopupErrorBoundary } from './SchedulePopupErrorBoundary';
 import { ConflictWarningDialog } from './ConflictWarningDialog';
 import { useCrossLocationFlags, crossLocationConflicts } from '@/hooks/useCrossLocationFlags';
+import { otherStoreWeekTotals } from '@/lib/scheduleStoreTotals';
+import { pickerBadge, thisStoreBadgeText, otherOnlyBadgeParts, type PickerBadge } from '@/lib/pickerBadge';
+import { EmployeeHoursPopover, type StoreTotalRow } from './EmployeeHoursPopover';
+import { normalizeHours } from '@/lib/scheduleMinMaxHours';
+import { ROLE_DISPLAY_NAMES, useUserRole, type AppRole } from '@/hooks/useUserRole';
 import { isTemporaryAvailabilityRequest } from '@/lib/temporaryAvailability';
 import {
   chipLabels,
@@ -40,6 +45,8 @@ interface Profile {
   profile_photo_url: string | null;
   role?: string | null;
   weekly_availability?: WeeklyAvailability | null;
+  min_weekly_hours?: number | string | null;
+  max_weekly_hours?: number | string | null;
 }
 
 const ROLE_GROUPS: { key: string; label: string; roles: string[] }[] = [
@@ -65,14 +72,81 @@ function groupProfilesByRole(profiles: Profile[]) {
   })).filter(g => g.members.length > 0);
 }
 
-function ProfileSelectItem({ p, count }: { p: Profile; count: number }) {
+/** RC-165: what the picker row needs to draw its badge / other-store text / chevron. */
+interface PickerRowInfo {
+  badge: PickerBadge;
+  card: PickerCardData;
+}
+
+interface PickerCardData {
+  scheduled: number;
+  min: number | null;
+  max: number | null;
+  storeTotals: StoreTotalRow[];
+}
+
+function ProfileSelectItem({ p, count, info, onOpenCard }: {
+  p: Profile;
+  count: number;
+  /** RC-165 cross-store info. Omitted = old count-only badge. */
+  info?: PickerRowInfo;
+  onOpenCard?: (p: Profile, anchor: HTMLElement) => void;
+}) {
+  const badge = info?.badge;
+  const state = badge?.state;
+  const other = badge && state === 'otherOnly' ? otherOnlyBadgeParts(badge.otherStores) : null;
+  const chevron = badge?.showChevron && onOpenCard ? (
+    <button
+      type="button"
+      aria-label="Show other store hours"
+      data-testid="picker-cross-store-chevron"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 -mr-1 not-italic"
+      // Keep the tap on the chevron: never pick the employee, never select in the Radix Select.
+      // Opens on pointerdown for mouse and touch alike; click (detail 0) covers keyboard Enter/Space.
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpenCard(p, e.currentTarget);
+      }}
+      onPointerUp={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.detail === 0) onOpenCard(p, e.currentTarget);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      }}
+    >
+      <ChevronDown className="h-3.5 w-3.5" strokeWidth={2.75} aria-hidden />
+    </button>
+  ) : null;
+
   return (
-    <SelectItem value={p.id}>
-      <span className="flex items-center justify-between gap-2 w-full">
+    <SelectItem
+      value={p.id}
+      className={cn(state === 'otherOnly' && 'bg-sky-500/[0.08]')}
+      data-picker-state={state}
+    >
+      <span className="flex items-center justify-between gap-2 w-full min-w-0">
         <span className="truncate">{p.nickname || p.full_name}</span>
-        {count > 0 && (
+        {!badge && count > 0 && (
           <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold leading-none shrink-0">
             {count}
+          </span>
+        )}
+        {badge && (state === 'thisStore' || state === 'both') && (
+          <span className="inline-flex items-center h-[22px] pl-2 pr-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold leading-none shrink-0 whitespace-nowrap" data-testid="picker-this-store-badge">
+            {thisStoreBadgeText(badge.thisCount, badge.thisHours)}
+            {state === 'both' && chevron}
+          </span>
+        )}
+        {badge && other && (
+          <span className="inline-flex items-center min-w-0 max-w-[65%] text-[11px] italic text-muted-foreground whitespace-nowrap" data-testid="picker-other-only">
+            <span className="shrink-0">{other.prefix}</span>
+            <span className="truncate min-w-0">{other.name}</span>
+            <span className="shrink-0">{other.suffix}{other.hours}</span>
+            {chevron}
           </span>
         )}
       </span>
@@ -330,6 +404,59 @@ export function MobileAddScheduleSheet({
     return out;
   }, [shifts, weekDraft, empUserId, weekDays]);
 
+  // RC-165: cross-store picker rows. Reuses the cross-store flags this sheet already loads for the
+  // visible week (above) and otherStoreWeekTotals; no new query. Display only.
+  const { canApproveRequests } = useUserRole();
+  const [pickerCardUserId, setPickerCardUserId] = useState<string | null>(null);
+  const pickerInfoByUser = useMemo(() => {
+    const weekStartStr = format(mondayStart, 'yyyy-MM-dd');
+    const weekEndStr = format(addDays(mondayStart, 6), 'yyyy-MM-dd');
+    const weekDayStrs = weekDays.map(d => format(d, 'yyyy-MM-dd'));
+    const out: Record<string, PickerRowInfo> = {};
+    for (const p of profiles) {
+      const mine = shifts.filter((sh: any) =>
+        sh.user_id === p.id && !sh.is_time_off && !sh.is_phantom &&
+        sh.shift_date >= weekStartStr && sh.shift_date <= weekEndStr);
+      const ids = new Set(mine.map((sh: any, i) => sh.id ?? (sh.shift_date + ':' + sh.start_time + ':' + i)));
+      let count = ids.size;
+      let hours = mine.reduce((t, sh: any) => t + hoursBetween(sh.start_time, sh.end_time), 0);
+      // Same rule as the old count badge: the selected person's in-progress drafts count too.
+      if (p.id === empUserId) {
+        const days = new Set(mine.map(sh => sh.shift_date));
+        Object.entries(weekDraft).forEach(([i, v]) => {
+          if (!v) return;
+          const ds = weekDayStrs[parseInt(i)];
+          if (!days.has(ds)) {
+            count += 1;
+            hours += hoursBetween(v.start, v.end);
+          }
+        });
+      }
+      const others = otherStoreWeekTotals(crossLocationFlags, p.id, weekStartStr, weekEndStr, laborRules);
+      const badge = pickerBadge(count, hours, others);
+      const thisHours = Math.round(hours * 10) / 10;
+      const otherHours = others.reduce((t, o) => t + o.hours, 0);
+      out[p.id] = {
+        badge,
+        card: {
+          scheduled: Math.round((thisHours + otherHours) * 10) / 10,
+          min: normalizeHours((p as any).min_weekly_hours),
+          max: normalizeHours((p as any).max_weekly_hours),
+          storeTotals: [
+            { name: 'This store', kind: 'this', hours: thisHours, pending: false },
+            ...others.map((o): StoreTotalRow => ({ name: o.name, kind: 'other', hours: Math.round(o.hours * 10) / 10, pending: o.pending })),
+          ],
+        },
+      };
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profiles, shifts, weekDraft, empUserId, weekDays, mondayStart, crossLocationFlags, laborRules]);
+
+  const openPickerCard = (p: Profile) => setPickerCardUserId(p.id);
+  const pickerCardProfile = pickerCardUserId ? profiles.find(p => p.id === pickerCardUserId) : undefined;
+  const pickerCardInfo = pickerCardUserId ? pickerInfoByUser[pickerCardUserId] : undefined;
+
   const totalWeekHours = useMemo(() => {
     let h = 0;
     // existing shifts not overridden
@@ -568,7 +695,7 @@ export function MobileAddScheduleSheet({
                     {groupProfilesByRole(profiles).map(g => (
                       <SelectGroup key={g.key}>
                         <RoleGroupLabel group={g} />
-                        {g.members.map(p => <ProfileSelectItem key={p.id} p={p} count={shiftCountByUser[p.id] || 0} />)}
+                        {g.members.map(p => <ProfileSelectItem key={p.id} p={p} count={shiftCountByUser[p.id] || 0} info={pickerInfoByUser[p.id]} onOpenCard={openPickerCard} />)}
                       </SelectGroup>
                     ))}
 
@@ -674,7 +801,7 @@ export function MobileAddScheduleSheet({
                     {groupProfilesByRole(profiles).map(g => (
                       <SelectGroup key={g.key}>
                         <RoleGroupLabel group={g} />
-                        {g.members.map(p => <ProfileSelectItem key={p.id} p={p} count={shiftCountByUser[p.id] || 0} />)}
+                        {g.members.map(p => <ProfileSelectItem key={p.id} p={p} count={shiftCountByUser[p.id] || 0} info={pickerInfoByUser[p.id]} onOpenCard={openPickerCard} />)}
                       </SelectGroup>
                     ))}
 
@@ -1368,6 +1495,41 @@ export function MobileAddScheduleSheet({
               <Button onClick={() => setAvailPreviewRequest(null)} className="w-full">Close</Button>
             </DialogFooter>
           </div>
+        </DialogContent>
+      </Dialog>
+      {/* RC-165: per-person hours card from the picker chevron. Same EmployeeHoursPopover as desktop,
+          with the current store's row and the this/other tags hidden (mobile picker only). */}
+      <Dialog open={!!pickerCardProfile && !!pickerCardInfo} onOpenChange={(o) => { if (!o) setPickerCardUserId(null); }}>
+        <DialogContent
+          className="w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl p-4"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          data-testid="picker-hours-card"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>{pickerCardProfile ? (pickerCardProfile.nickname || pickerCardProfile.full_name) : ''} hours</DialogTitle>
+          </DialogHeader>
+          {pickerCardProfile && pickerCardInfo && (
+            <EmployeeHoursPopover
+              profileId={pickerCardProfile.id}
+              name={(() => {
+                const n = pickerCardProfile.nickname || pickerCardProfile.full_name || '';
+                const parts = n.split(' ');
+                return parts.length > 1 ? parts[0] + ' ' + parts[parts.length - 1].charAt(0) + '.' : n;
+              })()}
+              roleLabel={pickerCardProfile.role ? (ROLE_DISPLAY_NAMES[pickerCardProfile.role as AppRole] ?? null) : null}
+              photoUrl={pickerCardProfile.profile_photo_url}
+              scheduled={pickerCardInfo.card.scheduled}
+              min={pickerCardInfo.card.min}
+              max={pickerCardInfo.card.max}
+              storeTotals={pickerCardInfo.card.storeTotals}
+              hideCurrentStore
+              hideKindTag
+              canSetMinMax={canApproveRequests}
+              canViewProfile={false}
+              onViewProfile={() => {}}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </>
