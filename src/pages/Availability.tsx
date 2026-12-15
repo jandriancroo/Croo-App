@@ -211,6 +211,7 @@ export default function Availability() {
                               formatRequestedDate={data.formatRequestedDate}
                               canReview={data.canReview(request.id)}
                               reviewHint={data.reviewBlockedHint(request.id)}
+                              storeLabel={data.storeLabelFor(request)}
                               onSetStatus={(id, status) => {
                                 data.setSelectedRequest(id);
                                 data.setEditStatus(status);
@@ -268,6 +269,7 @@ export default function Availability() {
                             formatRequestedDate={data.formatRequestedDate}
                             canReview={data.canReview(request.id)}
                             reviewHint={data.reviewBlockedHint(request.id)}
+                            storeLabel={data.storeLabelFor(request)}
                             onSetStatus={(id, status) => {
                               data.setSelectedRequest(id);
                               data.setEditStatus(status);

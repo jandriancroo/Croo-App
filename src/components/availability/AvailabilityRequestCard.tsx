@@ -34,6 +34,8 @@ interface AvailabilityRequestCardProps {
   canReview?: boolean;
   /** Plain hint shown when canReview is false, e.g. "Needs approval from an admin". */
   reviewHint?: string | null;
+  /** RC-147: "Submitted at Sewell" when the request came from another of the person's stores. */
+  storeLabel?: string | null;
 }
 
 export function AvailabilityRequestCard({
@@ -49,6 +51,7 @@ export function AvailabilityRequestCard({
   onDelete,
   canReview = true,
   reviewHint = null,
+  storeLabel = null,
 }: AvailabilityRequestCardProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const { formatStore } = useLocationTimezone(); // store-time display (was hard-coded Pacific)
@@ -136,6 +139,10 @@ export function AvailabilityRequestCard({
     ) : null
   );
 
+  const StoreLine = storeLabel ? (
+    <div className="text-[11px] text-muted-foreground italic truncate" data-testid="request-store-label">{storeLabel}</div>
+  ) : null;
+
   const NoteCell = noteText ? (
     noteIsLong ? (
       <button
@@ -173,6 +180,7 @@ export function AvailabilityRequestCard({
           <div className="font-medium truncate">
             {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
           </div>
+          {StoreLine}
           <div className="mt-1">
             <div className="text-xs text-muted-foreground font-medium">
               {formatDayOfWeek(request)}
@@ -208,8 +216,11 @@ export function AvailabilityRequestCard({
         {/* Tablet+ layout */}
         <div className="hidden md:flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0 flex flex-row items-center gap-4">
-            <div className="font-medium truncate w-32 lg:w-48 shrink-0">
-              {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
+            <div className="w-32 lg:w-48 shrink-0 min-w-0">
+              <div className="font-medium truncate">
+                {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
+              </div>
+              {StoreLine}
             </div>
             <div className="font-semibold text-primary w-56 lg:w-72 shrink-0">
               <div className="text-xs text-muted-foreground font-medium mb-0.5">

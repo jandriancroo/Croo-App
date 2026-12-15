@@ -16,6 +16,14 @@ import {
 } from "@/lib/availabilityReviewChain";
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
 import {
+  fetchTimeOffStoreInfo,
+  fetchStoreUserIds,
+  chunk,
+  mergeById,
+  submittedAtLabel,
+  type TimeOffStoreInfoMap,
+} from "@/lib/multiStoreTimeOff";
+import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from "@/utils/timezoneUtils";
@@ -29,6 +37,8 @@ const fmtDateTZ = (dateStr: string, pattern: string, tz: string): string => {
 export interface AvailabilityRequest {
   id: string;
   user_id: string;
+  /** Store the request was submitted from (RC-147: it can be another of the person's stores). */
+  location_id?: string | null;
   request_type: string;
   time_scope: string;
   start_date: string;
@@ -55,12 +65,14 @@ export interface AvailabilityRequest {
 export function useAvailabilityData() {
   const { user } = useAuth();
   const { canApproveRequests, loading: roleLoading } = useUserRole();
-  const { currentLocation } = useAppLocation();
+  const { currentLocation, locations: myLocations } = useAppLocation();
   const { timezone: TZ } = useLocationTimezone();
   const fmtDate = (dateStr: string, pattern: string) => fmtDateTZ(dateStr, pattern, TZ);
   const { canViewSickTime } = useRolePermissions();
 
   const [requests, setRequests] = useState<AvailabilityRequest[]>([]);
+  // RC-147: submitted-from store names, decision store and blackouts (0163). Empty until loaded / if not applied.
+  const [storeInfo, setStoreInfo] = useState<TimeOffStoreInfoMap>({});
   // Bumped after each load so review permissions refresh with the list.
   const [reviewRefresh, setReviewRefresh] = useState(0);
   const [myPtoBalance, setMyPtoBalance] = useState(0);
@@ -156,8 +168,38 @@ export function useAvailabilityData() {
           .order("created_at", { ascending: false });
 
         if (requestsError) throw requestsError;
-        setRequests(requestsData || []);
+
+        // RC-147: also requests this store's people submitted at their OTHER stores. The database (0162
+        // SELECT policy, same org) decides which of those this manager may see; before 0162 is applied it
+        // only returns stores the manager already has access to. Any error here keeps the single-store list.
+        let rows = (requestsData || []) as AvailabilityRequest[];
+        try {
+          const storeUserIds = await fetchStoreUserIds(currentLocation.id);
+          const extra: AvailabilityRequest[] = [];
+          for (const part of chunk(storeUserIds)) {
+            const { data: crossData, error: crossError } = await supabase
+              .from("availability_requests")
+              .select(`
+                *,
+                profiles!availability_requests_user_id_fkey(full_name, nickname, profile_photo_url),
+                editor:profiles!availability_requests_edited_by_fkey(full_name)
+              `)
+              .in("user_id", part)
+              .neq("location_id", currentLocation.id)
+              .order("created_at", { ascending: false });
+            if (!crossError && crossData) extra.push(...(crossData as AvailabilityRequest[]));
+          }
+          if (extra.length > 0) {
+            rows = mergeById(rows, extra).sort(
+              (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+            );
+          }
+        } catch (crossErr) {
+          console.warn("Cross-store time-off requests unavailable:", crossErr);
+        }
+        setRequests(rows);
         setReviewRefresh((n) => n + 1);
+        fetchTimeOffStoreInfo(rows.map((r) => r.id)).then((info) => setStoreInfo(info ?? {}));
       } else {
         const { data: requestsData, error: requestsError } = await supabase
           .from("availability_requests")
@@ -171,6 +213,7 @@ export function useAvailabilityData() {
 
         if (requestsError) throw requestsError;
         setRequests(requestsData || []);
+        fetchTimeOffStoreInfo((requestsData || []).map((r: { id: string }) => r.id)).then((info) => setStoreInfo(info ?? {}));
 
         const currentYear = new Date().getFullYear();
         const { data: ptoData } = await supabase
@@ -428,6 +471,13 @@ export function useAvailabilityData() {
 
   const sortedWeekKeys = Object.keys(groupedByWeek).sort();
 
+  /** "Submitted at Sewell" for a request from another of the person's stores; null for this store. */
+  const storeLabelFor = (request: AvailabilityRequest) =>
+    submittedAtLabel(request.location_id, currentLocation?.id, {
+      serverName: storeInfo[request.id]?.submittedLocationName,
+      myLocations,
+    });
+
   return {
     user,
     canApproveRequests,
@@ -483,6 +533,9 @@ export function useAvailabilityData() {
     getWeekLabel,
     // Refetch
     fetchData,
+    // RC-147 multi-store
+    storeInfo,
+    storeLabelFor,
     // Approval chain
     canReview,
     reviewBlockedHint,
