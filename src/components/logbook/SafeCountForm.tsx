@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AlertCircle, CheckCircle2, ArrowUp, ArrowDown, Sun, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { COIN_ROLLS } from "@/lib/coinRolls";
 
 const DEFAULT_SAFE_TARGET = 300; // $300 default target for safe
 
@@ -19,10 +20,8 @@ interface Denomination {
 }
 
 const DENOMINATIONS: Denomination[] = [
-  { name: "Penny", value: 1, pluralName: "Pennies", icon: "¢", rollCount: 50, rollValue: 50 },
-  { name: "Nickel", value: 5, pluralName: "Nickels", icon: "5¢", rollCount: 40, rollValue: 200 },
-  { name: "Dime", value: 10, pluralName: "Dimes", icon: "10¢", rollCount: 50, rollValue: 500 },
-  { name: "Quarter", value: 25, pluralName: "Quarters", icon: "25¢", rollCount: 40, rollValue: 1000 },
+  // Coin + roll values come from the shared list (also used by Drawer Count).
+  ...COIN_ROLLS.map((c) => ({ ...c })),
   { name: "$1 Bill", value: 100, pluralName: "$1 Bills", icon: "$1" },
   { name: "$5 Bill", value: 500, pluralName: "$5 Bills", icon: "$5" },
   { name: "$10 Bill", value: 1000, pluralName: "$10 Bills", icon: "$10" },
