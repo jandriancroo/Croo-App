@@ -19,12 +19,23 @@ import { AvailabilityRequestCard } from "@/components/availability/AvailabilityR
 import { AvailabilityDialogs } from "@/components/availability/AvailabilityDialogs";
 import { AvailabilityCalendarView, expandDates } from "@/components/availability/AvailabilityCalendarView";
 import { useAvailabilityData } from "@/hooks/useAvailabilityData";
+import { useBlackoutApprovalGuard } from "@/components/availability/BlackoutApproveDialog";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { storeToday, countStatus } from "@/hooks/usePageStatus";
 
 import { DuoPage } from '@/components/duo/DuoPage';
 export default function Availability() {
   const data = useAvailabilityData();
+  // RC-147: warn (not block) before approving a request that hits a blackout at any of the person's stores.
+  const { confirmApprove, blackoutDialog } = useBlackoutApprovalGuard();
+  const handleSetStatus = async (id: string, status: string) => {
+    if (status === "approved") {
+      const request = data.requests.find((r) => r.id === id);
+      if (request && !(await confirmApprove(request))) return;
+    }
+    data.setSelectedRequest(id);
+    data.setEditStatus(status);
+  };
   const activeRequests = data.requests.filter((r) => r.status !== "withdrawn");
   const { timezone } = useLocationTimezone();
   const today = storeToday(timezone);
@@ -211,10 +222,9 @@ export default function Availability() {
                               formatRequestedDate={data.formatRequestedDate}
                               canReview={data.canReview(request.id)}
                               reviewHint={data.reviewBlockedHint(request.id)}
-                              onSetStatus={(id, status) => {
-                                data.setSelectedRequest(id);
-                                data.setEditStatus(status);
-                              }}
+                              storeLabel={data.storeLabelFor(request)}
+                              decisionLabel={data.decisionLabelFor(request)}
+                              onSetStatus={handleSetStatus}
                               onEdit={data.openEditDialog}
                               onEmployeeEdit={data.openEmployeeEditDialog}
                               onDelete={data.openDeleteDialog}
@@ -268,10 +278,9 @@ export default function Availability() {
                             formatRequestedDate={data.formatRequestedDate}
                             canReview={data.canReview(request.id)}
                             reviewHint={data.reviewBlockedHint(request.id)}
-                            onSetStatus={(id, status) => {
-                              data.setSelectedRequest(id);
-                              data.setEditStatus(status);
-                            }}
+                            storeLabel={data.storeLabelFor(request)}
+                            decisionLabel={data.decisionLabelFor(request)}
+                            onSetStatus={handleSetStatus}
                             onEdit={data.openEditDialog}
                             onEmployeeEdit={data.openEmployeeEditDialog}
                             onDelete={data.openDeleteDialog}
@@ -328,6 +337,8 @@ export default function Availability() {
           setEmployeeEditNotes={data.setEmployeeEditNotes}
           handleEmployeeEditRequest={data.handleEmployeeEditRequest}
         />
+
+        {blackoutDialog}
 
         <RequestAvailabilityDialog
           open={data.requestDialogOpen}

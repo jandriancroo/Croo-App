@@ -26,6 +26,9 @@ import {
   reviewChainErrorMessage,
 } from "@/lib/availabilityReviewChain";
 import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
+import { useLocation } from "@/hooks/useLocation";
+import { fetchTimeOffStoreInfo, submittedAtLabel } from "@/lib/multiStoreTimeOff";
+import { blackoutLines, findBlackoutConflicts, type BlackoutHit } from "@/lib/timeOffBlackouts";
 
 export type QuickReviewVariant = "desktop" | "mobile";
 
@@ -39,6 +42,11 @@ export interface QuickReviewStatusProps {
   disabled?: boolean;
   /** Extra classes for the pill wrapper (e.g. ml-auto on desktop). */
   className?: string;
+  /** RC-147: store the request was submitted from; a different store than the one viewed gets a label. */
+  locationId?: string | null;
+  /** RC-147 blackout check fallback (this store's blackout dates) needs the request's dates. */
+  startDate?: string | null;
+  endDate?: string | null;
 }
 
 const DESKTOP_PILL = "text-xs font-medium px-2 py-0.5 rounded-full";
@@ -82,8 +90,13 @@ interface QuickReviewState {
   byline: string | null;
   showButtons: boolean;
   saving: boolean;
-  decide: (next: ReviewDecision) => void;
+  decide: (next: ReviewDecision, force?: boolean) => void;
+  /** RC-147: blackout dates found when Approve was tapped; the approver must confirm or cancel. */
+  blackoutHits: BlackoutHit[] | null;
+  cancelBlackout: () => void;
   className?: string;
+  /** RC-147: "Submitted at Sewell" for a request from another of the person's stores. */
+  storeLine: string | null;
 }
 const QuickReviewContext = createContext<QuickReviewState | null>(null);
 
@@ -92,9 +105,9 @@ const QuickReviewContext = createContext<QuickReviewState | null>(null);
  * <QuickReviewFooter/> at the bottom of the card (buttons / approver line).
  */
 export function QuickReview({
-  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, children,
+  requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, startDate, endDate, children,
 }: QuickReviewStatusProps & { children: ReactNode }) {
-  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className });
+  const state = useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled, className, locationId, startDate, endDate });
   return <QuickReviewContext.Provider value={state}>{children}</QuickReviewContext.Provider>;
 }
 
@@ -108,6 +121,13 @@ export function QuickReviewPill({ className }: { className?: string }) {
     <span className={cn(DESKTOP_PILL, DESKTOP_TONE[s.shown] ?? DESKTOP_TONE.pending)} data-quick-review-pill>{text}</span>
   );
   return <span className={cn("inline-flex", className ?? s.className)}>{pill}</span>;
+}
+
+/** RC-147: "Submitted at <Store>" line; renders nothing for this store's own requests. */
+export function QuickReviewStoreLine({ className }: { className?: string }) {
+  const s = useContext(QuickReviewContext);
+  if (!s || !s.storeLine) return null;
+  return <div className={cn("text-xs text-muted-foreground italic", className)} data-quick-review-store>{s.storeLine}</div>;
 }
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -129,7 +149,20 @@ export function QuickReviewFooter() {
       {s.byline && (
         <div className="text-[11px] text-muted-foreground" data-quick-review-byline>{s.byline}</div>
       )}
-      {s.showButtons && (
+      {s.showButtons && s.blackoutHits && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 px-3 py-2 text-xs text-amber-800 dark:text-amber-300 space-y-1"
+          data-quick-review-blackout {...STOP_CELL_TAP}>
+          <div className="font-medium">Blackout date. You can still approve it.</div>
+          {blackoutLines(s.blackoutHits).map((line) => <div key={line}>{line}</div>)}
+          <div className="flex gap-2 pt-1">
+            <button type="button" disabled={s.saving} onClick={() => s.decide("approved", true)}
+              className={cn(ACTION_BTN, "bg-green-600 hover:bg-green-700 active:bg-green-800 py-1.5")}>Approve anyway</button>
+            <button type="button" disabled={s.saving} onClick={s.cancelBlackout}
+              className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-semibold text-foreground">Cancel</button>
+          </div>
+        </div>
+      )}
+      {s.showButtons && !s.blackoutHits && (
         // The desktop card is portaled, but React events still bubble up to the schedule cell, whose
         // tap handler / Smart Tap trigger would treat this click as the cell's "second tap".
         <div className="pt-3 border-t border-border flex items-center gap-2" data-quick-review-actions {...STOP_CELL_TAP}>
@@ -147,12 +180,15 @@ export function QuickReviewFooter() {
   );
 }
 
-function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className }: QuickReviewStatusProps): QuickReviewState {
+function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, variant, disabled = false, className, locationId, startDate, endDate }: QuickReviewStatusProps): QuickReviewState {
   const { canApproveRequests } = useUserRole();
+  const { currentLocation, locations: myLocations } = useLocation();
+  const fromOtherStore = !!locationId && !!currentLocation?.id && locationId !== currentLocation.id;
   const { timezone } = useLocationTimezone();
   const queryClient = useQueryClient();
   const [decision, setDecision] = useState<{ status: ReviewDecision; by: string | null; at: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [blackoutHits, setBlackoutHits] = useState<BlackoutHit[] | null>(null);
   const decidedRef = useRef(false);
 
   const shown = decision?.status ?? status ?? "";
@@ -188,11 +224,26 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const decide = async (next: ReviewDecision) => {
+  const decide = async (next: ReviewDecision, force = false) => {
     if (!requestId || saving) return;
     setSaving(true);
+    // RC-147: warn (never block) when any of the person's stores has a blackout in the request.
+    if (next === "approved" && !force) {
+      const hits = await findBlackoutConflicts(
+        { id: requestId, start_date: startDate, end_date: endDate },
+        currentLocation ? { id: currentLocation.id, name: currentLocation.name } : null,
+      );
+      if (hits.length > 0) {
+        setBlackoutHits(hits);
+        setSaving(false);
+        return;
+      }
+    }
+    setBlackoutHits(null);
     try {
-      const reviewerId = await reviewAvailabilityRequest(requestId, next);
+      // RC-147: records the store this manager is in (0163); the server checks they can access it.
+      const reviewerId = await reviewAvailabilityRequest(requestId, next, { decisionLocationId: currentLocation?.id ?? null });
+      queryClient.invalidateQueries({ queryKey: ["time-off-store-info", requestId] });
       decidedRef.current = true;
       setDecision({ status: next, by: reviewerId ?? null, at: new Date().toISOString() });
       toast.success("Request " + next);
@@ -208,13 +259,33 @@ function useQuickReviewState({ requestId, status, reviewedBy, reviewedAt, varian
   // Desktop only ever showed Pending / Approved pills; keep that for other statuses.
   const showPill = variant === "mobile" || isPending || isDecided;
 
+  // RC-147 store names (0163 time_off_request_store_info). Only asked when needed; null = not available.
+  const { data: storeInfo } = useQuery({
+    queryKey: ["time-off-store-info", requestId],
+    queryFn: () => fetchTimeOffStoreInfo([requestId!]),
+    enabled: !disabled && !!requestId && (fromOtherStore || isDecided),
+    staleTime: 60 * 1000,
+  });
+  const info = requestId ? storeInfo?.[requestId] : undefined;
+  const storeLine = disabled ? null : submittedAtLabel(locationId, currentLocation?.id, {
+    serverName: info?.submittedLocationName,
+    myLocations,
+  });
+
+  const storeInfoForByline = info;
+
   let byline: string | null = null;
   if (isDecided && reviewedWhen) {
     const when = DateTime.fromISO(reviewedWhen, { zone: "utc" }).setZone(timezone || "America/Los_Angeles");
     const name = shortReviewerName(reviewerName);
     const verb = shown === "approved" ? "Approved" : "Denied";
-    if (when.isValid) byline = verb + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
+    // RC-147: "Approved at Sewell by Desiree M · Dec 14" once the decision store is known (0162/0163 audit).
+    const decidedAt = storeInfoForByline?.decidedAction === shown ? storeInfoForByline.decisionLocationName : null;
+    if (when.isValid) byline = verb + (decidedAt ? " at " + decidedAt : "") + (name ? " by " + name : "") + " · " + when.toFormat("MMM d");
   }
 
-  return { variant, shown, showPill, byline, showButtons, saving, decide, className };
+  return {
+    variant, shown, showPill, byline, showButtons, saving, decide, className, storeLine,
+    blackoutHits, cancelBlackout: () => setBlackoutHits(null),
+  };
 }

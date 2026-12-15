@@ -6,6 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { differenceInHours, parseISO, format } from "date-fns";
@@ -34,6 +44,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   const [submitting, setSubmitting] = useState(false);
   const [blackoutDates, setBlackoutDates] = useState<string[]>([]);
   const [hasBlackoutWarning, setHasBlackoutWarning] = useState(false);
+  // RC-147 (Jordan, Dec 15): paid time off belongs to the PERSON; this only makes the store link explicit
+  // at submit. It does not change where any balance lives or how paid time off is counted.
+  const [confirmPaidOpen, setConfirmPaidOpen] = useState(false);
 
   // Time-off cutoff settings
   const [cutoffEnabled, setCutoffEnabled] = useState(false);
@@ -153,16 +166,30 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   })();
   const isPastCutoff = !!cutoffInfo?.isPast;
 
-  const handleSubmit = async () => {
+  const validate = () => {
     if (!startDate) {
       toast.error("Please select a start date");
-      return;
+      return false;
     }
-
     if (timeScope === "multi_day" && !endDate) {
       toast.error("Please select an end date");
+      return false;
+    }
+    return true;
+  };
+
+  /** Submit button: paid requests confirm the store first; unpaid submit straight away (unchanged). */
+  const handleSubmitClick = () => {
+    if (!validate()) return;
+    if (requestType === "paid") {
+      setConfirmPaidOpen(true);
       return;
     }
+    handleSubmit();
+  };
+
+  const handleSubmit = async () => {
+    if (!validate()) return;
 
     // Store dates as user entered them - don't reorder
     setSubmitting(true);
@@ -352,11 +379,33 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={submitting}>
+          <Button onClick={handleSubmitClick} disabled={submitting}>
             {submitting ? "Submitting..." : "Submit Request"}
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <AlertDialog open={confirmPaidOpen} onOpenChange={setConfirmPaidOpen}>
+        <AlertDialogContent data-testid="paid-store-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm paid time off</AlertDialogTitle>
+            <AlertDialogDescription>
+              You're requesting paid time off from {currentLocation?.name || "this store"}. Approve submitting this request to this location?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmPaidOpen(false);
+                handleSubmit();
+              }}
+            >
+              Submit
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

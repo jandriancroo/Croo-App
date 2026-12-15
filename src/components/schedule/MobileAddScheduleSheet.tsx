@@ -19,7 +19,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { MobileDayPreviewSheet } from './MobileDayPreviewSheet';
 import { AvailabilityRequest } from '@/hooks/useScheduleData';
-import { QuickReview, QuickReviewPill, QuickReviewFooter } from './QuickReviewStatus';
+import { QuickReview, QuickReviewPill, QuickReviewFooter, QuickReviewStoreLine } from './QuickReviewStatus';
 import { SchedulePopupErrorBoundary } from './SchedulePopupErrorBoundary';
 import { ConflictWarningDialog } from './ConflictWarningDialog';
 import { useCrossLocationFlags, crossLocationConflicts } from '@/hooks/useCrossLocationFlags';
@@ -1411,6 +1411,9 @@ export function MobileAddScheduleSheet({
             reviewedAt={(availPreviewRequest as { reviewed_at?: string | null }).reviewed_at}
             variant="mobile"
             disabled={isTemporaryAvailabilityRequest(availPreviewRequest)}
+            locationId={(availPreviewRequest as { location_id?: string | null }).location_id}
+            startDate={availPreviewRequest.start_date}
+            endDate={availPreviewRequest.end_date}
           >
             <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
               {/* Status badge */}
@@ -1421,6 +1424,7 @@ export function MobileAddScheduleSheet({
                   {availPreviewRequest.request_type === 'time_off' ? 'Time off' : 'Availability'}
                 </span>
               </div>
+              {!isTemporaryAvailabilityRequest(availPreviewRequest) && <QuickReviewStoreLine />}
 
               {/* When */}
               <div className="space-y-2">
