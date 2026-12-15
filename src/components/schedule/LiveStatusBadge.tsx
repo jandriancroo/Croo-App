@@ -25,12 +25,23 @@ interface LiveStatusBadgeProps {
 
 export function LiveStatusBadge(props: LiveStatusBadgeProps) {
   return (
-    <div className="flex items-center gap-2">
-      <ScheduleUndoButton scheduleId={props.scheduleId} isPublished={props.isPublished} version={props.shiftsVersion} onChanged={props.onRestored} />
+    <div className="flex items-start gap-2">
+      <ScheduleUndoButton
+        scheduleId={props.scheduleId}
+        isPublished={props.isPublished}
+        version={props.shiftsVersion}
+        onChanged={props.onRestored}
+        className="h-[46px] w-[46px] rounded-lg border border-border"
+      />
       <StatusControl {...props} />
     </div>
   );
 }
+
+/** Desktop toolbar controls match the week back/forward nav pill: 40px arrows + py-0.5 + 1px border = 46px, 12px radius. */
+const TOOLBAR_BTN = "h-[46px] rounded-lg";
+/** Status text on its own line under Post / Update / Live: right-aligned, small, gray. */
+const STATUS_LINE = "mt-1.5 text-right text-[10px] leading-none text-muted-foreground whitespace-nowrap hidden md:inline";
 
 function StatusControl({ 
   isPublished, 
@@ -68,10 +79,11 @@ function StatusControl({
     // If it was withdrawn, show who did it
     if (statusInfo && lastStatusAction === 'withdrawn') {
       return (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col items-end">
+          <SchedulePostButton approval={approval} onPost={onGoLive} isPublishing={isPublishing} onChanged={onRestored} className={TOOLBAR_BTN} />
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="text-xs text-muted-foreground hidden md:inline">
+              <span className={STATUS_LINE}>
                 Withdrawn by {statusInfo.byName}
               </span>
             </TooltipTrigger>
@@ -79,37 +91,24 @@ function StatusControl({
               <p>{statusInfo.actionLabel} {statusInfo.timeAgo}</p>
             </TooltipContent>
           </Tooltip>
-          <SchedulePostButton approval={approval} onPost={onGoLive} isPublishing={isPublishing} onChanged={onRestored} />
         </div>
       );
     }
     
     return (
-      <SchedulePostButton approval={approval} onPost={onGoLive} isPublishing={isPublishing} onChanged={onRestored} />
+      <SchedulePostButton approval={approval} onPost={onGoLive} isPublishing={isPublishing} onChanged={onRestored} className={TOOLBAR_BTN} />
     );
   }
 
   // State 2: Published with pending changes - show "Update" button
   if (hasPendingChanges) {
     return (
-      <div className="flex items-center gap-2">
-        {statusInfo && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="text-xs text-muted-foreground hidden md:inline">
-                {statusInfo.actionLabel} by {statusInfo.byName}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>{statusInfo.timeAgo}</p>
-            </TooltipContent>
-          </Tooltip>
-        )}
+      <div className="flex flex-col items-end">
         <Button 
           onClick={onUpdate} 
           disabled={isPublishing}
           variant="outline"
-          className="border-amber-500 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
+          className={`${TOOLBAR_BTN} border border-amber-500 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500`}
         >
           {isPublishing ? (
             <>
@@ -123,6 +122,18 @@ function StatusControl({
             </>
           )}
         </Button>
+        {statusInfo && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className={STATUS_LINE}>
+                {statusInfo.actionLabel} by {statusInfo.byName}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>{statusInfo.timeAgo}</p>
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     );
   }
@@ -130,7 +141,7 @@ function StatusControl({
   // State 3: Published with no changes - show "LIVE" badge with status info
   return (
     <div className="relative flex flex-col items-end">
-      <div className="relative inline-flex h-7 items-center gap-1.5 px-2.5 bg-red-500/10 border-2 border-red-500 rounded-md">
+      <div className="relative inline-flex h-[46px] items-center gap-1.5 px-3 bg-red-500/10 border-2 border-red-500 rounded-lg">
         <span className="relative flex items-end gap-[2px] h-3">
           <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-1" style={{ height: '25%' }}></span>
           <span className="w-[3px] bg-red-500 rounded-sm animate-wifi-bar-2" style={{ height: '50%' }}></span>
@@ -142,7 +153,7 @@ function StatusControl({
       {statusInfo && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="absolute right-0 top-full mt-1.5 text-[10px] text-muted-foreground hidden md:inline leading-none whitespace-nowrap">
+            <span className={`absolute right-0 top-full ${STATUS_LINE}`}>
               {statusInfo.actionLabel} by {statusInfo.byName}
             </span>
           </TooltipTrigger>

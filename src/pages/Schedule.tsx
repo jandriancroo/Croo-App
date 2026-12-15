@@ -456,7 +456,7 @@ export default function Schedule() {
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button size="icon-sm" variant="outline" className=""><Wrench className="h-4 w-4" /></Button>
+                      <Button size="icon-sm" variant="outline" className="h-[46px] w-[46px] rounded-lg border border-border"><Wrench className="h-4 w-4" /></Button>
                     </DropdownMenuTrigger>
 
                     <DropdownMenuContent align="end" className="bg-background z-[60]">
@@ -503,11 +503,11 @@ export default function Schedule() {
                     </DropdownMenuContent>
                   </DropdownMenu>
 
-                  <Button size="xs" variant="outline" onClick={() => setHistoryOpen(true)} className="gap-1.5 px-2.5" disabled={!scheduleId}>
+                  <Button size="xs" variant="outline" onClick={() => setHistoryOpen(true)} className="h-[46px] rounded-lg border border-border gap-1.5 px-2.5" disabled={!scheduleId}>
                     <History className="h-4 w-4" /><span className="hidden lg:inline">History</span>
                   </Button>
 
-                  <Button size="xs" variant="outline" onClick={() => setAutoScheduleOpen(true)} className="gap-1.5 px-2.5">
+                  <Button size="xs" variant="outline" onClick={() => setAutoScheduleOpen(true)} className="h-[46px] rounded-lg border border-border gap-1.5 px-2.5">
                     <TheoOrbIcon size={16} className="text-current" /><span className="hidden lg:inline">Build with Theo</span>
                   </Button>
 
