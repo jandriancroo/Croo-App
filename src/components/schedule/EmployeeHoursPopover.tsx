@@ -60,6 +60,15 @@ interface EmployeeHoursPopoverProps {
   onViewProfile: () => void;
   /** RC-115: hide this employee's row on the grid for the current store + week (this browser only). Omit to hide the button. */
   onHideThisWeek?: () => void;
+  /** v3: one row per store with that store's week total (no shift days/times). Omit to hide the list. */
+  storeTotals?: StoreTotalRow[];
+}
+
+export interface StoreTotalRow {
+  name: string;
+  kind: "this" | "other";
+  hours: number;
+  pending: boolean;
 }
 
 const hrs = (n: number) => (Math.round(n * 10) / 10).toString();
@@ -99,6 +108,7 @@ export function EmployeeHoursPopover({
   canViewProfile,
   onViewProfile,
   onHideThisWeek,
+  storeTotals,
 }: EmployeeHoursPopoverProps) {
   const status = hoursStatus(scheduled, min, max);
   const geo = rangeBarGeometry(scheduled, min, max);
@@ -199,6 +209,36 @@ export function EmployeeHoursPopover({
             )}
           </div>
         </>
+      )}
+
+      {storeTotals && storeTotals.length > 0 && (
+        <div className="mt-3 space-y-1" data-testid="store-totals-list">
+          {storeTotals.map((row) => (
+            <div
+              key={row.kind + ":" + row.name}
+              className="flex items-center gap-2 rounded-md bg-muted/30 py-1.5 pl-2.5 pr-2 text-sm"
+              style={{ borderLeft: "3px solid " + (row.kind === "this" ? "#3b82f6" : "#ce8509") }}
+              data-testid="store-total-row"
+              data-kind={row.kind}
+            >
+              <span className="font-semibold truncate">{row.name}</span>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                &middot; {row.kind === "this" ? "this store" : "other store"}
+              </span>
+              <span className="ml-auto flex items-center gap-2 whitespace-nowrap">
+                {row.pending && (
+                  <span
+                    className="rounded-full border border-[#f0c375] bg-[#fef3e2] px-1.5 py-0.5 text-[10px] font-bold text-[#a86a05]"
+                    data-testid="store-total-pending"
+                  >
+                    Pending
+                  </span>
+                )}
+                <span className="font-bold tabular-nums">{row.hours.toFixed(1)} hrs</span>
+              </span>
+            </div>
+          ))}
+        </div>
       )}
 
       {(canViewProfile || onHideThisWeek) && (
