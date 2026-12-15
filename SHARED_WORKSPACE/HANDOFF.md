@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-14 · Author: Ryan (Grok Bot), direct edit, Jordan 9:11 PM PT ("the exit to punch clock is kinda of choppy...")] Shared tablet mode: smooth fade-to-black exit back to the punch clock — STATUS: built + tested on branch feat/punch-clock-exit-fade; NOT merged, NOT published
+- Cause: ending a tablet session (Exit button, 60 s idle, expiry, manual logout) hard-reloads to /punch-clock. The reload restarts the app, and the start-up splash (AppSplashScreen, hopping logo, ~2 s) shows before the PIN pad.
+- Fix: new src/lib/punchExitFade.ts. endTabletSession starts a ~250 ms fade to black alongside the end steps and waits for it only just before the reload; it then writes sessionStorage croohq_punch_exit_fade_v1 (after the storage cleanup). index.html sees the flag and paints black + a black cover before anything renders. App.tsx skips the splash when the flag is set and arms the fade-in. PunchClock lifts the cover (fades out ~250 ms) once it mounts. 6 s safety timeout so the screen never stays black. prefers-reduced-motion: instant black / instant reveal.
+- Kept the hard reload on purpose, so no employee state stays in memory.
+- Unchanged: server end + revoke, local sign-out (scope local), cache/storage cleanup, device session restore, punch / PIN logic, DB, edge functions.
+- Tests: punchExitFade 4, tabletSession.end 7, TabletSessionShell 10 all pass. npm run build OK. tsc: 12 errors, same as main before the change, none in touched files.
+- Undo: git revert the commit on this branch.
+
 ## [2026-12-14 · Author: Ryan (Grok Bot), direct edit (~4:55 PM PT)] Punch clock Option B: Open app only when shared tablet mode is on — branch feat/punch-clock-option-b, new commit on top of 8b5b5e310; NOT merged, NOT published
 - Tablet mode OFF: no Open app tile at all. Three tiles: 30m Meal | 10m Rest on the top row, and the primary tile spans the second row (End Shift on shift, Clock In when clocked out, End Break / "Wait m:ss" on break).
 - Tablet mode ON but Open app does not apply (on break, clocked out, no code held): Open app stays in the 2x2 grid, greyed + disabled, as before.

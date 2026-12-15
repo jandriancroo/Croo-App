@@ -17,6 +17,7 @@ import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
 import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
 import { usePunchClockThemeSync } from '@/hooks/usePunchClockThemeSync';
+import { revealAfterPunchExitFade } from '@/lib/punchExitFade';
 import { fetchPunchClockThemeData, resolvePunchClockTheme, themeSignature, type PunchClockThemeData } from '@/lib/punchClockTheme';
 import { PostClockInTasks } from '@/components/punchclock/PostClockInTasks';
 import { AlarmTaskOverlay } from '@/components/punchclock/AlarmTaskOverlay';
@@ -174,6 +175,10 @@ const getDailyFacts = () => {
 const DAILY_FACTS = getDailyFacts();
 
 export default function PunchClock() {
+  // Shared tablet exit fade: lift the black cover once the PIN pad has painted.
+  useEffect(() => {
+    revealAfterPunchExitFade();
+  }, []);
   const { currentLocation, refetchLocations } = useAppLocation();
   const { timezone, closeTime } = useLocationTimezone();
 

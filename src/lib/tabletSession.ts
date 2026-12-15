@@ -24,6 +24,7 @@ import {
   withTimeout,
 } from '@/lib/punchDevicePairing';
 import { clearPersisted } from '@/utils/persistedQueryCache';
+import { fadeOutToBlack, markPunchExitFade } from '@/lib/punchExitFade';
 
 export const TABLET_SESSION_KEY = 'croohq_tablet_session_v1';
 
@@ -233,6 +234,9 @@ export function endTabletSession(reason: EndReason, opts: EndOptions = {}): Prom
     const employeeSession = session && !isPunchDeviceUser(session.user) ? session : null;
     const userId = marker?.userId ?? employeeSession?.user?.id ?? null;
 
+    // 0. Visual only: start fading to black alongside the end steps (does not delay them).
+    const faded = fadeOutToBlack().catch(() => {});
+
     // 1. Server: end + revoke this tablet session (and sign that one session out).
     if (marker && employeeSession) {
       await invokeService({ action: 'end', tabletSessionId: marker.id, reason }, 6000, employeeSession.access_token);
@@ -251,6 +255,8 @@ export function endTabletSession(reason: EndReason, opts: EndOptions = {}): Prom
     await enterKioskMode('boot-restore').catch(() => false);
     if (opts.goToPunchClock) opts.goToPunchClock();
     else {
+      await faded;
+      markPunchExitFade();
       try { window.location.replace('/punch-clock'); } catch {}
     }
   })().finally(() => {
