@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { hasOpenClockIn, OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/punchBreaks';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePunchViewsRefresh, invalidatePunchViews } from '@/lib/punchEditGuard';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
 import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource, paddedRange } from '@/hooks/useLaborShiftHours';
@@ -26,6 +26,7 @@ import { buildPayrollCsv, buildPayrollPdfHtml, canSeePayrollPay } from '@/lib/pa
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
+import { fetchTipPoolingEnabled, shouldSyncTipsOnClose } from '@/lib/payroll/tipPooling';
 import { toast } from 'sonner';
 import { displayEmployeeName } from '@/utils/displayName';
 import { buildPayPeriods } from '@/lib/payPeriods/payPeriods';
@@ -120,6 +121,14 @@ export function usePayrollData() {
   const periodStatusKey = selectedPeriod?.startDate && selectedPeriod?.endDate 
     ? `${selectedPeriod.startDate}_${selectedPeriod.endDate}` 
     : null;
+  // Per-store tip pooling switch (0160). Default on while loading / if unreadable.
+  const tipPoolingQuery = useQuery({
+    queryKey: ['tip-pooling-enabled', currentLocation?.id],
+    queryFn: () => fetchTipPoolingEnabled(currentLocation?.id),
+    enabled: !!currentLocation?.id,
+    staleTime: 60 * 1000,
+  });
+
   const periodClosedForTips = periodStatusKey && periodStatuses[periodStatusKey]?.status === 'closed';
 
   // Tip distribution hook - only fetch when period is closed (for export/summary)
@@ -1199,9 +1208,19 @@ export function usePayrollData() {
       hasBeenClosedBefore = (existingPeriods ?? []).some((p) => !!p.closed_at);
     } catch { /* non-blocking */ }
 
-    const shouldSyncTips = opts?.resyncTips === true || !hasBeenClosedBefore;
+    // Per-store tip pooling switch (0160). Off = skip the POS tip sync entirely
+    // (no "Syncing tips" message, no request). Default on = same as before.
+    const tipPoolingEnabled = await fetchTipPoolingEnabled(currentLocation.id);
+    const shouldSyncTips = shouldSyncTipsOnClose({
+      tipPoolingEnabled,
+      resyncTips: opts?.resyncTips,
+      hasBeenClosedBefore,
+    });
+    if (!tipPoolingEnabled) {
+      console.log('[PayrollReview] Tip pooling is off for this store: skipping tip sync');
+    }
 
-    if (!shouldSyncTips) {
+    if (!shouldSyncTips && tipPoolingEnabled) {
       console.log('[PayrollReview] Closed-period guard: skipping tip re-sync (period previously closed)');
     }
 
@@ -1535,6 +1554,7 @@ export function usePayrollData() {
     exportToPDF,
 
     // Tips
+    tipPoolingEnabled: tipPoolingQuery.data ?? true,
     tipsLoading,
     employeeTipShares,
     totalTipPool,

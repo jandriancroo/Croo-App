@@ -93,6 +93,7 @@ export default function PayrollReview() {
     tipsLoading,
     totalTipPool,
     dailyTips,
+    tipPoolingEnabled,
     shiftFlagsError,
   } = usePayrollData();
   const [closeOpen, setCloseOpen] = useState(false);
@@ -292,7 +293,7 @@ export default function PayrollReview() {
               </div>
             </div>
 
-            {tipsLoading && (
+            {tipPoolingEnabled && tipsLoading && (
               <Card className="border-muted">
                 <CardContent className="p-4">
                   <div className="flex items-center gap-3">
@@ -305,7 +306,7 @@ export default function PayrollReview() {
               </Card>
             )}
 
-            {!tipsLoading && dailyTips.length > 0 && (
+            {tipPoolingEnabled && !tipsLoading && dailyTips.length > 0 && (
               <DailyTipsStrip dailyTips={dailyTips} totalTipPool={totalTipPool} timezone={timezone} />
             )}
 
@@ -388,7 +389,7 @@ export default function PayrollReview() {
                   <PayrollSummaryTable summary={calculatePayrollSummary()} showPay={showPayrollPay} />
                   
                   {/* Tip Distribution Explanation */}
-                  {totalTipPool > 0 && (
+                  {tipPoolingEnabled && totalTipPool > 0 && (
                     <div className="mt-4 p-3 bg-muted/50 rounded-lg text-xs text-muted-foreground">
                       <p className="font-medium text-foreground mb-1">Tip Distribution</p>
                       <p>Tips are pooled daily and distributed based on hours worked. Each employee receives a share proportional to their hours relative to total hours worked that day.</p>

@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan named ship 10:00 AM PT (voice)] Per-store tip pooling switch + Andy piggyback on location_settings admin writes — STATUS: built + tested on branch feat/tip-pool-per-store; merge/DB/publish recorded below once done
+- Ask: stores without tips (Hemet) still show "Syncing tips…" on pay period close. Add a per-store "Tip pooling" switch inside each POS integration card on Location settings, default ON.
+- DB 0160 (drizzle/migrations/0160_tip_pooling_per_store.sql, undo SHARED_WORKSPACE/undo/0160_tip_pooling_per_store.down.sql): location_settings.tip_pooling_enabled boolean NOT NULL DEFAULT true. Additive.
+- DB 0161 Andy piggyback (0161_location_settings_admin_store_scope.sql + undo): "Admins can manage location settings" now requires admin AND (super_admin OR has_location_access to that store). Pre-check passed: every admin/org admin keeps their own stores; org_admin and super_admin pass has_role admin. Kiosk anon policies untouched.
+- App: src/lib/payroll/tipPooling.ts (default on when missing/unreadable); handleClosePeriod skips the POS tip sync entirely when off; PayrollReview hides the Daily Tip Pool strip, tips loading card and tip distribution note when off. src/components/settings/TipPoolingSwitch.tsx placed in the QuBeyond, Clover and Aloha dialogs (IntegrationsSection) and ToastIntegrationCard.
+- Not touched: pay math, hours, punch clock, tip distribution math, edge functions.
+- Tests: tipPooling.test.ts (4), TipPoolingSwitch.test.tsx (6). Full suite: only known failures (+ crossLocationShiftFlagsMigration, which needs the node env). Build passes.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan bug report 9:13 AM PT] Schedule time-off card blanked the whole screen — STATUS: fixed on branch ryan/fix-timeoff-cell-blank; merge/publish recorded below once done
 - Bug: Hemet schedule, tapping an approved time-off box (Desiree Ramos Fri 12/18, Jaysen Robertson this week) blanked the screen. Console: TypeError: (e ?? "").trim is not a function (quick-review code in chunk ConflictWarningDialog-*).
 - Root cause: RC-152 quick approve (QuickReviewStatus.tsx) looked up the approver name with query key ['profile-name', reviewed_by]. useScheduleData already uses ['profile-name', lastStatusChangedBy] but stores the profile ROW { full_name } there (staleTime Infinity). Hemet's schedule this week and next was last updated by Aubrey, and the time-off there was approved by Aubrey, so the card read the object and .trim() threw. Requests approved by someone else (e.g. Desiree 12/22-23 and Janessa 12/24 next week, approved by Jordan) and pending requests (no approver lookup) opened fine. Availability pop-ups don't use quick review, so they were fine.

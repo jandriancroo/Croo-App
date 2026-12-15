@@ -22,6 +22,7 @@ import { InventoryAccessCard } from "./InventoryAccessCard";
 import AlohaIntegrationCard from "@/components/location/AlohaIntegrationCard";
 import ToastIntegrationCard from "@/components/location/ToastIntegrationCard";
 import { RegisterLaborSwitch } from "@/components/settings/RegisterLaborSwitch";
+import { TipPoolingSwitch } from "@/components/settings/TipPoolingSwitch";
 import { useBrandIntegrationPolicies } from "@/hooks/useBrandIntegrationPolicies";
 
 interface QuBeyondCredentials {
@@ -902,6 +903,9 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
           {locationId && alohaIntegration && (
             <div className="pt-3"><RegisterLaborSwitch locationId={locationId} integrationType="aloha" credentials={alohaIntegration.credentials} /></div>
           )}
+          {locationId && (
+            <div className="pt-3"><TipPoolingSwitch locationId={locationId} /></div>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -977,6 +981,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
 
             </div>
             {locationId && integration && <PosBackfillStatus locationId={locationId} integrationType="qubeyond" />}
+            {locationId && <TipPoolingSwitch locationId={locationId} />}
           </div>
         </DialogContent>
       </Dialog>
@@ -2095,6 +2100,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               <RegisterLaborSwitch locationId={locationId} integrationType="clover" credentials={cloverIntegration.credentials} />
             )}
             {locationId && cloverIntegration && <PosBackfillStatus locationId={locationId} integrationType="clover" />}
+            {locationId && <TipPoolingSwitch locationId={locationId} />}
           </div>
         </DialogContent>
       </Dialog>
