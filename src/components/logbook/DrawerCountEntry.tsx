@@ -3,9 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Eye, ShieldCheck } from "lucide-react";
 import { format } from "date-fns";
+import { COIN_ROLLS, rollCountFor } from "@/lib/coinRolls";
 
 interface DrawerCountData {
   counts: Record<string, number>;
+  /** Coin rolls by coin name. Missing on counts saved before rolls existed. Untrusted: sanitized on read. */
+  rolls?: Record<string, number>;
   expectedDeposit: number;
   totalDrawer: number;
   actualDeposit: number;
@@ -93,6 +96,24 @@ export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByN
                   )
                 ))}
               </div>
+
+              {/* Coin rolls - only shown when at least one roll is above zero (old counts have none) */}
+              {COIN_ROLLS.some((coin) => rollCountFor(data.rolls, coin.name) > 0) && (
+                <div className="space-y-2">
+                  <div className="font-medium text-sm">Coin Rolls</div>
+                  <div className="grid grid-cols-2 gap-1 text-sm">
+                    {COIN_ROLLS.map((coin) => {
+                      const rollCount = rollCountFor(data.rolls, coin.name);
+                      return rollCount > 0 && (
+                        <div key={`roll-${coin.name}`} className="contents">
+                          <div className="text-muted-foreground">{coin.name} Rolls</div>
+                          <div className="text-right">{rollCount}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               
               <div className="border-t pt-3 space-y-2">
                 <div className="flex justify-between">
