@@ -19073,6 +19073,26 @@ export type Database = {
         Args: { p_location_id: string; p_user_id: string }
         Returns: undefined
       }
+      availability_approval_role_rank: {
+        Args: { _role: Database["public"]["Enums"]["app_role"] }
+        Returns: number
+      }
+      availability_highest_role_rank: {
+        Args: { _user_id: string }
+        Returns: number
+      }
+      availability_review_hint: {
+        Args: { _requester_id: string; _reviewer_id: string }
+        Returns: string
+      }
+      availability_review_permissions: {
+        Args: { _request_ids: string[] }
+        Returns: {
+          can_review: boolean
+          hint: string
+          request_id: string
+        }[]
+      }
       brand_conversion_count: { Args: { _brand_id: string }; Returns: number }
       brand_price_outliers: {
         Args: { _brand_id: string }
@@ -19144,6 +19164,10 @@ export type Database = {
       }
       can_manage_temporary_availability: {
         Args: { _user_id: string }
+        Returns: boolean
+      }
+      can_review_availability_request: {
+        Args: { _requester_id: string; _reviewer_id: string }
         Returns: boolean
       }
       can_see_admin_locations: { Args: { _user_id: string }; Returns: boolean }
