@@ -33,7 +33,7 @@ describe("AppDialog template (RC-168)", () => {
 
   it("body scrolls with 8px ring room on every side; header and footer don't shrink and sit outside the scroll area", () => {
     render(<Sample />);
-    expect(cls(screen.getByTestId("body"))).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto", "overscroll-contain", "px-2", "-mx-2", "py-2"]));
+    expect(cls(screen.getByTestId("body"))).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "overflow-y-auto", "overflow-x-hidden", "overscroll-contain", "px-2", "-mx-2", "py-2"]));
     expect(cls(screen.getByTestId("header"))).toContain("shrink-0");
     expect(cls(screen.getByTestId("footer"))).toContain("shrink-0");
     expect(screen.getByTestId("body").contains(screen.getByRole("button", { name: "Save" }))).toBe(false);

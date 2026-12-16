@@ -9,12 +9,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Check, X, Clock, Pencil, Trash2, ChevronDown } from "lucide-react";
 import type { AvailabilityRequest } from "@/hooks/useAvailabilityData";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -266,12 +262,14 @@ export function AvailabilityRequestCard({
     </div>
 
     <Dialog open={notesOpen} onOpenChange={setNotesOpen}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>Request Reason</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <p className="text-sm text-foreground whitespace-pre-wrap">{noteText}</p>
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
     </>
   );

@@ -34,7 +34,9 @@ import {
  */
 export const APP_DIALOG_CONTENT_CLASSES =
   "app-dialog duo-popup max-h-[90dvh] flex flex-col overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]";
-export const APP_DIALOG_BODY_CLASSES = "-mx-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2";
+// overflow-x-hidden: clips at the padding edge, so rings (inside the 8px padding) stay visible, but a 1-2px rounding
+// overflow no longer shows a sideways scrollbar. Wide tables need their own overflow-x-auto wrapper.
+export const APP_DIALOG_BODY_CLASSES = "-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2";
 
 /** Classes AppDialogContent adds for a given caller className (exported for tests). */
 export function appDialogContentClasses(className?: string): string {
