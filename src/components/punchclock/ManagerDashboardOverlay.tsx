@@ -38,12 +38,8 @@ import { Badge } from '@/components/ui/badge';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Popover,
   PopoverContent,
@@ -1481,16 +1477,17 @@ export function ManagerDashboardOverlay({
             setShowPreviewModal(open);
           }}
         >
-          <DialogContent 
+          <AppDialogContent 
             className={`max-w-md ${isDayMode ? 'bg-card border-border text-foreground' : 'bg-neutral-900 border-neutral-700 text-white'}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <DialogHeader>
+            <AppDialogHeader>
               <DialogTitle className={`flex items-center gap-2 ${isDayMode ? 'text-foreground' : 'text-white'}`}>
                 <Calculator className="h-5 w-5 text-primary" />
                 Labor Savings Preview
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             
             <div className="space-y-6 py-4">
               {/* Employees being cut */}
@@ -1587,6 +1584,9 @@ export function ManagerDashboardOverlay({
 
 
               {/* Actions */}
+            </div>
+            </AppDialogBody>
+            <AppDialogFooter className="sm:flex-col">
               <div className="flex gap-3">
                 <Button
                   variant="outline"
@@ -1606,8 +1606,8 @@ export function ManagerDashboardOverlay({
                   {cutsSaved ? 'Saved ✓' : 'Save Cuts'}
                 </Button>
               </div>
-            </div>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </motion.div>
       

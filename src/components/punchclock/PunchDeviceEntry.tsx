@@ -7,7 +7,8 @@
  */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -96,14 +97,15 @@ export const PunchDeviceEntry = () => {
 
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Pair This Device</DialogTitle>
             <DialogDescription>
               Ask an org admin to generate a pairing code from Organization Settings → Punch Clock Devices. Codes are single-use and expire after 1 hour.
             </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleRedeem} className="space-y-4 py-2">
+          </AppDialogHeader>
+          <AppDialogBody>
+          <form id="punch-device-entry-form" onSubmit={handleRedeem} className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="pairing-code">Pairing Code</Label>
               <Input
@@ -118,16 +120,19 @@ export const PunchDeviceEntry = () => {
                 required
               />
             </div>
+          </form>
+          </AppDialogBody>
+          <AppDialogFooter>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setDialogOpen(false)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !code.trim()}>
+              <Button type="submit" form="punch-device-entry-form" disabled={busy || !code.trim()}>
                 {busy ? 'Pairing…' : 'Pair Device'}
               </Button>
             </DialogFooter>
-          </form>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );
