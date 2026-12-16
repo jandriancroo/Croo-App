@@ -175,7 +175,7 @@ AS $$
       CROSS JOIN LATERAL (
         SELECT array_agg(x ORDER BY x) AS dates
         FROM unnest(ls.blackout_dates) AS x
-        WHERE x BETWEEN v.start_date::text AND COALESCE(v.end_date, v.start_date)::text   -- ISO yyyy-mm-dd
+        WHERE x::date BETWEEN v.start_date AND COALESCE(v.end_date, v.start_date)   -- works for date[] (live) and text[]
       ) b
       WHERE ul.user_id = v.user_id
         AND sl.organization_id IS NOT NULL
