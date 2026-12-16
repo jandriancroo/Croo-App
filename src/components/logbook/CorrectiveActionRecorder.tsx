@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Mic, Square, Loader2, ChevronDown, Trash2, AlertTriangle, Maximize2 } from "lucide-react";
 import { useConversationRecorder, MAX_RECORDING_SECONDS, type NoteBullet } from "@/hooks/useConversationRecorder";
@@ -255,13 +256,14 @@ export function CorrectiveActionRecorder({
 
       {/* Per-recording consent gate */}
       <Dialog open={consentOpen} onOpenChange={setConsentOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle>Before you record</DialogTitle>
             <DialogDescription>
               Say this out loud to {employeeName || "the employee"}:
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <p className="text-sm bg-muted/50 p-3 rounded-lg italic">
               "I'm recording this conversation so I can take accurate notes. Are you okay with that?"
@@ -276,14 +278,15 @@ export function CorrectiveActionRecorder({
               The audio is deleted as soon as it becomes text. Nothing is kept as a sound file.
             </p>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setConsentOpen(false)}>Cancel</Button>
             <Button onClick={confirmConsentAndRecord} disabled={!consentChecked}>
               <Mic className="h-4 w-4 mr-1" />
               Start recording
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </div>
   );

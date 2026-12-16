@@ -3,7 +3,8 @@ import { format } from "date-fns";
 import { Building2, Eye, Image as ImageIcon, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { getBankVerificationUrl } from "./BankVerificationPhoto";
 
 export type { BankDepositData } from "./BankDepositForm";
@@ -26,12 +27,14 @@ function VerificationPhotoLink({ path, label }: { path: string; label: string })
           <ImageIcon className="h-3.5 w-3.5 text-teal-600" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <AppDialogContent className="max-w-lg">
+        <AppDialogHeader>
           <DialogTitle>{label}</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         {url ? <img src={url} alt={label} className="w-full rounded-lg" /> : null}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }
@@ -208,15 +211,17 @@ export function BankDepositEntry({ data, createdAt, mode = 'card', timezone }: B
               Details
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Building2 className="h-5 w-5 text-teal-500" />
                 Bank Deposit Details
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {details}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>}
       </div>
     </div>

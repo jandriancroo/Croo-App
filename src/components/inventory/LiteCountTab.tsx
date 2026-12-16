@@ -11,13 +11,8 @@ import { toast } from "sonner";
 import NewLiteCountDialog from "@/components/inventory/NewLiteCountDialog";
 import LiteCogsPanel from "@/components/inventory/LiteCogsPanel";
 import LiteCountSession from "@/components/inventory/LiteCountSession";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 interface Props {
   locationId: string;
@@ -417,8 +412,8 @@ export default function LiteCountTab({ locationId, timezone, locationName }: Pro
       />
 
       <Dialog open={!!previewCount} onOpenChange={(v) => !v && setPreviewCount(null)}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-3xl">
+          <AppDialogHeader>
             <DialogTitle>
               {previewCount &&
                 `Week · ${fmt(previewCount.period_start)} – ${fmt(previewCount.period_end)}`}
@@ -426,7 +421,8 @@ export default function LiteCountTab({ locationId, timezone, locationName }: Pro
             <DialogDescription>
               Read-only review of this submitted count.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {previewCount && (
             <LiteCountSession
               countId={previewCount.id}
@@ -434,7 +430,8 @@ export default function LiteCountTab({ locationId, timezone, locationName }: Pro
               readOnly
             />
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

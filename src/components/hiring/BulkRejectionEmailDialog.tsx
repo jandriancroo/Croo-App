@@ -2,14 +2,8 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
@@ -107,8 +101,8 @@ export function BulkRejectionEmailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Mail className="h-5 w-5" />
             Bulk Reject Applicants
@@ -118,7 +112,8 @@ export function BulkRejectionEmailDialog({
               ? 'No applicants selected.'
               : `Send a rejection email to ${count} selected applicant${count === 1 ? '' : 's'}.`}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {count > 0 && (
           <div className="pb-2 text-sm text-muted-foreground">
@@ -177,8 +172,8 @@ export function BulkRejectionEmailDialog({
             </RadioGroup>
           )}
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sendMutation.isPending}>
             Cancel
           </Button>
@@ -194,8 +189,8 @@ export function BulkRejectionEmailDialog({
             )}
             {skipEmail ? 'Skip & Reject' : 'Send Email'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

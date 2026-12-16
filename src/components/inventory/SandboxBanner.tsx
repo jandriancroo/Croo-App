@@ -4,14 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Select,
   SelectContent,
@@ -400,15 +394,16 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
 
       {/* Request fix dialog */}
       <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>Request fix for sandbox testing</DialogTitle>
             <DialogDescription>
               Describe the bug. We&apos;ll register a fix record + copy a prompt
               for you to paste into Lovable chat. The fix must be gated to
               sandbox only — real data stays untouched.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <Textarea
             value={bugText}
             onChange={(e) => setBugText(e.target.value)}
@@ -425,7 +420,8 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               </pre>
             </details>
           )}
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setRequestOpen(false)}>
               Cancel
             </Button>
@@ -433,14 +429,14 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               {copied ? <Check className="h-4 w-4 mr-1.5" /> : <Copy className="h-4 w-4 mr-1.5" />}
               Register + copy prompt
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Deploy fix dialog */}
       <Dialog open={deployOpen} onOpenChange={setDeployOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>Deploy sandbox fix globally</DialogTitle>
             <DialogDescription>
               This removes the sandbox-only gate around the verified fix so it
@@ -448,11 +444,13 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               real numbers look wrong post-deploy, restore the chat point just
               before pasting this prompt.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <pre className="p-3 rounded bg-muted text-[10px] whitespace-pre-wrap max-h-72 overflow-auto">
             {deployPrompt}
           </pre>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setDeployOpen(false)}>
               Cancel
             </Button>
@@ -460,14 +458,14 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               <Copy className="h-4 w-4 mr-1.5" />
               Mark deployed + copy prompt
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Start fresh count dialog */}
       <Dialog open={freshOpen} onOpenChange={setFreshOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>Start a fresh practice count</DialogTitle>
             <DialogDescription>
               Copies the store&apos;s current items, prices and pack sizes into the
@@ -475,7 +473,8 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               real new count. Replaces the current practice count. Real stores
               are never changed.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-1">
             <label className="text-xs font-medium">Store</label>
             <Select value={freshLocationId} onValueChange={setFreshLocationId}>
@@ -491,7 +490,8 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               </SelectContent>
             </Select>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setFreshOpen(false)}>
               Cancel
             </Button>
@@ -502,20 +502,21 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               <FilePlus className="h-4 w-4 mr-1.5" />
               {startFresh.isPending ? "Starting…" : "Start fresh count"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Pick source dialog */}
       <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>Pick a source count to clone</DialogTitle>
             <DialogDescription>
               Choose any real location + count. The clone replaces this sandbox
               count with a fresh copy of the source.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3">
             <div className="space-y-1">
               <label className="text-xs font-medium">Location</label>
@@ -562,7 +563,8 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               </Select>
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setPickerOpen(false)}>
               Cancel
             </Button>
@@ -573,8 +575,8 @@ export function SandboxBanner({ count }: SandboxBannerProps) {
               <RotateCw className="h-4 w-4 mr-1.5" />
               Clone into sandbox
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
 

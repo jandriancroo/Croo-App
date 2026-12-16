@@ -7,13 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Eye, ClipboardCheck,
   Crosshair, Loader2,
@@ -897,13 +892,14 @@ export default function PeriodDetailPanel({ count, locationId, onDeleteCount, on
 
       {/* Manage Orders Dialog */}
       <Dialog open={showOrderDialog} onOpenChange={setShowOrderDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle>Manage Orders for Period</DialogTitle>
             <DialogDescription>
               Select which vendor orders to include in this period's COGS calculation.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <OrderReconciliationPicker
             locationId={locationId}
             countId={realCountId || count.id}
@@ -915,7 +911,8 @@ export default function PeriodDetailPanel({ count, locationId, onDeleteCount, on
               queryClient.invalidateQueries({ queryKey: ["period-cogs", locationId, count.id] });
             }}
           />
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {isLite ? (
@@ -1068,8 +1065,8 @@ function DailySpotChecksGrid({
 
       {/* Spot Check Preview Dialog */}
       <Dialog open={!!previewCheck} onOpenChange={(open) => !open && setPreviewCheck(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-sm">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Crosshair className="h-4 w-4 text-primary" />
               Spot Check — {previewCheck?.count_date ? format(new Date(previewCheck.count_date + "T12:00:00"), "EEE, MMM d") : ""}
@@ -1079,7 +1076,8 @@ function DailySpotChecksGrid({
                 ? `Completed ${formatInTimeZone(new Date(previewCheck.completed_at), timezone, "h:mm a")}`
                 : "In progress"}
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="max-h-[50vh] overflow-y-auto -mx-2 px-2 space-y-1.5">
             {previewCheck?.items?.length > 0 ? (
               previewCheck.items.map((item: any) => (
@@ -1101,7 +1099,8 @@ function DailySpotChecksGrid({
               <p className="text-sm text-muted-foreground text-center py-4">No items recorded.</p>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

@@ -417,7 +417,7 @@ export default function ExportToMasterDialog({ open, onOpenChange, locationId, b
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[80vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-md flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="h-4 w-4" />

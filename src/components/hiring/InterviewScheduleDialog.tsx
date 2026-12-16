@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -240,8 +241,8 @@ export function InterviewScheduleDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {isRescheduling ? (
               <>
@@ -255,7 +256,8 @@ export function InterviewScheduleDialog({
               </>
             )}
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         
         <div className="space-y-4 py-2">
           <p className="text-sm text-muted-foreground">
@@ -444,8 +446,8 @@ export function InterviewScheduleDialog({
             </div>
           )}
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -456,8 +458,8 @@ export function InterviewScheduleDialog({
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             {isRescheduling ? 'Send New Invitation' : 'Send Invitation'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

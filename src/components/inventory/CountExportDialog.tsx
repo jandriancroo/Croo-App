@@ -2,15 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { calculateCountItemValue } from "@/utils/countItemValue";
@@ -299,13 +292,14 @@ const CountExportDialog = ({ countId, locationId, periodLabel }: CountExportDial
           Export
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>Export Count</DialogTitle>
           <DialogDescription>
             Download this count as a CSV file.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {isLoading ? (
           <div className="py-6 text-center text-muted-foreground text-sm animate-pulse">
@@ -335,8 +329,8 @@ const CountExportDialog = ({ countId, locationId, periodLabel }: CountExportDial
             </div>
           </div>
         )}
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>
             Cancel
           </Button>
@@ -344,8 +338,8 @@ const CountExportDialog = ({ countId, locationId, periodLabel }: CountExportDial
             <Download className="h-4 w-4 mr-2" />
             {exporting ? "Exporting..." : "Download CSV"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 };

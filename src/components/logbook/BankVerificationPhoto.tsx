@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Camera, Check, Eye, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -147,10 +148,11 @@ export function BankVerificationPhoto({
 
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>{label}</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {previewUrl ? (
             <img src={previewUrl} alt={label} className="w-full rounded-lg" />
           ) : (
@@ -158,7 +160,8 @@ export function BankVerificationPhoto({
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
     </>

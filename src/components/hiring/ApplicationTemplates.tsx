@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -289,12 +290,13 @@ export function ApplicationTemplates({ organizationId }: ApplicationTemplatesPro
 
       {/* Edit/Create Dialog */}
       <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>
               {editingTemplate ? 'Edit Template' : 'New Application Template'}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-6 py-4">
             <div className="space-y-4">
@@ -471,8 +473,8 @@ export function ApplicationTemplates({ organizationId }: ApplicationTemplatesPro
               })}
             </div>
           </div>
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={closeDialog}>
               Cancel
             </Button>
@@ -480,8 +482,8 @@ export function ApplicationTemplates({ organizationId }: ApplicationTemplatesPro
               {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {editingTemplate ? 'Save Changes' : 'Create Template'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </div>
   );

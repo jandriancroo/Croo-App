@@ -911,7 +911,7 @@ export default function DeployToLocationDialog({ open, onOpenChange, brandId, so
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-lg flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Download className="h-4 w-4" />

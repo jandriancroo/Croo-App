@@ -6,13 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Collapsible,
   CollapsibleContent,
@@ -741,7 +736,7 @@ export default function LiteInventoryItemsList({ locationId }: LiteInventoryItem
       />
 
       <Dialog open={storageManagerOpen} onOpenChange={setStorageManagerOpen}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto p-0">
+        <DialogContent className="app-dialog duo-popup sm:max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain p-0">
           <DialogHeader className="px-4 pt-4">
             <DialogTitle>Storage Locations</DialogTitle>
           </DialogHeader>
@@ -754,12 +749,13 @@ export default function LiteInventoryItemsList({ locationId }: LiteInventoryItem
 
       {/* Bulk Move dialog */}
       <Dialog open={showBulkMoveDialog} onOpenChange={setShowBulkMoveDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="text-base">
               Move {selectedItemIds.size} item{selectedItemIds.size !== 1 ? "s" : ""}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-1 max-h-[50vh] overflow-y-auto">
             {(storages || []).map((s) => (
               <button
@@ -785,7 +781,8 @@ export default function LiteInventoryItemsList({ locationId }: LiteInventoryItem
               Unassigned
             </button>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button
               variant="outline"
               onClick={() => setShowBulkMoveDialog(false)}
@@ -828,8 +825,8 @@ export default function LiteInventoryItemsList({ locationId }: LiteInventoryItem
             >
               Move
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Floating Bulk Action Bar — active items */}

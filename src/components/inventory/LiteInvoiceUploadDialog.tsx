@@ -6,13 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Camera, Upload, Loader2, CheckCircle2, AlertCircle, Save, Sparkles } from "lucide-react";
 
 /**
@@ -194,8 +189,8 @@ export default function LiteInvoiceUploadDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-lg">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="h-4 w-4" />
             Upload Vendor Invoice
@@ -206,7 +201,8 @@ export default function LiteInvoiceUploadDialog({
           <DialogDescription>
             Snap a photo or upload a PDF. AI extracts line items — review and confirm before saving.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <input
           ref={fileInputRef}
@@ -378,7 +374,8 @@ export default function LiteInvoiceUploadDialog({
             </Button>
           </div>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

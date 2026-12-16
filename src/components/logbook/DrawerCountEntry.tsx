@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Eye, ShieldCheck } from "lucide-react";
 import { COIN_ROLLS, rollCountFor } from "@/lib/coinRolls";
 import { formatInStoreTimezone } from "@/utils/timezoneUtils";
@@ -313,12 +314,14 @@ export function DrawerCountEntry({ data, createdAt, drawerBank = 200, createdByN
               Details
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle>Drawer Count Details</DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {details}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>}
       </div>
     </div>

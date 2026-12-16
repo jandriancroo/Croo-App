@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect } from "react";
 import { fetchBlueprintCosts } from "@/utils/blueprintCostCalculation";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -1012,8 +1013,8 @@ const RecipeBuilderDialog = ({ open, onOpenChange, locationId, editRecipeId, edi
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) resetForm(); onOpenChange(o); }}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FlaskConical className="h-5 w-5" />
             {editBlueprintId || editRecipeId
@@ -1063,7 +1064,8 @@ const RecipeBuilderDialog = ({ open, onOpenChange, locationId, editRecipeId, edi
               <span className="text-muted-foreground ml-1">(read-only view)</span>
             </div>
           )}
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {/* ========== TYPE SELECTION STEP ========== */}
         {isCreating && !blueprintType && !simulatorMode ? (
@@ -1527,7 +1529,8 @@ const RecipeBuilderDialog = ({ open, onOpenChange, locationId, editRecipeId, edi
           </div>
         </div>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 };

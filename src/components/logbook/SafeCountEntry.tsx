@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Eye, Sun, Moon, CheckCircle2, Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -148,8 +149,8 @@ export function SafeCountEntry({ data, createdAt, bankRunCompleted, safeTarget =
               Details
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 Safe Count Details
                 <Badge 
@@ -164,9 +165,11 @@ export function SafeCountEntry({ data, createdAt, bankRunCompleted, safeTarget =
                   {data.shift}
                 </Badge>
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {details}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>}
       </div>
     </div>

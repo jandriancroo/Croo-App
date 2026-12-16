@@ -14,7 +14,8 @@ import type { Database } from '@/integrations/supabase/types';
 import { getPublicOrigin } from '@/lib/publicOrigin';
 
 type ApplicationStatus = Database['public']['Enums']['application_status'];
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { toast } from 'sonner';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -1060,10 +1061,11 @@ export default function Hiring() {
         )}
 
         <Dialog open={showQrDialog} onOpenChange={setShowQrDialog}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
+          <AppDialogContent className="sm:max-w-md">
+            <AppDialogHeader>
               <DialogTitle>Share Application Link</DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-4">
               <div className="flex justify-center p-4 bg-white rounded-lg">
                 <QRCodeSVG value={applicationUrl} size={200} />
@@ -1081,7 +1083,8 @@ export default function Hiring() {
                 Applicants can scan this QR code or visit the link to apply
               </p>
             </div>
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>
 
         {/* Rejection Email Dialog */}

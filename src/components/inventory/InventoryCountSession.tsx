@@ -13,6 +13,7 @@ import {
   DialogDescription,
   DialogFooter
 } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ChevronLeft, ChevronRight, Minus, Plus, DollarSign, History, AlertTriangle, ArrowLeft, Save, Mic, MicOff, Clock, ArrowDown, ArrowUp } from "lucide-react";
 import { toast } from "sonner";
@@ -3570,8 +3571,8 @@ const InventoryCountSession = ({ countId, locationId, onClose, isEditing = false
 
     {/* Edit Confirmation Dialog */}
     <Dialog open={showEditConfirm} onOpenChange={setShowEditConfirm}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-500" />
             Confirm Changes
@@ -3579,7 +3580,8 @@ const InventoryCountSession = ({ countId, locationId, onClose, isEditing = false
           <DialogDescription>
             You're editing a completed inventory count. All changes will be tracked for audit purposes.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         
         <div className="space-y-4">
           {/* List of changes */}
@@ -3609,8 +3611,8 @@ const InventoryCountSession = ({ countId, locationId, onClose, isEditing = false
             />
           </div>
         </div>
-        
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => setShowEditConfirm(false)}>
             Cancel
           </Button>
@@ -3621,8 +3623,8 @@ const InventoryCountSession = ({ countId, locationId, onClose, isEditing = false
           >
             Save with Audit Trail
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
     </>
   );

@@ -278,7 +278,7 @@ export function EditReadAndSignDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-lg flex flex-col">
         <DialogHeader>
           <DialogTitle>Edit Read & Sign Document</DialogTitle>
         </DialogHeader>
@@ -288,7 +288,7 @@ export function EditReadAndSignDialog({
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto space-y-4 pr-2">
+          <div className="-mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-1">
             {signedCount > 0 && (
               <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-600">
                 <AlertTriangle className="h-4 w-4" />

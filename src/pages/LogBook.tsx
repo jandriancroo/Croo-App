@@ -11,7 +11,8 @@ import { ManageCategoriesDialog } from "@/components/logbook/ManageCategoriesDia
 import { CateringOrdersSection } from "@/components/logbook/CateringOrdersSection";
 import { LogBookNewEntrySheet } from "@/components/logbook/LogBookNewEntrySheet";
 import { LogBookEntryList, DuoLogRows, LogEntryInspector, startLogEdit, entryKey } from "@/components/logbook/LogBookEntryList";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { useDuo } from "@/hooks/useDuo";
 import { useLogBookData } from "@/hooks/useLogBookData";
 import { LibraryPanel } from "@/components/library/LibraryPanel";
@@ -331,10 +332,12 @@ export default function LogBook() {
           <>
             <LogBookNewEntrySheet data={data} duoMode="slide" />
             <Dialog open={!!selectedEntry} onOpenChange={(o) => !o && setSelectedKey(null)}>
-              <DialogContent className="duo-slide overflow-y-auto">
-                <DialogHeader><DialogTitle className="sr-only">Log</DialogTitle></DialogHeader>
+              <AppDialogContent>
+                <AppDialogHeader><DialogTitle className="sr-only">Log</DialogTitle></AppDialogHeader>
+                <AppDialogBody>
                 {selectedEntry && <LogEntryInspector data={data} entry={selectedEntry} onEdit={editSelected} onDone={() => setSelectedKey(null)} />}
-              </DialogContent>
+                </AppDialogBody>
+              </AppDialogContent>
             </Dialog>
           </>
         )}

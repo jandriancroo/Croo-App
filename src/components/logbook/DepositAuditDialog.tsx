@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,14 +88,15 @@ export function DepositAuditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />
             Audit Deposit
           </DialogTitle>
           <DialogDescription>{dateLabel}</DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded-lg bg-muted/50 p-3 text-sm">
@@ -180,12 +182,15 @@ export function DepositAuditDialog({
             </div>
           )}
 
+        </div>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button className="w-full" disabled={!canSubmit} onClick={handleSubmit}>
             <ShieldCheck className="mr-2 h-4 w-4" />
             Submit Audit
           </Button>
-        </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

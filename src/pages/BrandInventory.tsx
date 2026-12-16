@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 // Separator removed — unused
@@ -726,7 +727,7 @@ export default function BrandInventory() {
 
       {/* Edit Template Dialog */}
       <Dialog open={!!editingTemplate} onOpenChange={(open) => !open && setEditingTemplate(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col gap-0 p-0">
+        <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-lg flex flex-col gap-0 p-0">
           <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
             <DialogTitle className="text-base">Edit Brand Item</DialogTitle>
           </DialogHeader>
@@ -744,10 +745,11 @@ export default function BrandInventory() {
 
       {/* New Item Dialog */}
       <Dialog open={newItemDialog} onOpenChange={setNewItemDialog}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader>
             <DialogTitle className="text-base">New Brand Item</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Product Name</Label>
@@ -775,6 +777,9 @@ export default function BrandInventory() {
               <Label>Is Recipe / Prep Item</Label>
               <Switch checked={newItemIsRecipe} onCheckedChange={setNewItemIsRecipe} />
             </div>
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setNewItemDialog(false)}>
                 Cancel
@@ -787,8 +792,8 @@ export default function BrandInventory() {
                 {createMutation.isPending ? 'Creating...' : 'Create as Draft'}
               </Button>
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {brandId && (

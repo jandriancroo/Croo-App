@@ -6,9 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Store, Link2, PackagePlus, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -258,13 +257,14 @@ export default function PendingVendorsCard() {
       </Card>
 
       <Dialog open={!!createFor} onOpenChange={(o) => !o && setCreateFor(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle>Add vendor</DialogTitle>
             <DialogDescription>
               Creates a clean vendor record and remembers this invoice spelling for next time.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="v-display" className="text-xs">Vendor name</Label>
@@ -284,13 +284,14 @@ export default function PendingVendorsCard() {
               />
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setCreateFor(null)}>Cancel</Button>
             <Button onClick={() => createVendor.mutate()} disabled={createVendor.isPending}>
               {createVendor.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Add vendor'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

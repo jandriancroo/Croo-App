@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CalendarIcon, Paperclip, Plus, ChevronLeft, ChevronRight, DollarSign, ClipboardList, ClipboardCheck, AlertTriangle, Package, Truck, MessageSquare, ShieldCheck, ToggleLeft, Wrench, CalendarRange, PenLine, Calculator } from "lucide-react";
 import { Building2 } from "lucide-react";
@@ -940,7 +941,9 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
         setShowNewEntrySheet(open);
         if (!open) { setWizardStep('category'); setSelectedCategory(''); setPreselectedShift(null); }
       }}>
-        <DialogContent className="duo-slide duo-log-new overflow-y-auto">{content}</DialogContent>
+        <AppDialogContent className="duo-log-new">
+          <AppDialogBody>{content}
+          </AppDialogBody></AppDialogContent>
       </Dialog>
     );
   }

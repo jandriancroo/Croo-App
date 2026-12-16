@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Search, Package, AlertTriangle, Zap, Tag, ChevronDown, ChefHat, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -556,8 +557,8 @@ export default function BrandItemActivation({ locationId, brandId }: BrandItemAc
 
       {/* Dependency Activation Prompt */}
       <Dialog open={!!depPrompt} onOpenChange={(open) => !open && setDepPrompt(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader>
             <DialogTitle className="text-base flex items-center gap-2">
               <ChefHat className="h-4 w-4" />
               Activate Recipe + Ingredients
@@ -565,7 +566,8 @@ export default function BrandItemActivation({ locationId, brandId }: BrandItemAc
             <DialogDescription className="text-xs">
               <strong>{depPrompt?.recipe.common_name || depPrompt?.recipe.product_name}</strong> requires {depPrompt?.deps.length} ingredient{(depPrompt?.deps.length || 0) > 1 ? 's' : ''} that aren't active yet.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3">
             <div className="rounded-lg border divide-y divide-border">
               {depPrompt?.deps.map(dep => (
@@ -576,6 +578,9 @@ export default function BrandItemActivation({ locationId, brandId }: BrandItemAc
                 </div>
               ))}
             </div>
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -600,8 +605,8 @@ export default function BrandItemActivation({ locationId, brandId }: BrandItemAc
                 {activateWithDepsMutation.isPending ? 'Activating...' : `Activate all (${(depPrompt?.deps.length || 0) + 1})`}
               </Button>
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

@@ -12,9 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -1225,8 +1224,8 @@ export default function VendorGapFinder({ brandId }: VendorGapFinderProps) {
 
       {/* Link to Existing Dialog */}
       <Dialog open={!!linkDialogItem} onOpenChange={(open) => { if (!open) { setLinkDialogItem(null); setLinkSearch(''); } }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Link2 className="h-4 w-4" />
               Link to Existing Catalog Item
@@ -1257,7 +1256,8 @@ export default function VendorGapFinder({ brandId }: VendorGapFinderProps) {
                 </div>
               ) : <span />}
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3">
             {/* Ranked suggestions from that store's own unpriced items */}
             {linkDialogItem && (() => {
@@ -1334,10 +1334,11 @@ export default function VendorGapFinder({ brandId }: VendorGapFinderProps) {
               </div>
             </ScrollArea>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => { setLinkDialogItem(null); setLinkSearch(''); }}>Cancel</Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Collision Confirmation */}
