@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,13 +43,14 @@ export function BulkWageUpdateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>Bulk Wage Update</DialogTitle>
           <DialogDescription>
             Update wages for {selectedCount} selected user{selectedCount !== 1 ? 's' : ''}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         
         <div className="space-y-4">
           <div className="space-y-2">
@@ -105,16 +107,16 @@ export function BulkWageUpdateDialog({
             />
           </div>
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={updating || !wage}>
             {updating ? 'Updating...' : 'Update Wages'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

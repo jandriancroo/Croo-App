@@ -241,7 +241,7 @@ export function EditShiftForm({
 
   return (
     <div className="flex flex-col min-h-0 flex-1">
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-6 py-4 space-y-4">
       <div className="text-sm text-muted-foreground mb-2">
         {formatDateTimeInTimezone(parseDateStringInTimezone(shiftDate, timezone), timezone, {
           weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
@@ -327,7 +327,7 @@ export function EditShiftForm({
       )}
 
       </div>
-      <div className="shrink-0 border-t px-6 py-3 flex justify-end gap-2">
+      <div className="shrink-0 border-t px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex justify-end gap-2">
         <Button variant="destructive" size="icon" onClick={onDelete} disabled={saving} className="shrink-0 mr-auto" aria-label="Delete All" title="Delete All">
           <Trash2 className="h-4 w-4" />
         </Button>

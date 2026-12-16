@@ -7,7 +7,8 @@ import { AlertCircle, CheckCircle2, Clock, Info } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
 import { HEADS_UP_CODES, labelFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { PendingPtoCard } from './PendingPtoCard';
@@ -123,13 +124,14 @@ export function ClosePeriodDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>Close pay period</DialogTitle>
             <DialogDescription>
               {isLoading ? 'Checking shifts…' : blocked === 0 ? 'Everything required is done.' : `${blocked} item${blocked === 1 ? '' : 's'} left before you can close.`}
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           {mustFix.length > 0 && (
             <section className="space-y-2">
@@ -227,28 +229,30 @@ export function ClosePeriodDialog({
           {!isLoading && blocked === 0 && headsUp.length === 0 && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-primary" /> No flags. Ready to close.</div>
           )}
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)}>Not yet</Button>
             <Button disabled={isLoading || blocked > 0 || closing} onClick={onClose}>
               {closing ? 'Closing…' : blocked > 0 ? `${blocked} left` : 'Close pay period'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       <Dialog open={!!addFor} onOpenChange={(o) => !o && setAddFor(null)}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Add clock-out</DialogTitle>
             <DialogDescription>Pre-filled with the estimated end of this shift.</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <Input type="datetime-local" value={addTime} onChange={(e) => setAddTime(e.target.value)} />
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setAddFor(null)}>Cancel</Button>
             <Button disabled={busy} onClick={saveAdd}>Save</Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );
