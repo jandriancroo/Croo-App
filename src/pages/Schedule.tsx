@@ -26,7 +26,8 @@ import { Switch } from "@/components/ui/switch";
 import { ScheduleActionInfo, SCHEDULE_ACTION_INFO } from "@/components/schedule/ScheduleActionInfo";
 import { copyConfirmText } from "@/lib/scheduleCopy";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -994,11 +995,12 @@ export default function Schedule() {
 
         {canEditSchedule && (
           <Dialog open={copyScheduleDialogOpen} onOpenChange={setCopyScheduleDialogOpen}>
-            <DialogContent>
-              <DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader>
                 <DialogTitle>Copy Schedule to Future Week</DialogTitle>
                 <DialogDescription>Copy all shifts from this week to a future week. The schedule will remain unpublished.</DialogDescription>
-              </DialogHeader>
+              </AppDialogHeader>
+              <AppDialogBody>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
                   <Label htmlFor="weeks">Weeks from now</Label>
@@ -1006,11 +1008,12 @@ export default function Schedule() {
                   <p className="text-sm text-muted-foreground">Target week: {format(addWeeks(currentWeekStart, weeksToAdd), "MMM d, yyyy")} - {format(endOfWeek(addWeeks(currentWeekStart, weeksToAdd), { weekStartsOn: 1 }), "MMM d, yyyy")}</p>
                 </div>
               </div>
-              <DialogFooter>
+              </AppDialogBody>
+              <AppDialogFooter>
                 <Button variant="outline" onClick={() => setCopyScheduleDialogOpen(false)}>Cancel</Button>
                 <Button disabled={isCopying} onClick={() => { void runCopy(weeksToAdd); }}>{isCopying ? 'Copying…' : 'Copy Schedule'}</Button>
-              </DialogFooter>
-            </DialogContent>
+              </AppDialogFooter>
+            </AppDialogContent>
           </Dialog>
         )}
 

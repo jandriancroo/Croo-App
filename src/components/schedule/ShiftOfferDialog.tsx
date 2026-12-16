@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -128,13 +129,14 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>Offer Up Shift</DialogTitle>
           <DialogDescription>
             This will make your shift available for other team members to claim from the feed.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         
         {existingOffer && (
           <Alert>
@@ -165,16 +167,16 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
             </span>
           </div>
         </div>
-        
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={handleOfferUp} disabled={isSubmitting || !!existingOffer}>
             {isSubmitting ? "Offering..." : existingOffer ? "Already Offered" : "Offer Up Shift"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

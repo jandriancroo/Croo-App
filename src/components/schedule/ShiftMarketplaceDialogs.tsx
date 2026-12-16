@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
 import { AlertTriangle, Check, ChevronRight } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { CoverListScroller, DayRows, NEW_GREEN, type DayView } from '@/components/schedule/DayRows';
 import {
@@ -71,11 +72,12 @@ export function ShiftOfferConfirmDialog(props: {
   }
   return (
     <Dialog open={!!target} onOpenChange={(o) => { if (!o && !props.busy) props.onCancel(); }}>
-      <DialogContent className="duo-popup max-w-md grid-cols-[minmax(0,1fr)]">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-md grid-cols-[minmax(0,1fr)]">
+        <AppDialogHeader>
           <DialogTitle>{heading}</DialogTitle>
           <DialogDescription>{view ? `${view.title} as it will be` : err || 'Loading the day…'}</DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         {view && <DayRows view={view} />}
         {warnings.length > 0 && (
           <ul className="flex flex-col gap-1 rounded-xl px-3 py-2" style={AMBER_BOX}>
@@ -87,14 +89,15 @@ export function ShiftOfferConfirmDialog(props: {
             {checks.map((t) => <li key={t} className="flex items-start gap-2 text-[13px]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={3} />{t}</li>)}
           </ul>
         )}
-        <DialogFooter className="flex-row gap-2 sm:justify-stretch">
+        </AppDialogBody>
+        <AppDialogFooter className="flex-row gap-2 sm:justify-stretch">
           <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={props.onCancel} disabled={props.busy}>Cancel</Button>
           <Button className="h-11 flex-1 rounded-full font-extrabold text-white" style={{ background: NEW_GREEN }}
             onClick={props.onConfirm} disabled={props.busy}>
             {props.busy ? 'Saving…' : 'Confirm'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }
@@ -140,13 +143,14 @@ export function AssignShiftDialog(props: {
 
   return (
     <Dialog open={props.open} onOpenChange={(o) => { if (!o) props.onClose(); }}>
-      <DialogContent className="duo-slide max-w-md grid-cols-[minmax(0,1fr)]">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md grid-cols-[minmax(0,1fr)]">
+        <AppDialogHeader>
           <DialogTitle>Assign to…</DialogTitle>
           <DialogDescription>
             {shift ? DateTime.fromFormat(shift.shift_date, 'yyyy-MM-dd').toFormat('cccc, LLL d') : 'Store crew, checked against availability, time off and other shifts.'}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <div className="flex max-h-[60vh] min-h-0 flex-col">
           {err && <p className="text-sm text-destructive">{err}</p>}
           {!rows && !err && <p className="text-sm text-muted-foreground">Loading crew…</p>}
@@ -160,7 +164,8 @@ export function AssignShiftDialog(props: {
             </CoverListScroller>
           )}
         </div>
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

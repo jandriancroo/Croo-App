@@ -448,7 +448,7 @@ export function AutoScheduleWizard({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-w-lg max-h-[90dvh] flex flex-col overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <TheoOrbIcon size={20} className="text-primary" />
@@ -459,7 +459,7 @@ export function AutoScheduleWizard({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-hidden">
+        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2">
           {/* Step 1: Choose Source */}
           {step === 1 && (
             <div className="space-y-4">

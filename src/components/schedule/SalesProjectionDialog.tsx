@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2, RotateCcw, Sparkles, Radio, CheckCircle2, PencilLine } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { supabase } from '@/integrations/supabase/client';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -252,8 +253,8 @@ export function SalesProjectionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
              {displayDate(dateStr, 'EEEE, MMM d')}
             {sourceBadge}
@@ -265,7 +266,8 @@ export function SalesProjectionDialog({
                 ? 'In progress today — actual sales so far, tracking against the goal.'
                 : 'Upcoming day — here is how the goal was built.'}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
@@ -383,8 +385,8 @@ export function SalesProjectionDialog({
             )}
           </div>
         )}
-
-        <DialogFooter className="gap-2 sm:justify-between">
+        </AppDialogBody>
+        <AppDialogFooter className="gap-2 sm:justify-between">
           {canEdit && !isPast ? (
             <>
               <Button variant="outline" onClick={handleReset} disabled={saving} className="gap-1.5">
@@ -398,8 +400,8 @@ export function SalesProjectionDialog({
           ) : (
             <Button variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

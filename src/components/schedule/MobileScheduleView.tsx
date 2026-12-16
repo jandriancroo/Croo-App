@@ -4,7 +4,8 @@ import { getDisplayName } from '@/utils/displayName';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, addDays, startOfWeek, isSameDay, addWeeks, subWeeks, isSameWeek } from 'date-fns';
 import { Card } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Badge } from '@/components/ui/badge';
 import { Users, CalendarPlus, RefreshCw, Circle, UserPlus, CalendarCheck, CheckCircle, Clock, BarChart3, CalendarDays, LayoutGrid, Printer, Share, History } from 'lucide-react';
 import { ScheduleUndoButton } from './ScheduleUndoButton';
@@ -1615,8 +1616,8 @@ export function MobileScheduleView({
       {/* Event Preview Dialog */}
       {previewEvent && (
         <Dialog open={!!previewEvent} onOpenChange={(open) => { if (!open) setPreviewEvent(null); }}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
+          <AppDialogContent className="sm:max-w-sm">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <div
                   className="p-1.5 rounded-md"
@@ -1626,7 +1627,8 @@ export function MobileScheduleView({
                 </div>
                 {previewEvent.event_name}
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Clock className="h-3.5 w-3.5" />
@@ -1650,7 +1652,8 @@ export function MobileScheduleView({
                 <p className="text-xs text-muted-foreground">Recurring event</p>
               )}
             </div>
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>
       )}
 

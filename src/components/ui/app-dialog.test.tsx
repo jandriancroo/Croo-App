@@ -44,6 +44,7 @@ describe("AppDialog template (RC-168)", () => {
     expect(appDialogContentClasses("duo-slide")).not.toContain("duo-popup");
     expect(appDialogContentClasses("duo-slide")).toContain("max-h-[90dvh]");
     expect(appDialogContentClasses("sm:max-w-md")).toBe(APP_DIALOG_CONTENT_CLASSES);
+    expect(appDialogContentClasses("max-w-md duo-new-shift")).toContain("duo-popup"); // named Duo hook, not a layout
     render(<Sample className="duo-native" />);
     const c = cls(screen.getByTestId("content"));
     expect(c).not.toContain("app-dialog");

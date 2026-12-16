@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DayToggleRow } from "@/components/ui/day-toggle-row";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole, ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
@@ -347,11 +348,12 @@ export default function ShiftTemplates() {
 
         {/* Template create/edit dialog — lives outside the header row */}
         <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
-            <DialogContent>
-              <DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader>
                 <DialogTitle>{editingTemplate ? "Edit Shift Template" : "Create Shift Template"}</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              </AppDialogHeader>
+              <AppDialogBody>
+              <form id="shift-template-form" onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="start_time">Start Time</Label>
@@ -483,11 +485,14 @@ export default function ShiftTemplates() {
                   />
                 )}
 
-                <Button type="submit" className="w-full">
+              </form>
+              </AppDialogBody>
+              <AppDialogFooter>
+                <Button type="submit" form="shift-template-form" className="w-full">
                   {editingTemplate ? "Update Template" : "Create Template"}
                 </Button>
-              </form>
-            </DialogContent>
+              </AppDialogFooter>
+            </AppDialogContent>
           </Dialog>
 
         {templates.length > 0 && (

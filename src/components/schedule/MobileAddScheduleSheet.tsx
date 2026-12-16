@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { format, addDays, startOfWeek } from 'date-fns';
 import { DateTime } from 'luxon';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -678,10 +679,11 @@ export function MobileAddScheduleSheet({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md duo-new-shift" onOpenAutoFocus={(e) => e.preventDefault()}>
-          <DialogHeader>
+        <AppDialogContent className="max-w-md duo-new-shift" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <AppDialogHeader>
             <DialogTitle>{lockTab && defaultTab === 'shift' ? 'New Shift' : 'Employee Schedule'}</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="w-full">
 
@@ -770,7 +772,7 @@ export function MobileAddScheduleSheet({
                 <p className="text-xs text-muted-foreground">Tap to apply this shift to multiple days at once.</p>
               </div>
 
-              <DialogFooter className="gap-2">
+              <DialogFooter className={cn("gap-2", APP_DIALOG_STICKY_FOOTER_CLASSES)}>
                 <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                 <Button onClick={() => handleSaveShift(false)} disabled={savingShift || selectedDayIdxs.length === 0}>
                   {savingShift ? 'Creating...' : `Create ${selectedDayIdxs.length || ''} Shift${selectedDayIdxs.length === 1 ? '' : 's'}`}
@@ -1088,7 +1090,7 @@ export function MobileAddScheduleSheet({
                     )}
                   </div>
 
-                  <DialogFooter className="gap-2">
+                  <DialogFooter className={cn("gap-2", APP_DIALOG_STICKY_FOOTER_CLASSES)}>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
                     <Button
                       onClick={() => setReviewOpen(true)}
@@ -1101,15 +1103,17 @@ export function MobileAddScheduleSheet({
               )}
             </TabsContent>
           </Tabs>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ============ SMART TAP DIALOG (centered, fixed) ============ */}
       <Dialog open={popoverDayIdx !== null} onOpenChange={(o) => !o && setPopoverDayIdx(null)}>
-        <DialogContent
-          className="max-w-[300px] p-2 gap-2 rounded-2xl"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
+        <AppDialogContent
+     className="max-w-[300px] p-2 gap-2 rounded-2xl"
+     onOpenAutoFocus={(e) => e.preventDefault()}
+   >
+          <AppDialogBody>
           {popoverDayIdx !== null && (() => {
             const i = popoverDayIdx;
             const d = weekDays[i];
@@ -1276,17 +1280,18 @@ export function MobileAddScheduleSheet({
               </>
             );
           })()}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ============ REVIEW DIALOG ============ */}
       <Dialog open={reviewOpen} onOpenChange={(o) => { if (!o) setPendingEmpSwitchId(null); setReviewOpen(o); }}>
-        <DialogContent className="max-w-md p-0 gap-0 max-h-[90vh] flex flex-col">
+        <DialogContent className="app-dialog duo-popup max-w-md p-0 gap-0 max-h-[90dvh] flex flex-col overflow-hidden">
           <DialogHeader className="px-4 pt-4 pb-3 border-b shrink-0">
             <DialogTitle className="text-base truncate pr-6">Confirm Week — {empName}</DialogTitle>
           </DialogHeader>
 
-          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3 space-y-2">
             {weekDays.map((d, i) => {
               const draft = weekDraft[i];
               const existing = empExistingByDay[format(d, 'yyyy-MM-dd')];
@@ -1347,7 +1352,7 @@ export function MobileAddScheduleSheet({
             })}
           </div>
 
-          <div className="px-4 py-3 border-t shrink-0 space-y-3">
+          <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t shrink-0 space-y-3">
             <div className="flex items-center justify-between rounded-xl bg-primary/10 border border-primary/20 px-4 py-2.5">
               <span className="text-sm font-medium">Total week hours</span>
               <Badge className="text-base px-3 py-1">{totalWeekHours.toFixed(1)}h</Badge>
@@ -1395,7 +1400,7 @@ export function MobileAddScheduleSheet({
 
       {/* ============ AVAILABILITY REQUEST PREVIEW ============ */}
       <Dialog open={!!availPreviewRequest} onOpenChange={(o) => !o && setAvailPreviewRequest(null)}>
-        <DialogContent className="max-w-md p-0 gap-0 max-h-[85vh] flex flex-col">
+        <DialogContent className="app-dialog duo-popup max-w-md p-0 gap-0 max-h-[90dvh] flex flex-col overflow-hidden">
           <DialogHeader className="px-4 pt-4 pb-3 border-b shrink-0">
             <DialogTitle className="text-base pr-6">
               {availPreviewRequest?.request_type === 'time_off' ? 'Time Off Request' : 'Availability Request'}
@@ -1415,7 +1420,7 @@ export function MobileAddScheduleSheet({
             startDate={availPreviewRequest.start_date}
             endDate={availPreviewRequest.end_date}
           >
-            <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 space-y-4">
               {/* Status badge */}
               <div className="flex flex-wrap items-center gap-2">
                 {/* Status badge (never a tap target). Approvers get Approve / Deny at the bottom of the card. */}
@@ -1494,7 +1499,7 @@ export function MobileAddScheduleSheet({
           </SchedulePopupErrorBoundary>
           )}
 
-          <div className="px-4 py-3 border-t shrink-0">
+          <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t shrink-0">
             <DialogFooter>
               <Button onClick={() => setAvailPreviewRequest(null)} className="w-full">Close</Button>
             </DialogFooter>
@@ -1504,15 +1509,16 @@ export function MobileAddScheduleSheet({
       {/* RC-165: per-person hours card from the picker chevron. Same EmployeeHoursPopover as desktop,
           with the current store's row and the this/other tags hidden (mobile picker only). */}
       <Dialog open={!!pickerCardProfile && !!pickerCardInfo} onOpenChange={(o) => { if (!o) setPickerCardUserId(null); }}>
-        <DialogContent
-          className="w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl p-4"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          data-testid="picker-hours-card"
-        >
-          <DialogHeader className="sr-only">
+        <AppDialogContent
+     className="w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl p-4"
+     onOpenAutoFocus={(e) => e.preventDefault()}
+     onCloseAutoFocus={(e) => e.preventDefault()}
+     data-testid="picker-hours-card"
+   >
+          <AppDialogHeader className="sr-only">
             <DialogTitle>{pickerCardProfile ? (pickerCardProfile.nickname || pickerCardProfile.full_name) : ''} hours</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {pickerCardProfile && pickerCardInfo && (
             <EmployeeHoursPopover
               profileId={pickerCardProfile.id}
@@ -1534,7 +1540,8 @@ export function MobileAddScheduleSheet({
               onViewProfile={() => {}}
             />
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

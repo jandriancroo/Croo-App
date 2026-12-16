@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DayToggleRow } from "@/components/ui/day-toggle-row";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole, ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
@@ -604,11 +605,12 @@ export default function ScheduleSettings() {
 
         {/* Shift template create/edit dialog */}
         <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) resetForm(); }}>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>{editingTemplate ? "Edit Shift Template" : "Create Shift Template"}</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
+            </AppDialogHeader>
+            <AppDialogBody>
+            <form id="schedule-settings-form" onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="start_time">Start Time</Label>
@@ -669,11 +671,14 @@ export default function ScheduleSettings() {
                 <Input id="color" type="color" value={formData.color} onChange={(e) => setFormData({ ...formData, color: e.target.value })} className="h-10" />
               </div>
 
-              <Button type="submit" className="w-full">
+            </form>
+            </AppDialogBody>
+            <AppDialogFooter>
+              <Button type="submit" form="schedule-settings-form" className="w-full">
                 {editingTemplate ? "Update Template" : "Create Template"}
               </Button>
-            </form>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
 
         <CopyShiftTemplatesDialog

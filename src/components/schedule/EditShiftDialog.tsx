@@ -413,7 +413,7 @@ export function EditShiftDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-sm max-h-[90vh] flex flex-col duo-slide">
+        <DialogContent className="app-dialog duo-popup max-w-sm max-h-[90dvh] flex flex-col overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CalendarClock className="h-5 w-5" />
@@ -421,7 +421,7 @@ export function EditShiftDialog({
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4 py-4 overflow-y-auto flex-1">
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 space-y-4 py-4">
             {/* Time-off conflict alert */}
             {overlappingTimeOffRequests.length > 0 && (
               <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-700 dark:text-amber-400">
@@ -677,7 +677,7 @@ export function EditShiftDialog({
             )}
           </div>
 
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+          <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
             {/* Primary action row — mirrors QuickPunch */}
             <div className="flex w-full gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">
