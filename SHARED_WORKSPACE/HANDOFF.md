@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan go on call 12:37 PM PT] Sales projection finished-days popup — STATUS: merged to main; NOT published yet
+- "goal" tag ask: checked SalesProjectionDialog history list. Each history row reads only sales_cache.net_sales for that past date and shows the dollar amount or the text "no sales". It never falls back to a goal, projection, living_projection or projected_sales, including for new stores, missing rows and holiday rows (holidays are name badges only). No stand-in exists to tag, so no label commit was made (would be dead UI).
+- Merge: fix/projection-finished-days into main (popup history = 4 most recent fully closed same weekdays).
+- Still open: server goal math in supabase/functions/_shared/goalEngine.ts goes through Lovable (draft in Ryan's report); holiday "same weekday last year" line still viewed minus 364.
+- Don't touch: blackout parse helpers (parseDateOnly / formatDateOnly), punch clock, kiosk, tablets.
+
 ## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call] Sales projection popup: history = 4 most recent fully closed same weekdays — STATUS: BUILT on branch fix/projection-finished-days (pushed); NOT merged, NOT published
 - Rule (Jordan, Dec 16): a weekday's projection averages that weekday's 4 most recent fully closed days; today (partial) and future days never count; the popup list shows those same 4 days.
 - New pure helper src/lib/finishedSameWeekdayHistory.ts (calendar-date math on yyyy-MM-dd, no timezone conversion). Anchor = latest same-weekday date strictly before store-local today AND strictly before the viewed day; list = anchor, -7, -14, -21. Past viewed day = viewed minus 7/14/21/28 as before.
