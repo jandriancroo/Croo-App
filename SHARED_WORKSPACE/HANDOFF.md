@@ -13,6 +13,22 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan on call "paid time off redesign" (8 items)] RC-166 paid time off eligibility — STATUS: IN-PROGRESS (branch rc166-paid-pto-eligibility, local only at 4:04 PM PT; NOT merged, NOT published; 0164/0165/0166 NOT applied; needs Andy review)
+- Base 8a83419d6 = origin/main b43b0826e + rc147-multistore-timeoff-app 921528a88 (local merge, so it carries RC-147's 0162/0163). One commit per item:
+  - 767467af4 0164 (supabase + drizzle, undo SHARED_WORKSPACE/undo/0164_paid_time_off_eligibility.down.sql): paid_time_off_eligible_dates(user, from, to) SECURITY DEFINER, authenticated only; self = all their stores, manager+ = only stores they have access to, anyone else = 0 rows; max 400 days. Internal helpers (_pay_period_bounds, _store_pay_period, _paid_time_off_published_shift_dates, _paid_time_off_date_eligible) not callable by clients. Rule: a day qualifies at a store when the person had a published shift at that store in that store's pay period (labor_rules period type/anchor; defaults biweekly 2025-11-03). Counts current published shifts, live-week change log rows (not undone), original publish snapshot; not phantom or time-off shifts. Parity test vs src/lib/payPeriods.
+  - 3ebd849da Request dialog (paid): location first, calendar grays out non-qualifying days, confirm names the store; location_id = picked store. Before 0164: old behavior.
+  - bc2f6b6d0 0165 (needs 0164; undo file archives the log table instead of dropping it): trigger trg_paid_time_off_eligibility BEFORE INSERT OR UPDATE OF user_id/location_id/request_type/start_date/end_date on availability_requests refuses non-qualifying paid days (23514, names store + dates); skips denied/withdrawn, status-only updates (approve/deny never blocked), service role. NEW table paid_time_off_overrides (RLS; clients SELECT only: own rows or managers with store access; no client writes). NEW submit_paid_time_off_override(...) DEFINER, authenticated: org admin (with store access) / org's is_org_admin / super admin only, reason 1-500 chars, person must be assigned to the store; inserts a pending paid request and logs it.
+  - 55e856b9e 0166 (needs 0162; undo file) time_off_request_overlaps(request_id) DEFINER read-only, LIMIT 200: other pending/approved time off + shifts (published/draft) at the person's same-org stores. NEW exposure for Andy: shift times at the person's other stores to managers who can see the request. App: overlap warning before Approve (warn only), falls back to client reads.
+  - 28499ac68 My Requests: all the employee's stores + location filter; unpaid always shown, no store label.
+  - eb1697c59 PTO tag only on days of an APPROVED PAID request at THIS store (display only).
+  - 1d6c7cb05 Close pay period: Pending paid time off card with Approve/Deny (blackout + overlap warning before Approve); doesn't block the close.
+  - ede95fc34 Org admin / super admin: "Request for" + "Override eligibility" with required reason → submit_paid_time_off_override.
+- Fails soft: 0164 missing → old paid flow; 0165 missing → no server check, override shows "isn't available yet"; 0166 missing → client-side overlap reads.
+- Apply order: 0162 → 0163 → 0164 → 0165 → 0166. Undo in reverse (0166, 0165, 0164 files; 0163 file; 0162 by hand).
+- Tests: paidTimeOffEligibilityMigration (PGlite, 23, incl. undo) passed twice; full unit suite only known failures; npm run build passes.
+- OPEN: admin can't edit an existing request onto non-qualifying days (override only creates); manager-side "Submitted at <Store>" still shows for unpaid (RC-147); real-device test.
+- Don't touch: punch clock, kiosk "Anon can read … for kiosk" policies, cross_location_shift_flags, payroll_hours, pay math. None changed.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan on call (~2:30 PM PT) "build the four multi-store time-off items" + paid-PTO store confirm (2:35 PM PT)] RC-147 multi-store time-off APP work + 0163 — STATUS: IN-PROGRESS (branch rc147-multistore-timeoff-app pushed; NOT merged, NOT published; 0162 + 0163 NOT applied; needs Andy re-review of 0163)
 - Branch rc147-multistore-timeoff-app = origin/rc147-multistore-timeoff-migration (0162, Andy-passed) + origin/main (b43b0826e) merged in, then one commit per item:
   - 2a1f23e25 0162 copied byte-for-byte into drizzle/migrations (same as 0158/0159 living in both folders).
