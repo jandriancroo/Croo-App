@@ -111,8 +111,10 @@ BEGIN
      AND NEW.start_date IS NOT DISTINCT FROM OLD.start_date
      AND NEW.end_date IS NOT DISTINCT FROM OLD.end_date
      AND NEW.location_id IS NOT DISTINCT FROM OLD.location_id
-     AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
-    RETURN NEW;
+     AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id
+     -- Andy (security review): reopening a denied/withdrawn paid request (flip to pending/approved) is checked in full.
+     AND NOT (OLD.status IN ('denied', 'withdrawn') AND NEW.status NOT IN ('denied', 'withdrawn')) THEN
+    RETURN NEW;                            -- status-only decisions (approve/deny/withdraw) are never blocked
   END IF;
   IF _actor IS NULL THEN
     RETURN NEW;                                    -- service role / back-end jobs
@@ -164,7 +166,7 @@ REVOKE ALL ON FUNCTION public.enforce_paid_time_off_eligibility() FROM PUBLIC, a
 
 DROP TRIGGER IF EXISTS trg_paid_time_off_eligibility ON public.availability_requests;
 CREATE TRIGGER trg_paid_time_off_eligibility
-  BEFORE INSERT OR UPDATE OF user_id, location_id, request_type, start_date, end_date
+  BEFORE INSERT OR UPDATE OF user_id, location_id, request_type, start_date, end_date, status
   ON public.availability_requests
   FOR EACH ROW EXECUTE FUNCTION public.enforce_paid_time_off_eligibility();
 

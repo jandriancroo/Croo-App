@@ -355,6 +355,53 @@ describe('0165 save check', () => {
     expect((await q('SELECT 1 FROM paid_time_off_overrides')).length).toBe(0);
   });
 
+  it('Andy fix: a manager cannot park an ineligible paid request as denied/withdrawn and then flip it to pending', async () => {
+    // aidan: Dec 2 shift -> Nov 30-Dec 13 eligible; Dec 14-27 (draft week only) not eligible.
+    // Manager inserts the row already 'denied'/'withdrawn' (allowed: those statuses are never counted).
+    const mk = async (status: string, day: string, who = 'aidan') => {
+      await as(who);
+      return (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date, status) VALUES ($1,$2,'paid',$3,$4) RETURNING id",
+        [P[who], L.mh, day, status]))[0].id;
+    };
+    const flip = async (id: string, status: string) => {
+      await as('mgrMH');
+      try { await q('UPDATE availability_requests SET status=$2 WHERE id=$1', [id, status]); return 'ok'; }
+      catch (e: any) { return e.code + ' ' + e.message; }
+    };
+    const statusOf = async (id: string) => { await db.exec('RESET ROLE'); return (await q<{ status: string }>('SELECT status FROM availability_requests WHERE id=$1', [id]))[0].status; };
+    // Trigger now also fires on status changes.
+    await db.exec('RESET ROLE');
+    const cols = (await q<{ c: string }>(`SELECT string_agg(a.attname, ',' ORDER BY a.attname) c FROM pg_trigger t JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = ANY (t.tgattr)
+      WHERE t.tgname = 'trg_paid_time_off_eligibility'`))[0].c;
+    expect(cols).toBe('end_date,location_id,request_type,start_date,status,user_id');
+
+    // Dec 15 at Mullica Hill: no published shift for aidan in that period -> ineligible.
+    const bad = await mk('denied', '2026-12-15');
+    expect(await flip(bad, 'pending')).toMatch(/^23514 Not eligible for paid time off at Mullica Hill on Dec 15, 2026/);
+    expect(await statusOf(bad)).toBe('denied');
+    expect(await flip(bad, 'approved')).toMatch(/^23514/);
+    const badW = await mk('withdrawn', '2026-12-16');
+    expect(await flip(badW, 'pending')).toMatch(/^23514/);
+
+    // Eligible day (aidan worked Dec 2 -> period Nov 30-Dec 13 eligible): flip passes.
+    const good = await mk('denied', '2026-12-03');
+    expect(await flip(good, 'pending')).toBe('ok');
+    expect(await statusOf(good)).toBe('pending');
+
+    // Normal decisions on a pending request are never blocked (even an ineligible one).
+    await db.exec('RESET ROLE; DELETE FROM auth.users_stub');
+    const p1 = (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date) VALUES ($1,$2,'paid','2026-12-17') RETURNING id", [P.aidan, L.mh]))[0].id;
+    const p2 = (await q<{ id: string }>("INSERT INTO availability_requests(user_id, location_id, request_type, start_date) VALUES ($1,$2,'paid','2026-12-18') RETURNING id", [P.aidan, L.mh]))[0].id;
+    expect(await flip(p1, 'approved')).toBe('ok');
+    expect(await flip(p2, 'denied')).toBe('ok');
+    expect(await flip(p2, 'withdrawn')).toBe('ok'); // denied -> withdrawn stays unchecked
+
+    // No signed-in user (service role / back-end jobs): the reopen passes.
+    await db.exec('RESET ROLE; DELETE FROM auth.users_stub');
+    expect(await attempt(() => q("UPDATE availability_requests SET status='pending' WHERE id=$1", [bad]))).toBe('ok');
+    expect(await statusOf(bad)).toBe('pending');
+  });
+
   it('undo removes the check and keeps the history (renamed, no client access); re-apply works', async () => {
     await db.exec('RESET ROLE');
     const n = (await overrides()).length;
