@@ -469,12 +469,14 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      {/* RC-167: keep the card inside the screen. Header and Cancel/Submit stay put; only the form scrolls.
+          duo-popup keeps the iPhone Duo's centered popup (a max-h- class would otherwise turn it into a slide-over). */}
+      <DialogContent className="duo-popup sm:max-w-[500px] max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden" data-testid="request-time-off-dialog">
         <DialogHeader>
           <DialogTitle>Request Time Off</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain py-4" data-testid="request-time-off-body">
           {hasBlackoutWarning && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -733,7 +735,7 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
       </DialogContent>
 
       <AlertDialog open={confirmPaidOpen} onOpenChange={setConfirmPaidOpen}>
-        <AlertDialogContent data-testid="paid-store-confirm">
+        <AlertDialogContent data-testid="paid-store-confirm" className="max-h-[90dvh] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>Confirm paid time off</AlertDialogTitle>
             <AlertDialogDescription>{paidConfirmText(paidStoreName)}</AlertDialogDescription>
