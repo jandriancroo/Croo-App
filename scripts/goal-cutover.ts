@@ -18,7 +18,7 @@ if (import.meta.main) {
     const scope = cutoverWindow(input.at, location.timezone);
     const window = goalHistoryWindow(scope.today);
     const sales = new Map<string, number>(input.sales.filter((r: any) => r.location_id === location.id).map((r: any) => [r.sale_date, Number(r.net_sales) || 0]));
-    const goals = goalDates(scope.start, scope.end).map(date => ({ date, goal: goalForDate(date, location.id, { ...window, sales }) }));
+    const goals = goalDates(scope.start, scope.end).map(date => ({ date, goal: goalForDate(date, location.id, { ...window, sales, today: scope.today }) }));
     return { ...location, ...scope, ...window, goals };
   });
   const sql = plans.map((p: any) => `SELECT public.replan_goal_cutover_20261101('${p.id}'::uuid, '${p.today}'::date, '${p.start}'::date, '${p.end}'::date, '${JSON.stringify(p.goals).replaceAll("'", "''")}'::jsonb);`).join('\n');
