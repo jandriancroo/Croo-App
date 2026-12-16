@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan approved ship] Store Settings blackout dates one day early — STATUS: merged to main (branch fix/blackout-dates-local-parse); NOT published (needs a Lovable Publish to go live on croohq.com)
+- Cause: Store Settings loaded `location_settings.blackout_dates` ('YYYY-MM-DD' strings) with `new Date(d)`, which is UTC midnight, so in US time zones each date showed one day early and a Save wrote the early dates back (dates drifted a day per load+save).
+- Fix: new shared helpers `parseDateOnly` / `formatDateOnly` in src/utils/timezoneUtils.ts (local calendar parts, no time zone conversion). Used on load and save in src/pages/LocationProfile.tsx and the unused copy src/components/settings/LocationSettingsSection.tsx. Store switch: settings fetch now clears settingsId/blackoutDates at start and ignores a reply for a store that is no longer selected.
+- Tests: src/utils/blackoutDateOnly.test.ts (TZ America/New_York round trip); src/components/settings/StoreClosuresSection.saveDate.test.tsx (closures save the picked day as the same calendar day). Store closures save path checked: uses date-fns format on the picked local date, no UTC conversion; unchanged.
+- Still open: needs a Lovable Publish to go live on croohq.com. Mullica Hill saved blackout dates data correction is a separate data step, not done here.
+- Don't touch: the blackout parse helper (parseDateOnly / formatDateOnly); don't go back to `new Date('YYYY-MM-DD')` for blackout dates.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan said GO] RC-168 dialog sweep — STATUS: IN-PROGRESS (branch rc168-dialog-sweep, one commit per batch; order 1,2,3,5,6,7,8 then 4 punch clock LAST; NOT merged, NOT published)
 - Rule for every dialog from now on: use src/components/ui/app-dialog.tsx (AppDialog / AppDialogContent / AppDialogHeader / AppDialogBody / AppDialogFooter). Do NOT change base dialog.tsx defaults. Content: 90dvh cap + .app-dialog (index.css) keeps it off the notch / home bar, flex column, overflow hidden, duo-popup built in, safe-area bottom padding; phone width = screen - 1.5rem (base). Body: min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 -mx-2 py-2 (focus ring room). Header/footer shrink-0 (pinned). Opt-out for full-screen viewers: className "duo-native" (no cap, no Duo popup). An explicit duo-* class keeps the cap but not the popup.
 - Layout/classes only in every batch: no logic, data, or pay math changes.
