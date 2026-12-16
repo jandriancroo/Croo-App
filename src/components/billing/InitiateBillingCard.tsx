@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -92,13 +93,14 @@ export function InitiateBillingCard({ locationId, locationName }: Props) {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Initiate Billing — {locationName}</DialogTitle>
             <DialogDescription>
               Choose who at the customer should receive the activation email. They'll get a direct link to Stripe Checkout and see a banner on their dashboard until the location is subscribed.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
               <Label htmlFor="bill-email">Recipient email *</Label>
@@ -120,14 +122,15 @@ export function InitiateBillingCard({ locationId, locationName }: Props) {
               />
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={sending}>Cancel</Button>
             <Button onClick={handleSend} disabled={sending}>
               {sending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Send activation email
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </Card>
   );

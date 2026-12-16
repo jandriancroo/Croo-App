@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -308,7 +309,8 @@ export function I9SecureUploadDialog({ open, onOpenChange, request }: I9SecureUp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      <AppDialogContent className="max-w-md">
+        <AppDialogBody>
         <input
           ref={fileInputRef}
           type="file"
@@ -473,8 +475,8 @@ export function I9SecureUploadDialog({ open, onOpenChange, request }: I9SecureUp
             </p>
           </div>
         )}
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             Cancel
           </Button>
@@ -491,8 +493,8 @@ export function I9SecureUploadDialog({ open, onOpenChange, request }: I9SecureUp
               </>
             )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

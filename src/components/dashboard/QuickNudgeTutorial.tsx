@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { NUDGE_ROLES_CLIENT } from '@/lib/quickNudges';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import videoAsset from '@/assets/quick-nudge.mp4.asset.json';
 import posterAsset from '@/assets/quick-nudge-poster.jpg.asset.json';
@@ -56,11 +57,12 @@ export function QuickNudgeTutorial() {
   const hideMedia = videoFailed && posterFailed;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
+      <AppDialogContent className="max-w-sm">
+        <AppDialogHeader>
           <DialogTitle className="text-center">Here is the new and cleaner way to nudge!</DialogTitle>
           <DialogDescription className="sr-only">A short video showing where Nudge lives now.</DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         {!hideMedia && (
           <div className="flex justify-center">
             {!videoFailed ? (
@@ -79,8 +81,11 @@ export function QuickNudgeTutorial() {
         <p className="text-center text-[15px] font-medium">
           {isMobile ? "Swipe up the dock, open Nudge, and tap what's slipping." : 'Nudge now lives at the top of your Dash.'}
         </p>
+        </AppDialogBody>
+        <AppDialogFooter>
         <Button className="w-full" onClick={() => setOpen(false)}>Got it</Button>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

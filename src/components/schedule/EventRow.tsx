@@ -678,7 +678,7 @@ function EventRowComponent({ events, scheduleId: scheduleIdProp, isEditable, onU
 
               </form>
               </AppDialogBody>
-              <AppDialogFooter>
+              <AppDialogFooter className="sm:flex-col">
                 <div className="flex gap-2">
                   {editingEvent && (
                     <Button

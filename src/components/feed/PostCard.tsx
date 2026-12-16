@@ -5,7 +5,8 @@ import { MessageCircle, Eye, Megaphone, Paperclip, ThumbsUp, ThumbsDown, MoreHor
 import { formatDistanceToNow } from 'date-fns';
 import type { FeedPost } from '@/hooks/useAnnouncementFeed';
 import { cn } from '@/lib/utils';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { InlineComments } from './InlineComments';
@@ -220,17 +221,19 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
       {/* Edit dialog */}
       {canManage && onEdit && (
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
-          <DialogContent className="duo-slide sm:max-w-lg">
-            <DialogHeader>
+          <AppDialogContent className="sm:max-w-lg">
+            <AppDialogHeader>
               <DialogTitle>Edit post</DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <Textarea
               value={editBody}
               onChange={(e) => setEditBody(e.target.value)}
               rows={6}
               className="resize-none"
             />
-            <DialogFooter>
+            </AppDialogBody>
+            <AppDialogFooter>
               <Button variant="ghost" onClick={() => setEditOpen(false)}>Cancel</Button>
               <Button
                 onClick={async () => {
@@ -242,8 +245,8 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
               >
                 Save changes
               </Button>
-            </DialogFooter>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       )}
 

@@ -1,4 +1,5 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, XCircle } from "lucide-react";
@@ -83,10 +84,11 @@ export function ChecklistDetailsDialog({ open, onOpenChange, checklistId, date }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-2xl max-h-[80vh]">
-        <DialogHeader>
+      <AppDialogContent className="max-w-2xl">
+        <AppDialogHeader>
           <DialogTitle>{checklistDetails?.title}</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <ScrollArea className="h-[60vh] pr-4">
           {isLoading ? (
             <div className="space-y-3">
@@ -147,7 +149,8 @@ export function ChecklistDetailsDialog({ open, onOpenChange, checklistId, date }
             </div>
           )}
         </ScrollArea>
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

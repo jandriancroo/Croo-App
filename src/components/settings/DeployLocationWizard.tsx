@@ -1,6 +1,7 @@
 import { startBuildLawCheck, stateFromAddress } from '@/lib/laborRules/lawCheck';
 import { useState, useEffect, useCallback } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -543,8 +544,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-lg">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Rocket className="h-5 w-5 text-primary" />
             Deploy New Location
@@ -552,7 +553,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
           <DialogDescription>
             Set up everything your new location needs to go live
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {/* Step indicator */}
         {!deployComplete && (
@@ -929,7 +931,7 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
 
         {/* Footer */}
         {!deployComplete && (
-          <DialogFooter className="flex-row justify-between sm:justify-between">
+          <DialogFooter className={"flex-row justify-between sm:justify-between " + APP_DIALOG_STICKY_FOOTER_CLASSES}>
             <Button variant="outline" onClick={() => step === 0 ? handleClose() : setStep(s => s - 1)}>
               {step === 0 ? 'Cancel' : 'Back'}
             </Button>
@@ -945,7 +947,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
             )}
           </DialogFooter>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
       {seededLocationId && (
         <LaborRulesWizard locationId={seededLocationId} open={rulesWizardOpen} onOpenChange={setRulesWizardOpen} />
       )}

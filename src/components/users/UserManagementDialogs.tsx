@@ -1,4 +1,5 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,11 +48,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
     <>
       {/* Invite Dialog */}
       <Dialog open={data.inviteDialogOpen} onOpenChange={data.setInviteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Invite New User</DialogTitle>
             <DialogDescription>Send an invitation to a new user to join the platform</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label>Profile Photo (Optional)</Label>
@@ -101,13 +103,16 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
               <p className="text-xs text-muted-foreground">Leave blank if you don't know yet. It will show as "wage missing" until someone sets it.</p>
             </div>
           </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={() => data.setInviteDialogOpen(false)}>Cancel</Button>
             <Button className="flex-1" onClick={() => data.handleInviteUser()} disabled={data.inviting}>
               {data.inviting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Inviting...</> : 'Send Invitation'}
             </Button>
           </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Employee Profile Dialog (Duo open: docked) */}
@@ -115,11 +120,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
 
       {/* Resend Invite Dialog */}
       <Dialog open={data.isResendDialogOpen} onOpenChange={data.setIsResendDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Re-invite User</DialogTitle>
             <DialogDescription>Send a new invitation to this user. You can optionally change their email address.</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="resend-email">Email Address</Label>
@@ -134,13 +140,14 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
               </p>
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => data.setIsResendDialogOpen(false)}>Cancel</Button>
             <Button onClick={() => data.handleResendInvite()} disabled={data.resending}>
               {data.resending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send Invitation'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Confirm login email change */}
@@ -163,11 +170,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
 
       {/* Password Reset Dialog */}
       <Dialog open={data.isResetPasswordDialogOpen} onOpenChange={data.setIsResetPasswordDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>Password Reset Link for {data.resetPasswordUserName}</DialogTitle>
             <DialogDescription>Share this link with the user so they can reset their password. The link expires after use.</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <div className="flex-1 p-3 bg-muted rounded-md border font-mono text-xs break-all">{data.resetPasswordLink}</div>
@@ -175,17 +183,19 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
             </div>
             <p className="text-sm text-muted-foreground">Send this link to the user via your preferred method. They can use it to set a new password.</p>
           </div>
-          <DialogFooter><Button onClick={() => data.setIsResetPasswordDialogOpen(false)}>Close</Button></DialogFooter>
-        </DialogContent>
+          </AppDialogBody>
+          <AppDialogFooter><Button onClick={() => data.setIsResetPasswordDialogOpen(false)}>Close</Button></AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Invite Link Dialog */}
       <Dialog open={data.isInviteLinkDialogOpen} onOpenChange={data.setIsInviteLinkDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>User Invited Successfully</DialogTitle>
             <DialogDescription>Share this link with the new team member so they can set up their password and access the app.</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <div className="flex-1 p-3 bg-muted rounded-md border font-mono text-xs break-all">{data.inviteResetLink}</div>
@@ -193,8 +203,9 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
             </div>
             <p className="text-sm text-muted-foreground">Send this link via text, email, or any method you prefer. The link allows them to set their password.</p>
           </div>
-          <DialogFooter><Button onClick={() => data.setIsInviteLinkDialogOpen(false)}>Done</Button></DialogFooter>
-        </DialogContent>
+          </AppDialogBody>
+          <AppDialogFooter><Button onClick={() => data.setIsInviteLinkDialogOpen(false)}>Done</Button></AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Edit Wage Dialog (Hourly / Salary) */}
@@ -217,11 +228,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
 
       {/* Wage History Dialog */}
       <Dialog open={data.isWageHistoryDialogOpen} onOpenChange={(open) => { data.setIsWageHistoryDialogOpen(open); if (!open) { data.setViewingWageHistory(null); } }}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>Wage History</DialogTitle>
             <DialogDescription>View all wage changes for this employee</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             {data.wageHistory.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">No wage history found</p>
@@ -250,8 +262,9 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
               </div>
             )}
           </div>
-          <DialogFooter><Button onClick={() => data.setIsWageHistoryDialogOpen(false)}>Close</Button></DialogFooter>
-        </DialogContent>
+          </AppDialogBody>
+          <AppDialogFooter><Button onClick={() => data.setIsWageHistoryDialogOpen(false)}>Close</Button></AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Image Crop Dialog */}
@@ -290,11 +303,12 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
 
       {/* Set Temporary Password Dialog */}
       <Dialog open={data.isTempPasswordDialogOpen} onOpenChange={(open) => { data.setIsTempPasswordDialogOpen(open); if (!open) { data.setTempPassword(''); data.setTempPasswordUser(null); } }}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Set Temporary Password</DialogTitle>
             <DialogDescription>Set a temporary password for {data.tempPasswordUser?.full_name || data.tempPasswordUser?.email}. They can change it after logging in.</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -328,14 +342,15 @@ export const UserManagementDialogs = ({ data, duoDock = false }: UserManagementD
               </p>
             )}
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => data.setIsTempPasswordDialogOpen(false)}>Cancel</Button>
             <Button onClick={data.handleSetTempPassword} disabled={data.settingTempPassword || !checkPassword(data.tempPassword).valid}>
               {data.settingTempPassword ? 'Setting...' : 'Set Password'}
             </Button>
 
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Bulk I9 Request */}

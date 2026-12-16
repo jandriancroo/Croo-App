@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -223,10 +224,11 @@ export function GroupSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle>Group Settings</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4">
           <div className="space-y-2">
@@ -328,6 +330,9 @@ export function GroupSettingsDialog({
             </div>
           )}
 
+        </div>
+        </AppDialogBody>
+        <AppDialogFooter className="sm:flex-col">
           <div className="flex items-center justify-between gap-2 pt-2 border-t">
             {canDelete && onRequestDelete ? (
               <Button
@@ -349,8 +354,8 @@ export function GroupSettingsDialog({
               </Button>
             </div>
           </div>
-        </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

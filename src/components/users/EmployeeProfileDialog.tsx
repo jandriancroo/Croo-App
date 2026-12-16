@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { setUserRole } from '../../../supabase/functions/_shared/userRoleWrite';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -1272,9 +1273,10 @@ export function EmployeeProfileDialog({
         </DialogContent>
       </Dialog>
       <Dialog open={nameDialogOpen} onOpenChange={(next) => { if (!nameSaving) setNameDialogOpen(next); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Edit name</DialogTitle></DialogHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveNameDialog(); }}>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader><DialogTitle>Edit name</DialogTitle></AppDialogHeader>
+          <AppDialogBody>
+          <form id="employee-profile-dialog-form" className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveNameDialog(); }}>
             <div className="space-y-2">
               <Label htmlFor="edit-full-name">Full name</Label>
               <Input id="edit-full-name" autoFocus value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} className="bg-background" />
@@ -1304,12 +1306,15 @@ export function EmployeeProfileDialog({
                 </Select>
               </div>
             )}
+          </form>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setNameDialogOpen(false)} disabled={nameSaving}>Cancel</Button>
-              <Button type="submit" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+              <Button type="submit" form="employee-profile-dialog-form" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
             </div>
-          </form>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
       <ImageCropDialog
         open={cropDialogOpen}

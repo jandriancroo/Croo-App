@@ -12,14 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 
 interface BrandCatalogBulkBarProps {
@@ -190,13 +184,14 @@ export default function BrandCatalogBulkBar({ selectedIds, brandId, onClear, act
 
       {/* Category selection dialog when publishing drafts */}
       <Dialog open={publishCategoryDialog} onOpenChange={setPublishCategoryDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle>Assign Category Before Publishing</DialogTitle>
             <DialogDescription>
               Select an official brand category for {count} item{count !== 1 ? 's' : ''} before making them live.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="py-4">
             <Select value={publishCategory} onValueChange={setPublishCategory}>
               <SelectTrigger className="w-full">
@@ -211,7 +206,8 @@ export default function BrandCatalogBulkBar({ selectedIds, brandId, onClear, act
               </SelectContent>
             </Select>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setPublishCategoryDialog(false)}>
               Cancel
             </Button>
@@ -222,8 +218,8 @@ export default function BrandCatalogBulkBar({ selectedIds, brandId, onClear, act
               <CheckCircle2 className="h-4 w-4 mr-1.5" />
               Publish to Live
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       <BrandPanMatrixSheet

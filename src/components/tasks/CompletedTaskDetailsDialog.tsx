@@ -1,4 +1,5 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Check, Camera, Clock, User } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -182,9 +183,11 @@ export function CompletedTaskDetailsDialog({
   if (!task) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-md max-h-[80vh] overflow-y-auto">
+      <AppDialogContent className="max-w-md">
+        <AppDialogBody>
         <CompletedTaskContent task={task} enabled={open} />
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

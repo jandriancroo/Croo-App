@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
@@ -268,15 +269,16 @@ export function DiagnosticMode() {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               🔧 Diagnostic Mode
             </DialogTitle>
             <DialogDescription>
               Run system tests to verify functionality
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
@@ -351,7 +353,8 @@ export function DiagnosticMode() {
               </p>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
   );
 }

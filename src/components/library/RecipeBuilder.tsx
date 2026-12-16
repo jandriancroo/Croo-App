@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -255,10 +256,11 @@ export function RecipeBuilder({ open, onOpenChange, recipeId, scope, brandId, or
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-2xl">
+        <AppDialogHeader>
           <DialogTitle>{recipeId ? "Edit Recipe" : "New Recipe"}</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <div className="space-y-4">
           {/* AI import */}
           <div className="rounded-lg border border-dashed bg-muted/20 p-3 flex items-center justify-between gap-3">
@@ -444,11 +446,12 @@ export function RecipeBuilder({ open, onOpenChange, recipeId, scope, brandId, or
             </div>
           </div>
         </div>
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={saving}><Save className="h-4 w-4 mr-2" />{saving ? "Saving..." : "Save"}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

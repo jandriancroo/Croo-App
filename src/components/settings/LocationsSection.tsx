@@ -2,7 +2,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Textarea } from '@/components/ui/textarea';
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -139,11 +140,12 @@ export const LocationsSection = () => {
 
         {/* Edit Dialog */}
         <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
+          <AppDialogContent className="max-w-2xl">
+            <AppDialogHeader>
               <DialogTitle>Edit Location</DialogTitle>
               <DialogDescription>Update location details and coordinates</DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {selectedLocation && (
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
@@ -171,11 +173,12 @@ export const LocationsSection = () => {
                 )}
               </div>
             )}
-            <DialogFooter>
+            </AppDialogBody>
+            <AppDialogFooter>
               <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancel</Button>
               <Button onClick={handleEditLocation} disabled={loading}>{loading ? 'Updating...' : 'Update Location'}</Button>
-            </DialogFooter>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
 
         {/* Deploy Wizard */}

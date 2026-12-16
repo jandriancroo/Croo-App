@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -96,10 +97,11 @@ export function EditCertificationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-[500px]">
+        <AppDialogHeader>
           <DialogTitle>Edit Certification</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         
         <div className="space-y-4 py-4">
           <div className="space-y-2">
@@ -170,6 +172,8 @@ export function EditCertificationDialog({
           </div>
         </div>
 
+        </AppDialogBody>
+        <AppDialogFooter className="sm:flex-col">
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancel
@@ -178,7 +182,8 @@ export function EditCertificationDialog({
             {loading ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

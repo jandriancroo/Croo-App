@@ -10,7 +10,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useUserRole } from '@/hooks/useUserRole';
 import { format } from 'date-fns';
 import { useState } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -181,10 +182,11 @@ export default function Changelog() {
         )}
 
         <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>Add Changelog Entry</DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label>Type</Label>
@@ -228,7 +230,8 @@ export default function Changelog() {
                 {addMutation.isPending ? 'Adding...' : 'Add Entry'}
               </Button>
             </div>
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>
       </div>
     </DuoPage>

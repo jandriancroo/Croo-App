@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { ClipboardCheck, Plus, Trash2, ExternalLink, FileText, Loader2, ChevronDown, ChevronRight, AlertTriangle, AlertCircle, Info, Sparkles, X, Check, Send } from 'lucide-react';
@@ -879,13 +880,14 @@ export function LocationAuditsSection({ locationId, locationName }: LocationAudi
           setAuditNotes("");
         }
       }}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Upload Food Safety Audit</DialogTitle>
             <DialogDescription>
               Upload a food safety audit document{locationName ? ` for ${locationName}` : ''}.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div>
               <Label>Audit File</Label>
@@ -920,11 +922,14 @@ export function LocationAuditsSection({ locationId, locationName }: LocationAudi
                 placeholder="e.g., Annual inspection"
               />
             </div>
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button onClick={handleAuditUpload} disabled={auditUploading} className="w-full">
               {auditUploading ? "Uploading..." : "Upload Audit"}
             </Button>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Preview Dialog */}
@@ -1015,13 +1020,14 @@ export function LocationAuditsSection({ locationId, locationName }: LocationAudi
           setSelectedManagers(new Set());
         }
       }}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Send as Task</DialogTitle>
             <DialogDescription>
               Select managers to assign this audit item as a task. When completed, the item will be automatically marked as corrected.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           
           {sendTaskData && (
             <div className="space-y-4">
@@ -1095,7 +1101,8 @@ export function LocationAuditsSection({ locationId, locationName }: LocationAudi
               </div>
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

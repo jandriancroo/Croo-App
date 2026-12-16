@@ -8,14 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Shield, Plus, Trash2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface OrganizationMembersSectionProps {
@@ -210,13 +204,14 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
               <Plus className="h-4 w-4" />
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>Add Org Admin</DialogTitle>
               <DialogDescription>
                 Select from existing Admins across this organization's locations. They'll automatically get access to all locations (hidden from schedules by default).
               </DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-4 pt-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Admin</label>
@@ -244,6 +239,9 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
                 </p>
               </div>
 
+            </div>
+            </AppDialogBody>
+            <AppDialogFooter className="sm:flex-col">
               <div className="flex justify-end gap-2 pt-4">
                 <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
                   Cancel
@@ -253,8 +251,8 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
                   Add Org Admin
                 </Button>
               </div>
-            </div>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </div>
       <p className="text-xs text-muted-foreground mb-3">

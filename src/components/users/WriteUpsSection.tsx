@@ -112,7 +112,7 @@ export function WriteUpsSection({ userId, employeeName }: WriteUpsSectionProps) 
 
       {/* Corrective Action Detail Dialog */}
       <Dialog open={!!selectedWriteUp} onOpenChange={(open) => !open && setSelectedWriteUp(null)}>
-        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+        <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-lg flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />

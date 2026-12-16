@@ -1,5 +1,6 @@
 import React from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { ChefHat, Check } from 'lucide-react';
 
@@ -44,13 +45,14 @@ export const CateringOrderDialog = React.memo(function CateringOrderDialog({
   return (
     <>
       <Dialog open={!!selectedOrder} onOpenChange={() => onClose()}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ChefHat className="h-5 w-5 text-orange-500" />
               Catering Order
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {selectedOrder && (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -130,7 +132,8 @@ export const CateringOrderDialog = React.memo(function CateringOrderDialog({
               )}
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       <Dialog open={!!pdfPreviewUrl} onOpenChange={(open) => !open && onPdfPreviewChange(null)}>

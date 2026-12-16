@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
@@ -78,8 +79,8 @@ export function I9RequestDialog({ open, onOpenChange, employee, employees }: I9R
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
             Request Hiring Documents
@@ -89,7 +90,8 @@ export function I9RequestDialog({ open, onOpenChange, employee, employees }: I9R
               ? `Request identity documents from ${targets[0].full_name}`
               : `Request identity documents from ${targets.length} employees`}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {/* Recipients preview (bulk) */}
         {targets.length > 1 && (
@@ -142,8 +144,8 @@ export function I9RequestDialog({ open, onOpenChange, employee, employees }: I9R
             className="min-h-[60px]"
           />
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -163,8 +165,8 @@ export function I9RequestDialog({ open, onOpenChange, employee, employees }: I9R
               </>
             )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

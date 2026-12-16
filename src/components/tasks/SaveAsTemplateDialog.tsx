@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -112,13 +113,14 @@ export function SaveAsTemplateDialog({ open, onOpenChange, task }: SaveAsTemplat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-popup max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Save className="h-5 w-5" />
             Save as Template
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4 py-4">
           <div className="space-y-2">
@@ -156,8 +158,8 @@ export function SaveAsTemplateDialog({ open, onOpenChange, task }: SaveAsTemplat
             </ul>
           </div>
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -165,8 +167,8 @@ export function SaveAsTemplateDialog({ open, onOpenChange, task }: SaveAsTemplat
             <Save className="h-4 w-4 mr-2" />
             {isSubmitting ? "Saving..." : "Save Template"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

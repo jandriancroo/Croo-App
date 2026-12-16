@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -68,8 +69,9 @@ export function DocumentUploader({ open, onOpenChange, scope, brandId, organizat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-popup max-w-md">
-        <DialogHeader><DialogTitle>Upload Document</DialogTitle></DialogHeader>
+      <AppDialogContent className="duo-popup max-w-md">
+        <AppDialogHeader><DialogTitle>Upload Document</DialogTitle></AppDialogHeader>
+        <AppDialogBody>
         <div className="space-y-3">
           <div className="space-y-2">
             <Label>Title</Label>
@@ -98,11 +100,12 @@ export function DocumentUploader({ open, onOpenChange, scope, brandId, organizat
             </label>
           </div>
         </div>
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={saving}><Save className="h-4 w-4 mr-2" />{saving ? "Saving..." : "Save"}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { QRCodeSVG } from "qrcode.react";
 import { Copy, Check, QrCode } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { getPublicOrigin } from "@/lib/publicOrigin";
 
 export function InviteLinkCard() {
@@ -46,10 +47,11 @@ export function InviteLinkCard() {
                 <QrCode className="h-4 w-4" />
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-sm">
-              <DialogHeader>
+            <AppDialogContent className="max-w-sm">
+              <AppDialogHeader>
                 <DialogTitle>Scan to Join</DialogTitle>
-              </DialogHeader>
+              </AppDialogHeader>
+              <AppDialogBody>
               <div className="flex flex-col items-center gap-4 py-4">
                 <div className="p-4 bg-white rounded-lg">
                   <QRCodeSVG value={inviteUrl} size={256} level="H" includeMargin />
@@ -58,7 +60,8 @@ export function InviteLinkCard() {
                   Scan this QR code with a mobile device to access the signup page
                 </p>
               </div>
-            </DialogContent>
+              </AppDialogBody>
+            </AppDialogContent>
           </Dialog>
         </div>
       </CardContent>

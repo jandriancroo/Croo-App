@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDuo } from '@/hooks/useDuo';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -381,19 +382,21 @@ export function PostComposer({
       </Sheet>
 
       <Dialog open={badgeDialogOpen} onOpenChange={setBadgeDialogOpen}>
-        <DialogContent className="duo-popup max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="duo-popup max-w-sm">
+          <AppDialogHeader>
             <DialogTitle>New badge</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-2 py-2">
             <Label htmlFor="badge-label">Label</Label>
             <Input id="badge-label" value={newBadgeLabel} onChange={e => setNewBadgeLabel(e.target.value)} placeholder="e.g. Training" maxLength={40} />
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setBadgeDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleCreateBadge} disabled={!newBadgeLabel.trim()}>Create</Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

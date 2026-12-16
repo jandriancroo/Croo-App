@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { ROLE_OPTIONS as ROLE_OPTIONS_ALL } from '@/hooks/useUserRole';
 import { DayToggleRow } from "@/components/ui/day-toggle-row";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -435,10 +436,11 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-lg max-h-[90vh] overflow-y-auto duo-quick-task">
-        <DialogHeader>
+      <AppDialogContent className="max-w-lg duo-quick-task">
+        <AppDialogHeader>
           <DialogTitle>Create Quick Task</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4 py-4">
           {/* Task Style Toggle */}
@@ -898,16 +900,16 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
         </div>
           )}
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting}>
             {isSubmitting ? "Creating..." : taskStyle === "alarm" ? "Create Alarm" : "Create Task"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
 
       {/* QR Code Dialog - shown after creating a QR task */}
       {createdQrCode && (

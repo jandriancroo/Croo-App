@@ -27,7 +27,8 @@ import { NudgeTemplatesSection } from '@/components/settings/NudgeTemplatesSecti
 import { TheoVoiceSection } from '@/components/settings/TheoVoiceSection';
 import { syncChromeColor } from '@/utils/syncChrome';
 import { useDuo } from '@/hooks/useDuo';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 // Lazy-load heavy sub-panels — only fetched when their section is opened.
 // Prior to this, all panels (~5,000+ lines combined) shipped in the Settings chunk.
@@ -636,10 +637,12 @@ export default function Settings() {
             </aside>
           )}
           <Dialog open={!!duoSlideId} onOpenChange={(o) => !o && setDuoSel(null)}>
-            <DialogContent className="duo-slide overflow-y-auto">
-              <DialogHeader><DialogTitle>{duoSlideId ? SECTION_TITLES[duoSlideId]?.title : ''}</DialogTitle></DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader><DialogTitle>{duoSlideId ? SECTION_TITLES[duoSlideId]?.title : ''}</DialogTitle></AppDialogHeader>
+              <AppDialogBody>
               {duoSlideId && panel(duoSlideId)}
-            </DialogContent>
+              </AppDialogBody>
+            </AppDialogContent>
           </Dialog>
         </div>
       </Layout>

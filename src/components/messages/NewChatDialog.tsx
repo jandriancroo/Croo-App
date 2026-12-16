@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { highestRoleByUser } from '../../../supabase/functions/_shared/appRoles';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -236,10 +237,11 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-popup max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-md">
+        <AppDialogHeader>
           <DialogTitle>New Chat</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4">
           {canCreateGroup && (
@@ -380,6 +382,9 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
             )}
           </div>
 
+        </div>
+        </AppDialogBody>
+        <AppDialogFooter className="sm:flex-col">
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -388,8 +393,8 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
               {creating ? 'Creating...' : 'Create Chat'}
             </Button>
           </div>
-        </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

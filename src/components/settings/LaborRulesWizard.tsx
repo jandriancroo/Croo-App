@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -205,13 +206,14 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-2xl">
+        <AppDialogHeader>
           <DialogTitle>Labor rules</DialogTitle>
           <DialogDescription>
             Step {step + 1} of {STEPS.length}: {STEPS[step]}{readOnly ? ' · view only' : ''}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="flex flex-wrap gap-1">
           {STEPS.map((s, i) => (
@@ -490,8 +492,8 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
             </>
           )}
         </div>
-
-        <DialogFooter className="flex-row justify-between sm:justify-between">
+        </AppDialogBody>
+        <AppDialogFooter className="flex-row justify-between sm:justify-between">
           <Button variant="outline" onClick={() => (step === 0 ? onOpenChange(false) : setStep((s) => s - 1))}>
             {step === 0 ? 'Cancel' : 'Back'}
           </Button>
@@ -502,8 +504,8 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
               {saving ? 'Saving…' : 'Save rules'}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

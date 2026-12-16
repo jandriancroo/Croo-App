@@ -210,7 +210,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee", self
 
       {/* Corrective Action Detail Dialog */}
       <Dialog open={!!selectedWriteUp} onOpenChange={(open) => { if (!open) { setSelectedWriteUp(null); setTranscriptText(null); } }}>
-        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+        <DialogContent className="app-dialog duo-popup max-h-[90dvh] max-w-lg flex flex-col overflow-hidden">
           {selectedWriteUp && (
             <Button size="xs"
               variant="destructive"
@@ -326,7 +326,7 @@ export function EmployeeRecordsSection({ userId, employeeName = "Employee", self
 
       {/* Document Detail Dialog */}
       <Dialog open={!!selectedDoc} onOpenChange={(open) => !open && setSelectedDoc(null)}>
-        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col overflow-hidden">
+        <DialogContent className="app-dialog duo-popup max-h-[90dvh] max-w-lg flex flex-col overflow-hidden">
           <Button
             variant="destructive"
             size="xs"

@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Switch } from '@/components/ui/switch';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -314,13 +315,14 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                     Manage Presets
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                  <DialogHeader>
+                <AppDialogContent className="max-w-2xl">
+                  <AppDialogHeader>
                     <DialogTitle>Manage Labor Rule Presets</DialogTitle>
                     <DialogDescription>
                       Global presets available to all locations. Changes here don't affect locations already using these rules.
                     </DialogDescription>
-                  </DialogHeader>
+                  </AppDialogHeader>
+                  <AppDialogBody>
 
                   {presetFormOpen ? (
                     <div className="space-y-4 py-4">
@@ -472,7 +474,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                           ))}
                         </div>
                       </div>
-                      <DialogFooter>
+                      <DialogFooter className={APP_DIALOG_STICKY_FOOTER_CLASSES}>
                         <Button variant="outline" onClick={() => setPresetFormOpen(false)}>Back</Button>
                         <Button onClick={handleSavePreset} disabled={presetLoading}>
                           {presetLoading ? 'Saving...' : editingPreset ? 'Update Preset' : 'Create Preset'}
@@ -529,7 +531,8 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                       )}
                     </div>
                   )}
-                </DialogContent>
+                  </AppDialogBody>
+                </AppDialogContent>
               </Dialog>
             )}
             {access.can_check && (

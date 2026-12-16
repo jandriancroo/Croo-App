@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { ChefHat, ClipboardList, Clock, Users } from "lucide-react";
 
@@ -95,13 +96,14 @@ export function SharedTaskMessage({
 
       {/* Preview Dialog */}
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="duo-slide max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Icon className="h-5 w-5" style={{ color: accentColor }} />
               {isCatering ? "Catering Order" : "Task Details"}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           
           <div className="space-y-4">
             {isCatering && cateringInfo ? (
@@ -151,7 +153,8 @@ export function SharedTaskMessage({
               Shared by {senderName}
             </p>
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

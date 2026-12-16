@@ -24,7 +24,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -363,8 +364,8 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
 
       {/* View-only Task Details Dialog (no completion) */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
-        <DialogContent className="duo-slide max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <div 
                 className="w-3 h-3 rounded-full" 
@@ -372,7 +373,8 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
               />
               {selectedTask?.title}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4 py-2">
             {/* Description */}
@@ -483,7 +485,8 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
               </p>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* QR Code Dialog */}

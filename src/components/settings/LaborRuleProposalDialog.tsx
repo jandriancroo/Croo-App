@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -94,7 +95,8 @@ export function LaborRuleProposalDialog({ locationId, proposal, onOpenChange }: 
   return (
     <>
       <Dialog open={!!proposal} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogBody>
           {proposal && (
             <>
               <DialogHeader>
@@ -140,7 +142,7 @@ export function LaborRuleProposalDialog({ locationId, proposal, onOpenChange }: 
               {err && <p className="text-sm text-destructive">{err}</p>}
 
               {canAct && (
-                <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+                <DialogFooter className={"flex-col-reverse gap-2 sm:flex-row sm:justify-between " + APP_DIALOG_STICKY_FOOTER_CLASSES}>
                   <Button variant="outline" onClick={doDecline} disabled={busy}>Decline</Button>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Button variant="secondary" disabled={busy || checked.size === 0} onClick={() => setConfirmFields([...checked])}>
@@ -152,7 +154,8 @@ export function LaborRuleProposalDialog({ locationId, proposal, onOpenChange }: 
               )}
             </>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       <AlertDialog open={!!confirmFields} onOpenChange={(o) => !o && setConfirmFields(null)}>

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -140,13 +141,14 @@ export function Add3DCubeDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Box className="h-5 w-5" />
             Add 3D Data Cube
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-5 py-2">
           {/* Number of Faces */}
@@ -301,16 +303,16 @@ export function Add3DCubeDialog({
             </div>
           </div>
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button
             onClick={handleAddCube}
             disabled={!hasAnyMetrics || isSubmitting}
           >
             {isSubmitting ? 'Adding...' : 'Add 3D Cube'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
 
       <AlertDialog open={!!pendingKioskMetric} onOpenChange={(o) => !o && setPendingKioskMetric(null)}>
         <AlertDialogContent>
