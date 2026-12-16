@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call] Sales projection popup: history = 4 most recent fully closed same weekdays — STATUS: BUILT on branch fix/projection-finished-days (pushed); NOT merged, NOT published
+- Rule (Jordan, Dec 16): a weekday's projection averages that weekday's 4 most recent fully closed days; today (partial) and future days never count; the popup list shows those same 4 days.
+- New pure helper src/lib/finishedSameWeekdayHistory.ts (calendar-date math on yyyy-MM-dd, no timezone conversion). Anchor = latest same-weekday date strictly before store-local today AND strictly before the viewed day; list = anchor, -7, -14, -21. Past viewed day = viewed minus 7/14/21/28 as before.
+- src/components/schedule/SalesProjectionDialog.tsx historyDates now uses the helper with the todayStr the callers already pass (store-timezone today). Example: Thu Dec 24 viewed Wed Dec 16 now lists Dec 10, Dec 3, Nov 26, Nov 19 (was Dec 17 future, Dec 10, Dec 3, Nov 26).
+- Tests: src/lib/finishedSameWeekdayHistory.test.ts (9), src/components/schedule/SalesProjectionDialog.finishedDays.test.tsx (3).
+- NOT changed: $0 / no-sales days still shown unchecked and excluded; "same weekday last year" line still viewed minus 364 (holiday compare date lives in supabase/functions/_shared/projections.ts, which imports npm:luxon and cannot be imported by the frontend build); goal engine unchanged.
+- Still open: drafted (not committed) supabase/functions/_shared/goalEngine.ts change so goalForDate uses the same helper; edge functions go through Lovable. Needs review before merge.
+- Don't touch: blackout parse helpers (parseDateOnly / formatDateOnly), punch clock, kiosk, tablets.
+
 ## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan approved ship] Store Settings blackout dates one day early — STATUS: merged to main (branch fix/blackout-dates-local-parse); NOT published (needs a Lovable Publish to go live on croohq.com)
 - Cause: Store Settings loaded `location_settings.blackout_dates` ('YYYY-MM-DD' strings) with `new Date(d)`, which is UTC midnight, so in US time zones each date showed one day early and a Save wrote the early dates back (dates drifted a day per load+save).
 - Fix: new shared helpers `parseDateOnly` / `formatDateOnly` in src/utils/timezoneUtils.ts (local calendar parts, no time zone conversion). Used on load and save in src/pages/LocationProfile.tsx and the unused copy src/components/settings/LocationSettingsSection.tsx. Store switch: settings fetch now clears settingsId/blackoutDates at start and ignores a reply for a store that is no longer selected.
