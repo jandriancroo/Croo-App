@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface DateNavigatorProps {
@@ -16,6 +16,9 @@ interface DateNavigatorProps {
   leftAlignOnDesktop?: boolean;
   /** Visual style: 'solid' (teal fill, default) or 'subtle' (neutral outlined) */
   variant?: 'solid' | 'subtle' | 'card';
+  /** Optional: makes the center label a plain button with a single down chevron (no fill, no menu). */
+  onLabelClick?: () => void;
+  labelAriaLabel?: string;
 }
 
 export function DateNavigator({ 
@@ -28,7 +31,9 @@ export function DateNavigator({
   className,
   narrow = false,
   leftAlignOnDesktop = false,
-  variant = 'solid'
+  variant = 'solid',
+  onLabelClick,
+  labelAriaLabel,
 }: DateNavigatorProps) {
   const isSubtle = variant === 'subtle';
   const isCard = variant === 'card';
@@ -62,12 +67,36 @@ export function DateNavigator({
           <ChevronLeft className="h-5 w-5" />
         </Button>
         <div className="text-center px-1">
+          {onLabelClick ? (
+            <button
+              type="button"
+              onClick={onLabelClick}
+              aria-label={labelAriaLabel}
+              data-testid="date-navigator-label-toggle"
+              className="inline-flex items-center justify-center gap-1 bg-transparent border-0 p-0 shadow-none hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+            >
+              <span className={cn(
+                "whitespace-nowrap font-semibold",
+                isCard ? "text-base text-foreground" : isSubtle ? "text-sm md:text-base text-foreground tracking-tight" : "text-base md:text-lg text-primary-foreground"
+              )}>{label}</span>
+              {sublabel && (
+                <span className={cn("text-sm ml-1", isSubtle ? "text-muted-foreground" : "text-primary-foreground/80")}>{sublabel}</span>
+              )}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn("h-4 w-4 shrink-0", isCard || isSubtle ? "text-foreground/80" : "text-primary-foreground/90")}
+              />
+            </button>
+          ) : (
+          <>
           <span className={cn(
             "whitespace-nowrap font-semibold",
             isCard ? "text-base text-foreground" : isSubtle ? "text-sm md:text-base text-foreground tracking-tight" : "text-base md:text-lg text-primary-foreground"
           )} style={isSubtle ? { fontVariantNumeric: 'tabular-nums' } : undefined}>{label}</span>
           {sublabel && (
             <span className={cn("text-sm ml-1", isSubtle ? "text-muted-foreground" : "text-primary-foreground/80")}>{sublabel}</span>
+          )}
+          </>
           )}
         </div>
         <Button 

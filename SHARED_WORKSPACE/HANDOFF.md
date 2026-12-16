@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan on call "build only the team member My Week view"] Mobile Schedule My Week mode — STATUS: merged to main; NOT published
+- Mobile Schedule (MobileScheduleView.tsx): the center label of the DateNavigator (team-member teal bar and manager white card) is now a plain button with a single ChevronDown, no fill, no menu (new optional onLabelClick / labelAriaLabel props on src/components/ui/date-navigator.tsx; other callers unchanged). Tapping it cycles Day <-> My Week.
+- My Week shows only the logged-in user's own Mon-Sun shifts (new src/components/schedule/MobileMyWeekList.tsx): summary "N shifts · X.X hrs" (grossShiftHours from src/utils/shiftUtils, same as mockup), quiet Off rows, TODAY tint/badge, Offer Up for non-managers through the existing ShiftOfferDialog, manager tap on own shift opens the existing Edit Shift dialog. Non-managers see nothing until the week is published (same rule as dayShifts). Label reads "My Week · Dec 14–20"; relative week badge reuses the existing MobileScheduleView getWeekLabel. Prev/Next already step one week and call onWeekChange, unchanged.
+- NOT built (Jordan dropped it): manager person-week view, person picker, tapping a teammate's name. Day view card taps unchanged.
+- Tests: src/components/schedule/MobileScheduleView.myWeek.test.tsx (8). No DB, RLS, edge function or punch clock change.
+- Don't touch: punch clock, kiosk, tablets.
+
 ## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan go still stands] Projection ship: helper moved to _shared (single source) + review of Lovable stray commits — STATUS: committed to main; edge deploy + Publish pending
 - Lovable edge deploy of 25b3af605 failed: bundler could not find src/lib/finishedSameWeekdayHistory.ts from supabase/functions.
 - Move (not copy): src/lib/finishedSameWeekdayHistory.ts -> supabase/functions/_shared/finishedSameWeekdayHistory.ts (plain TS, no imports). goalEngine.ts imports ./finishedSameWeekdayHistory.ts. SalesProjectionDialog.tsx imports ../../../supabase/functions/_shared/finishedSameWeekdayHistory; its unit test src/lib/finishedSameWeekdayHistory.test.ts imports ../../supabase/functions/_shared/finishedSameWeekdayHistory. src/lib copy deleted.
