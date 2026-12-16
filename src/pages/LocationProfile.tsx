@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useDuo } from '@/hooks/useDuo';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -140,8 +140,17 @@ export default function LocationProfile() {
     }
   };
 
+  // Tracks the store currently on screen so a slow settings reply for a
+  // store the user already switched away from is ignored.
+  const currentLocationIdRef = useRef(locationId);
+  currentLocationIdRef.current = locationId;
+
   const fetchLocationSettings = async () => {
     if (!locationId) return;
+    const requestedLocationId = locationId;
+    // Don't show (or let Save write) the previous store's dates while this store loads.
+    setSettingsId(null);
+    setBlackoutDates([]);
     try {
       const { data, error } = await supabase
         .from("location_settings")
@@ -150,6 +159,7 @@ export default function LocationProfile() {
         .maybeSingle();
 
       if (error) throw error;
+      if (currentLocationIdRef.current !== requestedLocationId) return;
 
       if (data) {
         setSettingsId(data.id);
