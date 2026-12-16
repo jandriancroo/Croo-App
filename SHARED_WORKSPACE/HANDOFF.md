@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan on call] Time off on a blackout date auto-denied + "Auto-denied" label — STATUS: built + tested on branch feat/timeoff-blackout-auto-deny (bd34413c3); NOT merged, NOT published
+- Before: Request Time Off showed a blackout warning but still saved the request as pending.
+- Now: in the SAME client submit path as the existing past-cutoff auto-deny (RequestAvailabilityDialog handleSubmit), a request with any requested day on a blackout date of the store the request goes to is saved status "denied", denial_reason "Auto-denied: blackout date(s) (...). Time off isn't available on blackout dates.", reviewed_at now, reviewed_by null. Multi-day: auto-denied if ANY requested day is a blackout day. Blackout dates re-read at submit. Blackout reason wins if the request is also past cutoff. Non-blackout requests still save pending. Warning text now says the request will be auto-denied.
+- Label: AvailabilityRequestCard shows an "Auto-denied" tag ("Auto-denied · blackout date" for blackout) when status is denied and denial_reason starts with "Auto-denied:", so existing cutoff auto-denies get it too. Manual denials don't. Mobile + desktop layouts.
+- Dates: new src/lib/timeOffAutoDeny.ts uses parseDateOnly / formatDateOnly; the form's blackout warning now uses the same day list, so warning and auto-deny agree.
+- Not covered (client-only): org-admin paid override RPC submit_paid_time_off_override always inserts pending. Server does not check blackouts; DB trigger enforce_availability_insert_status already allows an employee to insert own status denied (cutoff auto-deny). A server trigger would be the one source of truth; not written as a migration here.
+- Notifications: no per-request time-off notification exists (no inbox type, no trigger); the weekly Availability Insights email lists only pending + approved, so auto-denied requests are left out.
+- Tests: RequestAvailabilityDialog.blackoutAutoDeny.test.tsx (8). Full vitest: only the 5 known failing files / 3 tests. tsc -b: 13 baseline errors. Build passes.
+- Don't touch: punch clock; parseDateOnly / formatDateOnly; the cutoff auto-deny reason text.
+
 ## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan approved ship] Store Settings blackout dates one day early — STATUS: merged to main (branch fix/blackout-dates-local-parse); NOT published (needs a Lovable Publish to go live on croohq.com)
 - Cause: Store Settings loaded `location_settings.blackout_dates` ('YYYY-MM-DD' strings) with `new Date(d)`, which is UTC midnight, so in US time zones each date showed one day early and a Save wrote the early dates back (dates drifted a day per load+save).
 - Fix: new shared helpers `parseDateOnly` / `formatDateOnly` in src/utils/timezoneUtils.ts (local calendar parts, no time zone conversion). Used on load and save in src/pages/LocationProfile.tsx and the unused copy src/components/settings/LocationSettingsSection.tsx. Store switch: settings fetch now clears settingsId/blackoutDates at start and ignores a reply for a store that is no longer selected.
