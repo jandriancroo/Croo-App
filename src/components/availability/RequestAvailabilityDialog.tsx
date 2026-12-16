@@ -476,7 +476,10 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           <DialogTitle>Request Time Off</DialogTitle>
         </DialogHeader>
 
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain py-4" data-testid="request-time-off-body">
+        {/* RC-167b: overflow-y-auto also clips sideways, which cut the 4px focus ring (2px ring + 2px offset) off
+            full-width selects. 8px padding on every side gives the ring room; negative side margins keep the fields
+            the same width and lined up with the title and buttons. */}
+        <div className="-mx-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-2 py-4" data-testid="request-time-off-body">
           {hasBlackoutWarning && (
             <Alert variant="destructive">
               <AlertDescription>

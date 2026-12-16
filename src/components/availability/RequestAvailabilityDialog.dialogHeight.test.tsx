@@ -116,6 +116,18 @@ describe("Request Time Off: dialog fits the screen (RC-167)", () => {
     expect(dialog().contains(screen.getByRole("button", { name: "Submit Request" }))).toBe(true);
   });
 
+  it("RC-167b: scroll body has room for the 4px focus ring on every side, fields keep their width", async () => {
+    render(<RequestAvailabilityDialog open onOpenChange={() => {}} onSuccess={() => {}} />);
+    await choosePaid();
+    const body = screen.getByTestId("request-time-off-body");
+    const c = body.className.split(/\s+/);
+    // 8px side padding = ring room; -mx-2 pulls the scroll edges out so fields stay full width.
+    expect(c).toEqual(expect.arrayContaining(["px-2", "-mx-2", "py-4", "overflow-y-auto"]));
+    // the height cap, pinned header/footer layout and Duo popup from RC-167 stay
+    const d = dialog().className.split(/\s+/);
+    expect(d).toEqual(expect.arrayContaining(["max-h-[90dvh]", "grid-rows-[auto_minmax(0,1fr)_auto]", "overflow-hidden", "duo-popup"]));
+  });
+
   it("calendar shows exactly one month (bounded), for single day and multiple days", async () => {
     render(<RequestAvailabilityDialog open onOpenChange={() => {}} onSuccess={() => {}} />);
     await choosePaid();

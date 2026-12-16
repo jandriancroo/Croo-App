@@ -13,6 +13,11 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit] RC-167b Request Time Off focus ring cut off on the sides — STATUS: IN-PROGRESS (branch rc167b-dialog-ring, local only, NOT pushed, NOT merged)
+- Cause: RC-167 made the Request Time Off form body scroll (overflow-y-auto), which also clips sideways. Full-width selects/inputs/textarea draw a 4px focus ring (ring-2 + ring-offset-2) outside their edge, flush with the scroll edge, so the ring was cut on the left (and right where no scrollbar gutter).
+- Fix: body gets px-2 -mx-2 (8px side room, fields keep width and alignment); py-4 already leaves 16px top/bottom. Dashed "Request for" box and calendar sit 8px inside the scroll edges. 90dvh cap, pinned header/footer, duo-popup unchanged.
+- Tests: RequestAvailabilityDialog.dialogHeight +1 (4). Availability 55/55.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit] RC-167 Request Time Off dialog too tall on laptop — STATUS: IN-PROGRESS (branch rc167-dialog-height, not merged, not published)
 - Cause: src/components/availability/RequestAvailabilityDialog.tsx Request Time Off card (DialogContent, was line 472) had no max height or scroll. The RC-166 paid flow (location pick, one-month calendar, admin "Request for" / override) made it ~1113px tall for an org/super admin; centered, so on a MacBook Air the top and the Cancel / Submit buttons were cut off. Calendar is one month only; not a many-months bug. Close pay period dialog already had max-h-[85vh] overflow-y-auto.
 - Fix: card capped at max-h-[90dvh], rows auto / minmax(0,1fr) / auto, overflow hidden; only the form body scrolls (overflow-y-auto min-h-0); title and Cancel / Submit stay visible. duo-popup added so the iPhone Duo keeps its centered popup (a max-h- class alone would turn it into a slide-over). Paid confirm alert capped at 90dvh with internal scroll. "Request for" kept. No punch clock, payroll math, DB or migration changes.
