@@ -514,3 +514,29 @@ export const getBusinessDayRangeInTimezone = (
   return { start, end };
 };
 
+
+/**
+ * Parse a plain calendar date ('YYYY-MM-DD', e.g. a Postgres `date` value) as
+ * local midnight of that same calendar day.
+ *
+ * `new Date('YYYY-MM-DD')` parses as UTC midnight, which is the previous
+ * calendar day in every US time zone, so the page showed and re-saved
+ * blackout dates one day early. No time zone conversion happens here.
+ * Values that carry a time (timestamps) fall back to normal Date parsing.
+ */
+export const parseDateOnly = (value: string): Date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  if (!m) return new Date(value);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+};
+
+/**
+ * Format a Date as 'YYYY-MM-DD' from its local calendar parts (the inverse of
+ * parseDateOnly). Same result as date-fns format(d, 'yyyy-MM-dd').
+ */
+export const formatDateOnly = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};

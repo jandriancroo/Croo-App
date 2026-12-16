@@ -28,6 +28,7 @@ import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useAuth } from '@/lib/auth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { format } from 'date-fns';
+import { parseDateOnly, formatDateOnly } from '@/utils/timezoneUtils';
 import { getCutoffExample } from '@/utils/timeOffCutoff';
 
 
@@ -154,7 +155,7 @@ export default function LocationProfile() {
         setSettingsId(data.id);
         setTimezone(data.timezone || "America/Los_Angeles");
         setBlackoutDates(
-          data.blackout_dates ? data.blackout_dates.map((d: string) => new Date(d)) : []
+          data.blackout_dates ? data.blackout_dates.map((d: string) => parseDateOnly(d)) : []
         );
         setCutoffEnabled(!!(data as any).time_off_cutoff_enabled);
         if (typeof (data as any).time_off_cutoff_days_before === "number") setCutoffDaysBefore((data as any).time_off_cutoff_days_before);
@@ -323,7 +324,7 @@ export default function LocationProfile() {
         // 2. Save location settings (timezone, blackout dates)
         const settingsData = {
           timezone,
-          blackout_dates: blackoutDates.map(d => format(d, "yyyy-MM-dd")),
+          blackout_dates: blackoutDates.map(d => formatDateOnly(d)),
           time_off_cutoff_enabled: cutoffEnabled,
           time_off_cutoff_days_before: cutoffDaysBefore,
           time_off_cutoff_time: cutoffTime,
