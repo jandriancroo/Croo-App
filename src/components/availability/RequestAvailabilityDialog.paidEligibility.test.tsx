@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/useLocation", () => ({ useLocation: () => h.loc }));
+vi.mock("@/hooks/useUserRole", () => ({ useUserRole: () => ({ role: "crew_member", isSuperAdmin: false }) }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
 vi.mock("@/hooks/useLocationTimezone", () => ({ useLocationTimezone: () => ({ timezone: "America/Los_Angeles" }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (m: string) => h.toastError(m) } }));

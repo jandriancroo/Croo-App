@@ -25,6 +25,8 @@ import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
 import { getTimeOffCutoffMoment, formatCutoffLabel } from "@/utils/timeOffCutoff";
 import { Calendar } from "@/components/ui/calendar";
 import { useAuth } from "@/lib/auth";
+import { useUserRole } from "@/hooks/useUserRole";
+import { fetchStoreUserIds, isMissingDbFunction } from "@/lib/multiStoreTimeOff";
 import {
   type EligibleStore,
   PAID_LOOKBACK_DAYS,
@@ -44,6 +46,8 @@ const dateOf = (s: string) => {
   return new Date(y, m - 1, d);
 };
 const shortDay = (s: string) => format(dateOf(s), "MMM d");
+const requestedDaysFor = (start: string, end: string, scope: string) =>
+  paidRequestDays(start, scope === "multi_day" ? end || start : start);
 
 
 interface RequestAvailabilityDialogProps {
@@ -73,6 +77,17 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   const { user: authUser } = useAuth();
   const [eligibility, setEligibility] = useState<EligibleStore[] | null | undefined>(undefined);
   const [paidLocationId, setPaidLocationId] = useState("");
+  // RC-166 item 8: org admins / super admins may file paid time off for someone else and/or override the
+  // eligibility rule with a reason (0165 submit_paid_time_off_override; logged in paid_time_off_overrides).
+  const { role, isSuperAdmin } = useUserRole();
+  const canOverride = role === "org_admin" || !!isSuperAdmin;
+  const [forUserId, setForUserId] = useState("");
+  const [overrideOn, setOverrideOn] = useState(false);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [targetStores, setTargetStores] = useState<{ id: string; name: string }[]>([]);
+  const targetUserId = canOverride && forUserId ? forUserId : authUser?.id;
+  const onBehalf = !!(canOverride && forUserId && forUserId !== authUser?.id);
 
   // Time-off cutoff settings
   const [cutoffEnabled, setCutoffEnabled] = useState(false);
@@ -84,13 +99,13 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   // RC-166: load which stores / dates are eligible for paid time off (the person's own stores).
   useEffect(() => {
     if (!open || requestType !== "paid") return;
-    if (!authUser?.id) {
+    if (!targetUserId) {
       setEligibility(null); // no signed-in user yet: keep the previous behavior
       return;
     }
     let cancelled = false;
     setEligibility(undefined);
-    fetchPaidTimeOffEligibility(authUser.id, addDaysIso(today, -PAID_LOOKBACK_DAYS), today).then((stores) => {
+    fetchPaidTimeOffEligibility(targetUserId, addDaysIso(today, -PAID_LOOKBACK_DAYS), today).then((stores) => {
       if (cancelled) return;
       setEligibility(stores);
       if (stores && stores.length > 0) {
@@ -105,13 +120,81 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, requestType, authUser?.id]);
+  }, [open, requestType, targetUserId]);
+
+  // RC-166 item 8: people at this store (for "Request for") and the target person's stores (override choices).
+  useEffect(() => {
+    if (!open || requestType !== "paid" || !canOverride || !currentLocation?.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ids = (await fetchStoreUserIds(currentLocation.id)).slice(0, 500);
+        if (ids.length === 0) return;
+        const { data } = await supabase.from("profiles").select("id, full_name").in("id", ids);
+        if (!cancelled && data) {
+          setPeople(
+            (data as { id: string; full_name: string | null }[])
+              .filter((p) => p.id !== authUser?.id)
+              .map((p) => ({ id: p.id, name: p.full_name || "Team member" }))
+              .sort((a, b) => a.name.localeCompare(b.name)),
+          );
+        }
+      } catch {
+        /* picker just stays empty */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, requestType, canOverride, currentLocation?.id]);
+
+  useEffect(() => {
+    if (!open || requestType !== "paid" || !canOverride || !targetUserId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase.from("user_locations").select("location_id, locations(name)").eq("user_id", targetUserId);
+        if (!cancelled) {
+          setTargetStores(
+            ((data || []) as any[])
+              .filter((r) => r?.location_id)
+              .map((r) => ({ id: String(r.location_id), name: String(r.locations?.name ?? "Store") })),
+          );
+        }
+      } catch {
+        if (!cancelled) setTargetStores([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, requestType, canOverride, targetUserId]);
 
   /** New paid flow is on only when the server answered (0164 applied). */
   const paidStoreMode = requestType === "paid" && Array.isArray(eligibility);
-  const eligibleStores = eligibility ?? [];
+  const eligibleOnly = eligibility ?? [];
+  // With the override on, any of the person's stores can be picked (days there may not qualify).
+  const eligibleStores: EligibleStore[] = (() => {
+    if (!(canOverride && overrideOn)) return eligibleOnly;
+    const map = new Map(eligibleOnly.map((s) => [s.locationId, s]));
+    const extra = targetStores.length > 0 ? targetStores : currentLocation ? [{ id: currentLocation.id, name: currentLocation.name }] : [];
+    for (const t of extra) if (!map.has(t.id)) map.set(t.id, { locationId: t.id, locationName: t.name, dates: new Set() });
+    return Array.from(map.values()).sort((a, b) => a.locationName.localeCompare(b.locationName));
+  })();
   const chosenStore = paidStoreMode ? eligibleStores.find((s) => s.locationId === paidLocationId) ?? null : null;
-  const requestedDays = paidRequestDays(startDate, timeScope === "multi_day" ? endDate || startDate : startDate);
+  const overrideDays = paidStoreMode && overrideOn ? ineligibleDays(chosenStore, requestedDaysFor(startDate, endDate, timeScope)) : [];
+  // Keep the picked store valid when the choices change (override toggled, different person).
+  const storeKey = eligibleStores.map((s) => s.locationId).join(",");
+  useEffect(() => {
+    if (!paidStoreMode || eligibleStores.length === 0) return;
+    if (eligibleStores.some((s) => s.locationId === paidLocationId)) return;
+    setPaidLocationId((eligibleStores.find((s) => s.locationId === currentLocation?.id) ?? eligibleStores[0]).locationId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paidStoreMode, storeKey]);
+  /** Goes through the logged admin function (someone else's request, or days that don't qualify). */
+  const useOverrideRpc = paidStoreMode && canOverride && (onBehalf || (overrideOn && overrideDays.length > 0));
+  const requestedDays = requestedDaysFor(startDate, endDate, timeScope);
   const confirmStores = paidStoreMode ? storesEligibleForAll(eligibleStores, requestedDays) : [];
   const paidStoreName = paidStoreMode ? chosenStore?.locationName ?? "this store" : currentLocation?.name || "this store";
   // Blackout / settings come from the store the request goes to (chosen store for paid, current store otherwise).
@@ -251,12 +334,24 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           return;
         }
         const bad = ineligibleDays(chosenStore, requestedDays);
-        if (bad.length > 0) {
+        if (bad.length > 0 && !(canOverride && overrideOn)) {
           toast.error(
             "Not eligible for paid time off at " + chosenStore.locationName + ": " + bad.map(shortDay).join(", ") +
-              ". You need a published shift at that store in the same pay period.",
+              ". You need a published shift at that store in the same pay period." +
+              (canOverride ? " Org admins can turn on Override eligibility and enter a reason." : ""),
           );
           return;
+        }
+        if (useOverrideRpc) {
+          const reason = overrideReason.trim();
+          if (!reason) {
+            toast.error("Enter a reason. It's saved in the override log.");
+            return;
+          }
+          if (reason.length > 500) {
+            toast.error("Reason is too long (500 characters max).");
+            return;
+          }
         }
       }
       setConfirmPaidOpen(true);
@@ -277,6 +372,38 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
       if (!user) throw new Error("Not authenticated");
 
       const hours = calculateHours({ startDate, endDate });
+
+      // RC-166 item 8: someone else's request, or days that don't qualify → the logged admin function (0165).
+      if (requestType === "paid" && useOverrideRpc && chosenStore && targetUserId) {
+        const { error: rpcError } = await (supabase.rpc as any)("submit_paid_time_off_override", {
+          _user_id: targetUserId,
+          _location_id: chosenStore.locationId,
+          _time_scope: timeScope,
+          _start_date: startDate,
+          _end_date: timeScope === "multi_day" ? endDate || startDate : startDate,
+          _start_time: timeScope === "partial_day" ? startTime : null,
+          _end_time: timeScope === "partial_day" ? endTime : null,
+          _hours_requested: hours,
+          _notes: notes || null,
+          _reason: overrideReason.trim(),
+        });
+        if (rpcError) {
+          if (isMissingDbFunction(rpcError)) {
+            toast.error("Override isn't available yet: the database update for it (0165) hasn't been applied. Nothing was saved.");
+            return;
+          }
+          throw rpcError;
+        }
+        toast.success(
+          onBehalf
+            ? "Paid time off request created for " + (people.find((p) => p.id === targetUserId)?.name ?? "them") + " (logged)"
+            : "Paid time off request submitted with override (logged)",
+        );
+        onSuccess();
+        onOpenChange(false);
+        resetForm();
+        return;
+      }
 
       const autoDeny = isPastCutoff;
       const denialReason = autoDeny
@@ -328,6 +455,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
     setStartTime("09:00");
     setEndTime("17:00");
     setNotes("");
+    setForUserId("");
+    setOverrideOn(false);
+    setOverrideReason("");
   };
 
   // Reset date when changing request type
@@ -377,6 +507,54 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
 
           {requestType === "paid" && eligibility === undefined && (
             <p className="text-sm text-muted-foreground" data-testid="paid-location-loading">Checking which stores you can use…</p>
+          )}
+
+          {paidStoreMode && canOverride && (
+            <div className="space-y-3 rounded-md border border-dashed p-3" data-testid="paid-admin-override">
+              <div className="space-y-2">
+                <Label htmlFor="paid-for-user">Request for</Label>
+                <Select
+                  value={forUserId || "__me__"}
+                  onValueChange={(v) => {
+                    setForUserId(v === "__me__" ? "" : v);
+                    setStartDate("");
+                    setEndDate("");
+                  }}
+                >
+                  <SelectTrigger id="paid-for-user" data-testid="paid-for-user">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__me__">Me</SelectItem>
+                    {people.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  data-testid="paid-override-toggle"
+                  checked={overrideOn}
+                  onChange={(e) => setOverrideOn(e.target.checked)}
+                />
+                Override eligibility (org admin): allow any of their stores and dates
+              </label>
+              {(overrideOn || onBehalf) && (
+                <div className="space-y-1">
+                  <Label htmlFor="paid-override-reason">Reason (required, saved in the override log)</Label>
+                  <Textarea
+                    id="paid-override-reason"
+                    data-testid="paid-override-reason"
+                    value={overrideReason}
+                    maxLength={500}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    rows={2}
+                  />
+                </div>
+              )}
+            </div>
           )}
 
           {paidStoreMode && eligibleStores.length === 0 && (
@@ -438,7 +616,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
               <div className="space-y-2" data-testid="paid-date-picker">
                 <Label>{timeScope === "multi_day" ? "Dates" : "Date"} at {chosenStore.locationName}</Label>
                 <p className="text-xs text-muted-foreground">
-                  Grayed-out days don't qualify here: there was no published shift for you at this store in that pay period.
+                  {canOverride && overrideOn
+                    ? "Override is on: any past or present day can be picked. Days without a published shift here in that pay period will be logged as an override."
+                    : "Grayed-out days don't qualify here: there was no published shift for you at this store in that pay period."}
                 </p>
                 {timeScope === "multi_day" ? (
                   <Calendar
@@ -448,7 +628,7 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
                       setStartDate(r?.from ? isoOf(r.from) : "");
                       setEndDate(r?.to ? isoOf(r.to) : "");
                     }}
-                    disabled={(d) => !isPaidDateSelectable(isoOf(d), chosenStore, today)}
+                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
                     defaultMonth={dateOf(startDate || today)}
                     className="rounded-md border"
                   />
@@ -457,7 +637,7 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
                     mode="single"
                     selected={startDate ? dateOf(startDate) : undefined}
                     onSelect={(d) => setStartDate(d ? isoOf(d) : "")}
-                    disabled={(d) => !isPaidDateSelectable(isoOf(d), chosenStore, today)}
+                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
                     defaultMonth={dateOf(startDate || today)}
                     className="rounded-md border"
                   />
@@ -558,7 +738,16 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             <AlertDialogTitle>Confirm paid time off</AlertDialogTitle>
             <AlertDialogDescription>{paidConfirmText(paidStoreName)}</AlertDialogDescription>
           </AlertDialogHeader>
-          {paidStoreMode && confirmStores.length > 1 ? (
+          {useOverrideRpc && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="paid-confirm-override">
+              {onBehalf && <p>For: {people.find((p) => p.id === targetUserId)?.name ?? "Team member"}</p>}
+              {overrideDays.length > 0 && (
+                <p>Override: {overrideDays.map(shortDay).join(", ")} {overrideDays.length === 1 ? "doesn't" : "don't"} qualify at {paidStoreName}.</p>
+              )}
+              <p>Reason (logged): {overrideReason.trim()}</p>
+            </div>
+          )}
+          {paidStoreMode && !useOverrideRpc && confirmStores.length > 1 ? (
             <div className="space-y-2">
               <Label htmlFor="paid-confirm-location">Location</Label>
               <Select value={paidLocationId} onValueChange={setPaidLocationId}>
