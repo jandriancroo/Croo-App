@@ -98,7 +98,7 @@ describe("Request Time Off: dialog fits the screen (RC-167)", () => {
     const c = dialog().className.split(/\s+/);
     expect(c).toContain("max-h-[90dvh]");
     expect(c).toContain("overflow-hidden");
-    expect(c).toContain("grid-rows-[auto_minmax(0,1fr)_auto]");
+    expect(c).toEqual(expect.arrayContaining(["app-dialog", "flex", "flex-col"])); // RC-168 AppDialog template
     expect(c).toContain("duo-popup");
   });
 
@@ -122,10 +122,29 @@ describe("Request Time Off: dialog fits the screen (RC-167)", () => {
     const body = screen.getByTestId("request-time-off-body");
     const c = body.className.split(/\s+/);
     // 8px side padding = ring room; -mx-2 pulls the scroll edges out so fields stay full width.
-    expect(c).toEqual(expect.arrayContaining(["px-2", "-mx-2", "py-4", "overflow-y-auto"]));
+    expect(c).toEqual(expect.arrayContaining(["px-2", "-mx-2", "py-2", "overflow-y-auto", "overscroll-contain"]));
     // the height cap, pinned header/footer layout and Duo popup from RC-167 stay
     const d = dialog().className.split(/\s+/);
-    expect(d).toEqual(expect.arrayContaining(["max-h-[90dvh]", "grid-rows-[auto_minmax(0,1fr)_auto]", "overflow-hidden", "duo-popup"]));
+    expect(d).toEqual(expect.arrayContaining(["max-h-[90dvh]", "app-dialog", "flex-col", "overflow-hidden", "duo-popup"]));
+  });
+
+  it("RC-168: paid with a store picked = two columns on laptop (form left, calendar right, legend under it); phones stack", async () => {
+    render(<RequestAvailabilityDialog open onOpenChange={() => {}} onSuccess={() => {}} />);
+    const layout0 = screen.getByTestId("request-time-off-layout");
+    expect(layout0.className).not.toContain("md:grid-cols"); // unpaid: one column, normal width
+    expect(dialog().className).not.toContain("md:max-w-[760px]");
+    await choosePaid();
+    const layout = screen.getByTestId("request-time-off-layout");
+    expect(layout.className.split(/\s+/)).toEqual(expect.arrayContaining(["grid", "md:grid-cols-[minmax(0,1fr)_300px]"]));
+    expect(dialog().className).toContain("md:max-w-[760px]");
+    const cal = screen.getByTestId("paid-date-picker");
+    expect(cal.className.split(/\s+/)).toEqual(expect.arrayContaining(["items-center", "md:col-start-2", "md:row-span-2"]));
+    expect(within(cal).getByTestId("paid-calendar-legend").textContent).toMatch(/Grayed-out days don't qualify here|Override is on/);
+    expect(screen.getByTestId("paid-selected-dates").textContent).toContain("Pick on the calendar");
+    // 'Request for' and the store picker stay in the form column
+    const form = layout.children[0] as HTMLElement;
+    expect(form.contains(screen.getByTestId("paid-admin-override"))).toBe(true);
+    expect(form.contains(cal)).toBe(false);
   });
 
   it("calendar shows exactly one month (bounded), for single day and multiple days", async () => {

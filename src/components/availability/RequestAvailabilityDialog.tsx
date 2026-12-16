@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AppDialog, AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader, AppDialogTitle } from "@/components/ui/app-dialog";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,12 @@ const dateOf = (s: string) => {
   return new Date(y, m - 1, d);
 };
 const shortDay = (s: string) => format(dateOf(s), "MMM d");
+// RC-168: smaller calendar for the two-column Request Time Off (32px days instead of 36px).
+const COMPACT_CALENDAR_CLASSES = {
+  head_cell: "text-muted-foreground rounded-md w-8 font-normal text-[0.75rem]",
+  cell: "h-8 w-8 text-center text-sm p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected])]:bg-accent first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md focus-within:relative focus-within:z-20",
+  day: "inline-flex h-8 w-8 items-center justify-center rounded-lg p-0 text-sm font-normal hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:opacity-100",
+};
 const requestedDaysFor = (start: string, end: string, scope: string) =>
   paidRequestDays(start, scope === "multi_day" ? end || start : start);
 
@@ -183,6 +190,8 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
     return Array.from(map.values()).sort((a, b) => a.locationName.localeCompare(b.locationName));
   })();
   const chosenStore = paidStoreMode ? eligibleStores.find((s) => s.locationId === paidLocationId) ?? null : null;
+  // RC-168: paid + a store picked = calendar shows, so the laptop layout goes two columns (phones always stack).
+  const twoColumn = paidStoreMode && !!chosenStore;
   const overrideDays = paidStoreMode && overrideOn ? ineligibleDays(chosenStore, requestedDaysFor(startDate, endDate, timeScope)) : [];
   // Keep the picked store valid when the choices change (override toggled, different person).
   const storeKey = eligibleStores.map((s) => s.locationId).join(",");
@@ -468,18 +477,23 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* RC-167: keep the card inside the screen. Header and Cancel/Submit stay put; only the form scrolls.
-          duo-popup keeps the iPhone Duo's centered popup (a max-h- class would otherwise turn it into a slide-over). */}
-      <DialogContent className="duo-popup sm:max-w-[500px] max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden" data-testid="request-time-off-dialog">
-        <DialogHeader>
-          <DialogTitle>Request Time Off</DialogTitle>
-        </DialogHeader>
+    <AppDialog open={open} onOpenChange={onOpenChange}>
+      {/* RC-168: AppDialog template (90dvh cap, pinned title + buttons, only the form scrolls, ring room, Duo popup).
+          Paid with a store picked: two columns on laptop (form left, smaller centered calendar right); phones stack. */}
+      <AppDialogContent
+        className={cn("sm:max-w-[500px]", twoColumn && "md:max-w-[760px]")}
+        data-testid="request-time-off-dialog"
+      >
+        <AppDialogHeader>
+          <AppDialogTitle>Request Time Off</AppDialogTitle>
+        </AppDialogHeader>
 
-        {/* RC-167b: overflow-y-auto also clips sideways, which cut the 4px focus ring (2px ring + 2px offset) off
-            full-width selects. 8px padding on every side gives the ring room; negative side margins keep the fields
-            the same width and lined up with the title and buttons. */}
-        <div className="-mx-2 min-h-0 space-y-4 overflow-y-auto overscroll-contain px-2 py-4" data-testid="request-time-off-body">
+        <AppDialogBody data-testid="request-time-off-body">
+        <div
+          className={cn("grid gap-4", twoColumn && "md:grid-cols-[minmax(0,1fr)_300px] md:gap-x-6")}
+          data-testid="request-time-off-layout"
+        >
+        <div className={cn("space-y-4", twoColumn && "md:col-start-1 md:row-start-1")}>
           {hasBlackoutWarning && (
             <Alert variant="destructive">
               <AlertDescription>
@@ -616,47 +630,25 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             </Select>
           </div>
 
-          {paidStoreMode ? (
-            chosenStore && (
-              <div className="space-y-2" data-testid="paid-date-picker">
-                <Label>{timeScope === "multi_day" ? "Dates" : "Date"} at {chosenStore.locationName}</Label>
-                <p className="text-xs text-muted-foreground">
-                  {canOverride && overrideOn
-                    ? "Override is on: any past or present day can be picked. Days without a published shift here in that pay period will be logged as an override."
-                    : "Grayed-out days don't qualify here: there was no published shift for you at this store in that pay period."}
-                </p>
-                {timeScope === "multi_day" ? (
-                  <Calendar
-                    mode="range"
-                    selected={startDate ? { from: dateOf(startDate), to: endDate ? dateOf(endDate) : undefined } : undefined}
-                    onSelect={(r) => {
-                      setStartDate(r?.from ? isoOf(r.from) : "");
-                      setEndDate(r?.to ? isoOf(r.to) : "");
-                    }}
-                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
-                    defaultMonth={dateOf(startDate || today)}
-                    className="rounded-md border"
-                  />
-                ) : (
-                  <Calendar
-                    mode="single"
-                    selected={startDate ? dateOf(startDate) : undefined}
-                    onSelect={(d) => setStartDate(d ? isoOf(d) : "")}
-                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
-                    defaultMonth={dateOf(startDate || today)}
-                    className="rounded-md border"
-                  />
-                )}
-                {startDate && (
-                  <p className="text-sm" data-testid="paid-picked-dates">
-                    {timeScope === "multi_day" && endDate && endDate !== startDate
-                      ? shortDay(startDate) + " – " + shortDay(endDate)
-                      : shortDay(startDate)}
-                  </p>
-                )}
-              </div>
-            )
-          ) : (
+          {twoColumn && (
+            <div
+              className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm"
+              data-testid="paid-selected-dates"
+            >
+              <span className="text-muted-foreground">Selected {timeScope === "multi_day" ? "dates" : "date"}</span>
+              {startDate ? (
+                <span className="font-medium" data-testid="paid-picked-dates">
+                  {timeScope === "multi_day" && endDate && endDate !== startDate
+                    ? shortDay(startDate) + " – " + shortDay(endDate)
+                    : shortDay(startDate)}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Pick on the calendar</span>
+              )}
+            </div>
+          )}
+
+          {!paidStoreMode && (
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="start-date">Start Date</Label>
@@ -682,7 +674,47 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             )}
           </div>
           )}
+        </div>
 
+        {twoColumn && chosenStore && (
+          <div
+            className="flex flex-col items-center gap-2 md:col-start-2 md:row-start-1 md:row-span-2 md:border-l md:border-border/40 md:pl-6"
+            data-testid="paid-date-picker"
+          >
+            <Label className="self-start md:self-center">{timeScope === "multi_day" ? "Dates" : "Date"} at {chosenStore.locationName}</Label>
+                {timeScope === "multi_day" ? (
+                  <Calendar
+                    mode="range"
+                    selected={startDate ? { from: dateOf(startDate), to: endDate ? dateOf(endDate) : undefined } : undefined}
+                    onSelect={(r) => {
+                      setStartDate(r?.from ? isoOf(r.from) : "");
+                      setEndDate(r?.to ? isoOf(r.to) : "");
+                    }}
+                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
+                    defaultMonth={dateOf(startDate || today)}
+                    className="rounded-md border p-2"
+                    classNames={COMPACT_CALENDAR_CLASSES}
+                  />
+                ) : (
+                  <Calendar
+                    mode="single"
+                    selected={startDate ? dateOf(startDate) : undefined}
+                    onSelect={(d) => setStartDate(d ? isoOf(d) : "")}
+                    disabled={(d) => (canOverride && overrideOn ? isoOf(d) > today : !isPaidDateSelectable(isoOf(d), chosenStore, today))}
+                    defaultMonth={dateOf(startDate || today)}
+                    className="rounded-md border p-2"
+                    classNames={COMPACT_CALENDAR_CLASSES}
+                  />
+                )}
+            <p className="max-w-[260px] text-center text-xs text-muted-foreground" data-testid="paid-calendar-legend">
+              {canOverride && overrideOn
+                ? "Override is on: any past or present day can be picked. Days without a published shift here in that pay period will be logged as an override."
+                : "Grayed-out days don't qualify here: there was no published shift for you at this store in that pay period."}
+            </p>
+          </div>
+        )}
+
+        <div className={cn("space-y-4", twoColumn && "md:col-start-1 md:row-start-2")}>
           {timeScope === "partial_day" && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -723,8 +755,10 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
             </p>
           </div>
         </div>
+        </div>
+        </AppDialogBody>
 
-        <DialogFooter>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -734,8 +768,8 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           >
             {submitting ? "Submitting..." : "Submit Request"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
 
       <AlertDialog open={confirmPaidOpen} onOpenChange={setConfirmPaidOpen}>
         <AlertDialogContent data-testid="paid-store-confirm" className="max-h-[90dvh] overflow-y-auto">
@@ -784,6 +818,6 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Dialog>
+    </AppDialog>
   );
 }

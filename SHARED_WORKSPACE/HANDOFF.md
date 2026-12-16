@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-15 · Author: Ryan (Grok Bot), direct edit, Jordan said GO] RC-168 dialog sweep — STATUS: IN-PROGRESS (branch rc168-dialog-sweep, one commit per batch; order 1,2,3,5,6,7,8 then 4 punch clock LAST; NOT merged, NOT published)
+- Rule for every dialog from now on: use src/components/ui/app-dialog.tsx (AppDialog / AppDialogContent / AppDialogHeader / AppDialogBody / AppDialogFooter). Do NOT change base dialog.tsx defaults. Content: 90dvh cap + .app-dialog (index.css) keeps it off the notch / home bar, flex column, overflow hidden, duo-popup built in, safe-area bottom padding; phone width = screen - 1.5rem (base). Body: min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 -mx-2 py-2 (focus ring room). Header/footer shrink-0 (pinned). Opt-out for full-screen viewers: className "duo-native" (no cap, no Duo popup). An explicit duo-* class keeps the cap but not the popup.
+- Layout/classes only in every batch: no logic, data, or pay math changes.
+- Batch 1: template + tests (app-dialog.test.tsx); Request Time Off on AppDialog; paid with a store picked = two columns on laptop (form left; smaller 32px-day calendar right, centered, legend under it; "Selected dates" row in the form), md:max-w-[760px]; phones/unpaid one column. Eligibility, Request for, override, confirm unchanged.
+- Checked with a throwaway harness (real components, stubbed supabase; not committed) at 1280x800, 390x844, 320x568 and Duo: fits, title + buttons visible, body scrolls, focused field ring not clipped, Duo centered popup. Screens: /workspace/rc168-shots/batchN/ on Ryan's box.
+
 ## [2026-12-15 · Author: Ryan (Grok Bot), direct edit] RC-167b Request Time Off focus ring cut off on the sides — STATUS: IN-PROGRESS (branch rc167b-dialog-ring, local only, NOT pushed, NOT merged)
 - Cause: RC-167 made the Request Time Off form body scroll (overflow-y-auto), which also clips sideways. Full-width selects/inputs/textarea draw a 4px focus ring (ring-2 + ring-offset-2) outside their edge, flush with the scroll edge, so the ring was cut on the left (and right where no scrollbar gutter).
 - Fix: body gets px-2 -mx-2 (8px side room, fields keep width and alignment); py-4 already leaves 16px top/bottom. Dashed "Request for" box and calendar sit 8px inside the scroll edges. 90dvh cap, pinned header/footer, duo-popup unchanged.

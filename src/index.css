@@ -2832,3 +2832,8 @@ html.duo .duo-quick-task .truncate {
   overflow: visible;
   text-overflow: clip;
 }
+
+/* RC-168 AppDialog (src/components/ui/app-dialog.tsx): 90dvh, and never under the notch / home bar. */
+.app-dialog {
+  max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem));
+}
