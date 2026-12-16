@@ -14,7 +14,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { canEditDailyGoal } from '@/lib/goalResolver';
 import { ProjectionTag } from '@/components/ui/projection-tag';
 import { projectionGoalValue, resolveProjection } from '@/hooks/useResolvedProjection';
-import { finishedSameWeekdayHistory } from '@/lib/finishedSameWeekdayHistory';
+import { finishedSameWeekdayHistory } from '../../../supabase/functions/_shared/finishedSameWeekdayHistory';
 
 interface SalesProjectionDialogProps {
   open: boolean;

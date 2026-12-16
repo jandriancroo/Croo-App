@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan go still stands] Projection ship: helper moved to _shared (single source) + review of Lovable stray commits — STATUS: committed to main; edge deploy + Publish pending
+- Lovable edge deploy of 25b3af605 failed: bundler could not find src/lib/finishedSameWeekdayHistory.ts from supabase/functions.
+- Move (not copy): src/lib/finishedSameWeekdayHistory.ts -> supabase/functions/_shared/finishedSameWeekdayHistory.ts (plain TS, no imports). goalEngine.ts imports ./finishedSameWeekdayHistory.ts. SalesProjectionDialog.tsx imports ../../../supabase/functions/_shared/finishedSameWeekdayHistory; its unit test src/lib/finishedSameWeekdayHistory.test.ts imports ../../supabase/functions/_shared/finishedSameWeekdayHistory. src/lib copy deleted.
+- Stray Lovable commits reviewed: 55dd02b96 (types.ts regenerated: adds paid_time_off_overrides, time_off_request_decisions, user_roles_backup_20261214, location_settings.tip_pooling_enabled, PTO/time-off functions, withdraw_availability_request _decision_location_id; matches live DB, read-only check) KEPT. 9d7450b6b (CrossLocationFlag.test.tsx fixture adds required requestType/timeScope/status) KEPT: harmless test-only fix that clears one tsc -b error (13 -> 12).
+- Checks: touched tests 14/14; full vitest only the baseline failures; tsc -b 12; build OK (popup chunk has helper, no [7,14,21,28]); Deno goalEngine 16/16; deno bundle of goal-engine and sales-week-projections OK.
+- Don't touch: keep one helper file in _shared; do not re-add a src/lib copy. Punch clock, kiosk, tablets.
+
 ## [2026-12-16 · Author: Ryan (Grok Bot), direct edit, Jordan go on call 12:37 PM PT] Sales projection finished-days popup — STATUS: merged to main; NOT published yet
 - "goal" tag ask: checked SalesProjectionDialog history list. Each history row reads only sales_cache.net_sales for that past date and shows the dollar amount or the text "no sales". It never falls back to a goal, projection, living_projection or projected_sales, including for new stores, missing rows and holiday rows (holidays are name badges only). No stand-in exists to tag, so no label commit was made (would be dead UI).
 - Merge: fix/projection-finished-days into main (popup history = 4 most recent fully closed same weekdays).

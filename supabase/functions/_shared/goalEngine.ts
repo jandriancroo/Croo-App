@@ -2,7 +2,7 @@ import { DateTime } from 'npm:luxon@3.7.2';
 import { calculateDailyGoal, computeAndSavePace, getHolidayAwareComparison } from './projections.ts';
 import { getLocationTimezone, todayInTimezone, weekStartFor } from './weekProjections.ts';
 import { getActivePosSource } from './posSources.ts';
-import { finishedSameWeekdayHistory } from '../../../src/lib/finishedSameWeekdayHistory.ts';
+import { finishedSameWeekdayHistory } from './finishedSameWeekdayHistory.ts';
 
 export interface SalesDay { sale_date: string; net_sales: number | null }
 export interface GoalHistory { windowStart: string; windowEnd: string; sales: Map<string, number>; today: string }

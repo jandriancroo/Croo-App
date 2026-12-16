@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finishedSameWeekdayHistory, addCalendarDays, calendarWeekday } from './finishedSameWeekdayHistory';
+import { finishedSameWeekdayHistory, addCalendarDays, calendarWeekday } from '../../supabase/functions/_shared/finishedSameWeekdayHistory';
 
 // Same formatting the app uses for store-local today (getTodayInTimezone), at a fixed instant.
 const localDateAt = (instant: string, tz: string) =>
