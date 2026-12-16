@@ -51,7 +51,7 @@ describe('cross-store flag labels and overlap', () => {
 
 describe('cross-store warning dialog (reuses Scheduling Conflict Detected)', () => {
   it('names the store, date and time with Cancel / Schedule Anyway', () => {
-    render(<ConflictWarningDialog open onOpenChange={() => {}} onConfirm={() => {}} conflicts={[{ kind: 'cross_location', employeeName: 'Denise R.', date: '2026-12-22', locationName: 'Mullica Hill', startTime: '12:00:00', endTime: '18:00:00', isPublished: true }]} />);
+    render(<ConflictWarningDialog open onOpenChange={() => {}} onConfirm={() => {}} conflicts={[{ kind: 'cross_location', employeeName: 'Denise R.', date: '2026-12-22', requestType: 'cross_location', timeScope: 'partial_day', status: 'approved', locationName: 'Mullica Hill', startTime: '12:00:00', endTime: '18:00:00', isPublished: true }]} />);
     expect(screen.getByText('Scheduling Conflict Detected')).toBeInTheDocument();
     expect(screen.getByText('Mullica Hill')).toBeInTheDocument();
     expect(screen.getByText('Dec 22, 2026')).toBeInTheDocument();
