@@ -1731,7 +1731,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                 </Button>
                 <button
                   onClick={() => cycleView('next')}
-                  className="text-center px-3 py-1 select-none cursor-pointer rounded-md transition-colors"
+                  aria-label="Change view: Today, Week, Month"
+                  className="inline-flex items-center justify-center gap-1 text-center px-3 py-1 select-none cursor-pointer rounded-md transition-colors"
                 >
                   <span className="text-base md:text-lg text-primary-foreground font-semibold whitespace-nowrap">
                     {activeTab === 'today'
@@ -1743,6 +1744,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                         : targetDateTime.toFormat('MMMM yyyy')
                     }
                   </span>
+                  {/* Same plain down chevron as the mobile schedule My Week label (date-navigator.tsx): no fill, no menu. */}
+                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-foreground/90" />
                 </button>
                 <Button size="icon-sm" 
                   variant="ghost" 
