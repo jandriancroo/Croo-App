@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "Also do change roll fix" 8:21 AM PT] Drawer count "Remove from drawer" no longer lists coin rolls — STATUS: BUILT on branch fix/drawer-remove-no-coin-rolls; NOT merged to main (waiting for the 2abd752e8 publish to finish), NOT published
+- Cause: the Dec 15 coin-roll build (bfccd3674) added rolls to the removal suggestion list sorted by value, so a quarter roll ($10) was suggested ahead of $5 / $1 bills.
+- src/components/logbook/DrawerCountForm.tsx: the suggestion loop is back to the pre-Dec-15 list (DENOMINATIONS reversed = bills and loose coins, highest to lowest). Rolls still count in Total in Drawer, Actual Deposit and variance.
+- Edge: if bills + loose coins cannot cover the excess, the list shows only what they can cover (can be empty, in which case the "Remove from drawer:" block is hidden). No shortfall note, no roll suggested. Actual Deposit still shows the full amount including rolls.
+- Saved entries: DrawerCountEntry shows the stored removalSuggestions as saved; nothing rewrites old entries. Editing and re-saving an old count recalculates its list with the new rule (and no rolls).
+- Tests: src/components/logbook/DrawerCountCoinRolls.test.tsx (rolls-not-suggested test replaces the old "includes rolls" test; edge cases; stored list unchanged).
+- Don't touch: punch clock, dashboard chevron, New post header.
+
 ## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "yeh do it" 8:04 AM PT] New post sheet: close X overlapped the Post button — STATUS: merged to main; NOT published
 - src/components/feed/PostComposer.tsx header only: px-4 replaced with pl-4 + pr-14 (non-Duo) so the header Post button sits ~8px left of the shared sheet close X (right-4, h-8 w-8, ends 48px from the right edge). Duo keeps pr-4 (same as before); Duo already hides the header Post and uses the footer Post/Announce button. Same header serves "New post" and "New announcement".
 - Shared close button in src/components/ui/sheet.tsx unchanged.

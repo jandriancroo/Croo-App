@@ -281,36 +281,28 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
     if (excessCents > 0) {
       let remainingToRemove = excessCents;
       
-      // Go from highest to lowest value. Coin rolls sit with the bills by value
-      // (quarter roll $10, dime roll $5, nickel roll $2, penny roll $0.50) and
-      // come right after a bill of the same value. With no rolls this is the
-      // same list, in the same order, as before.
-      type Removable = { denomination: string; value: number; available: number };
-      const removables: Removable[] = [
-        ...DENOMINATIONS.map((d) => ({ denomination: d.name, value: d.value, available: counts[d.name] || 0 })),
-        ...COIN_ROLLS.map((c) => ({
-          denomination: `${c.name} roll`,
-          value: c.rollValue,
-          available: rollCountFor(rolls, c.name),
-        })),
-      ].sort((a, b) => b.value - a.value);
+      // Go from highest to lowest denomination: bills and loose coins only.
+      // Coin rolls stay in the drawer: they count in the total and the deposit
+      // amount, but are never listed under "Remove from drawer" (Dec 17 fix).
+      const sortedDenoms = [...DENOMINATIONS].reverse();
 
-      for (const item of removables) {
+      for (const denom of sortedDenoms) {
         if (remainingToRemove <= 0) break;
 
-        if (item.available === 0) continue;
+        const available = counts[denom.name] || 0;
+        if (available === 0) continue;
 
         // How many of this denomination can we remove?
-        const maxToRemove = Math.floor(remainingToRemove / item.value);
-        const actualRemove = Math.min(maxToRemove, item.available);
+        const maxToRemove = Math.floor(remainingToRemove / denom.value);
+        const actualRemove = Math.min(maxToRemove, available);
 
         if (actualRemove > 0) {
           removalSuggestions.push({
-            denomination: item.denomination,
+            denomination: denom.name,
             count: actualRemove,
-            value: actualRemove * item.value / 100,
+            value: actualRemove * denom.value / 100,
           });
-          remainingToRemove -= actualRemove * item.value;
+          remainingToRemove -= actualRemove * denom.value;
         }
       }
     }
