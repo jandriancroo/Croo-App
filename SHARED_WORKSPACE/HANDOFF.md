@@ -190,6 +190,11 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Not touched: punch clock runtime/PIN/kiosk logic, production orgs/locations, DB schema/migrations.
 - Next: merge `feat/demo-org-guards` to `main` + Lovable Publish + redeploy `user-service` edge function when Jordan approves.
 
+## [2026-12-17 · Author: Ryan (Grok Bot), scope only, Jordan voice call] Direct shift offer (Pool or one person) — STATUS: SCOPED on branch feat/direct-shift-offer; no app code; NOT merged, NOT pushed, NOT published
+- Scope: SHARED_WORKSPACE/schedule/direct-shift-offer-scope.md. Mockups: /workspace/mockups/shift-swap-direct-offer/01–05 PNGs.
+- Includes Jordan's added detail: a manager deny/reassign on the employee's behalf is labeled "Declined by manager" / "Reassigned by manager".
+- Don't touch: punch clock, pool offer flow, drawer counts, dashboard.
+
 ## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "Also do change roll fix" 8:21 AM PT] Drawer count "Remove from drawer" no longer lists coin rolls — STATUS: BUILT on branch fix/drawer-remove-no-coin-rolls; NOT merged to main (waiting for the 2abd752e8 publish to finish), NOT published
 - Cause: the Dec 15 coin-roll build (bfccd3674) added rolls to the removal suggestion list sorted by value, so a quarter roll ($10) was suggested ahead of $5 / $1 bills.
 - src/components/logbook/DrawerCountForm.tsx: the suggestion loop is back to the pre-Dec-15 list (DENOMINATIONS reversed = bills and loose coins, highest to lowest). Rolls still count in Total in Drawer, Actual Deposit and variance.
