@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "yeh do it" 8:04 AM PT] New post sheet: close X overlapped the Post button — STATUS: merged to main; NOT published
+- src/components/feed/PostComposer.tsx header only: px-4 replaced with pl-4 + pr-14 (non-Duo) so the header Post button sits ~8px left of the shared sheet close X (right-4, h-8 w-8, ends 48px from the right edge). Duo keeps pr-4 (same as before); Duo already hides the header Post and uses the footer Post/Announce button. Same header serves "New post" and "New announcement".
+- Shared close button in src/components/ui/sheet.tsx unchanged.
+- Test: src/components/feed/PostComposer.headerClose.test.tsx (2). No DB, edge function, drawer count or punch clock change.
+- Still open: drawer count "Remove from drawer" listing coin rolls — NOT approved by Jordan, not touched.
+- Don't touch: punch clock, drawer counts, dashboard chevron.
+
 ## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "build it" 7:04 AM PT] Dashboard Sales Summary: down chevron on date label; Duo label cycles instead of menu — STATUS: merged to main; NOT published
 - Regular dashboard (src/components/dashboard/SalesSummary.tsx, teal nav bar): center label button now shows a plain lucide ChevronDown right after the label, same style as mobile schedule My Week (h-4 w-4 shrink-0 text-primary-foreground/90, gap-1, no fill, no menu). aria-label "Change view: Today, Week, Month". Tap still calls cycleView('next'): Today -> Week -> Month -> Today. Left/right date arrows unchanged.
 - iPhone Duo (src/components/duo/DuoSummary.tsx): the center label no longer opens the Today/Yesterday/Week/Month popover. Popover, PERIODS, onPeriod and period removed. Label is a plain button with the same size-14 ChevronDown; tapping it calls SalesSummary's existing cycleView('next') via new onCycleView prop (no duplicated cycle logic). Cycle Today -> Week -> Month -> Today; Yesterday is not in the cycle and stays reachable with the left arrow from Today. Pill look otherwise unchanged. Unused duo-period-menu CSS left in duo-dash.css (harmless).

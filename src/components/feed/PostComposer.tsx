@@ -163,7 +163,8 @@ export function PostComposer({
     <>
       <Sheet open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
         <SheetContent side={duo.isDuo ? 'right' : 'bottom'} className={duo.isDuo ? 'duo-slide p-0 flex flex-col' : 'h-[90vh] rounded-t-2xl p-0 flex flex-col'}>
-          <SheetHeader className="px-4 pt-4 pb-2 shrink-0 flex-row items-center justify-between">
+          {/* pr-14 (not Duo): leaves room for the sheet close X (right-4, h-8 w-8) so it no longer sits on the Post button. */}
+          <SheetHeader className={`pt-4 pb-2 pl-4 shrink-0 flex-row items-center justify-between ${duo.isDuo ? 'pr-4' : 'pr-14'}`}>
             <SheetTitle>{isAnnouncement ? 'New announcement' : 'New post'}</SheetTitle>
             {!duo.isDuo && (
               <Button size="sm" onClick={handleSubmit} disabled={!canSubmit}>
