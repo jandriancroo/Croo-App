@@ -1583,7 +1583,6 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   }
 
   if (duoPresentation) {
-    const period = activeTab === 'today' ? (isToday ? 'today' : 'yesterday') : activeTab;
     const duoLabel = activeTab === 'today'
       ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
       : activeTab === 'week'
@@ -1605,12 +1604,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       [{ label: 'Labor %', value: lab ? formatLaborPercent(lab.laborPercent, total) : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
       [{ label: 'Pizzas', value: pizzas }, { label: 'Ticket', value: ticket }, { label: 'Guests', value: guests ? String(guests) : '--' }],
     ];
-    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} period={period} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
-      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onPeriod={p => {
-      setActiveTab(p === 'yesterday' ? 'today' : p);
-      const today = getBusinessDateInTimezone();
-      setTargetDateStr(p === 'yesterday' ? toBusinessDateTime(today).minus({ days: 1 }).toFormat('yyyy-MM-dd') : today);
-    }}>{renderScoreboard(activeTab === 'week' ? {
+    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
+      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onCycleView={() => cycleView('next')}>{renderScoreboard(activeTab === 'week' ? {
       salesLabel: 'WEEK-TO-DATE', sales: salesData?.weekly, priorComparison: salesData?.comparison?.prevWeek,
       priorComparisonLabel: 'Last Week', compLY: salesData?.comparisonLY?.week, compPeriodLabel: 'This week',
       goal: calculatedWeekProjected, pace: isCurrentWeek ? calculatedWeekPace : 0,

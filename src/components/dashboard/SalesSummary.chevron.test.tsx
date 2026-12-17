@@ -73,4 +73,21 @@ describe('Sales Summary date label chevron', () => {
     expect(label).toHaveTextContent('Today');
   });
 
-PLACEHOLDER_DUO
+  it('Duo: label no longer opens a menu; tap cycles Today -> Week -> Month -> Today; chevron present', () => {
+    duo.on = true;
+    mount();
+    const label = document.querySelector('.duo-period-label') as HTMLButtonElement;
+    expect(label).not.toBeNull();
+    expect(label.querySelector('svg.lucide-chevron-down')).not.toBeNull();
+    expect(label).not.toHaveAttribute('aria-label', 'Choose period');
+    expect(label).toHaveTextContent('Today');
+    fireEvent.click(label);
+    expect(document.querySelector('.duo-period-menu')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
+    expect(label).toHaveTextContent('This Week');
+    fireEvent.click(label);
+    expect(label).toHaveTextContent('December 2026');
+    fireEvent.click(label);
+    expect(label).toHaveTextContent('Today');
+  });
+});
