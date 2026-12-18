@@ -962,3 +962,7 @@ html.duo .duo-dash .duo-quick span.rounded-full[class*='status-overdue'],html.du
 html.duo .duo-dash .duo-quick button>span.rounded-full{display:flex!important;align-items:center;justify-content:center}
 html.duo .duo-dash .duo-quick button>span.rounded-full:not(.border-2){background:color-mix(in srgb,var(--duo-sage) 35%,transparent)!important}
 html.duo .duo-dash .duo-quick button>span.rounded-full>svg{width:12px;height:12px;flex:none;margin:0;display:block}
+
+/* Sales summary: the Duo now shows the regular (PWA) summary. Keep its place in the order, with the side margin. */
+html.duo .duo-widgets>div>[data-dash-section=sales-chart]{order:5;margin-inline:var(--duo-m)!important;min-width:0}
+html.duo.duo-open .duo-widgets>div>[data-dash-section=sales-chart]{margin-inline:0!important;padding:0 var(--duo-m)}
