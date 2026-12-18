@@ -881,3 +881,12 @@ html.duo .duo-dash .dash-section-title{padding-top:18px;padding-bottom:8px}
 html.duo .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo .duo-widgets>div>div:has(.duo-sales-summary){margin-top:0!important}
 html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:calc(max(236px,100dvh - 414px) + 64px)!important}
 html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(max(236px,100dvh - 414px) + 64px + 262px)!important}
+
+/* Open mode: right column stacks promo, cubes, sales with fixed, known heights (no more big gaps).
+   section label 44px + 8px gap + card. promo 260, cubes 220. */
+html.duo .duo-dash .dash-section-title{height:44px;min-height:44px;box-sizing:border-box;padding:16px calc(var(--duo-m) + 10px) 6px;align-items:flex-end}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:260px;margin-top:0}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:312px!important}
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:584px!important}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){display:flex;flex-direction:column;gap:8px}
+html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo]{gap:8px}
