@@ -2991,3 +2991,29 @@ html:not(.duo) .cube-frame { aspect-ratio: auto; }
   .data-tile__page.sparse .data-tile__stat b { font-size: 18px; }
   .data-tile__page.solo .data-tile__hero b { font-size: 34px; }
 }
+
+/* Duo (any width, incl. open mode): use the compact phone tile styling and no arrows */
+  html.duo .data-tile { height: 100%; min-height: 150px; border-radius: 18px; }
+  html.duo .data-tile__track { height: 100%; align-items: stretch; }
+  html.duo .data-tile__page { height: auto; padding: 12px; }
+  html.duo .data-tile__head { height: 16px; padding-right: 0; }
+  html.duo .data-tile__title { font-size: 10px; }
+  html.duo .data-tile__hero { margin-top: 4px; flex-direction: column; align-items: flex-start; gap: 1px; }
+  html.duo .data-tile__hero b { font-size: 26px; }
+  html.duo .data-tile__hero span { font-size: 10px; }
+  html.duo .data-tile__bar { margin-top: 7px; height: 5px; }
+  html.duo .data-tile__chip { display: none; }
+  html.duo .data-tile__stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; row-gap: 8px; }
+  html.duo .data-tile__stat { padding-left: 8px; }
+  html.duo .data-tile__stat:nth-child(odd) { padding-left: 0; border-left: 0; }
+  html.duo .data-tile__stat b { font-size: 14px; }
+  html.duo .data-tile__stat span { font-size: 9.5px; }
+  html.duo .data-tile__mix { height: 9px; margin-top: 8px; }
+  html.duo .data-tile__nav { top: 10px; right: 8px; }
+  html.duo .data-tile__arrow { display: none; }
+  html.duo .data-tile__page.sparse .data-tile__hero, .data-tile__page.solo .data-tile__hero { margin-top: 10px; }
+  html.duo .data-tile__page.sparse .data-tile__stats { display: flex; gap: 14px; margin-top: 12px; }
+  html.duo .data-tile__page.sparse .data-tile__stat { padding: 0; border-left: 0; }
+  html.duo .data-tile__page.sparse .data-tile__stat b { font-size: 18px; }
+  html.duo .data-tile__page.solo .data-tile__hero b { font-size: 34px; }
+html.duo .data-tile{height:100%;min-height:150px}
