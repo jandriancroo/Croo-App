@@ -2896,8 +2896,8 @@ html.duo .duo-quick-task .truncate {
   }
   html:not(.duo) .theo-chat-panel .theo-chat-header { background-color: hsl(var(--primary)); }
 }
-@media (min-width: 1100px) {
-  /* Promo and Checklists side by side only when both are on the Dash. */
+@media (min-width: 860px) {
+  /* Promo and Checklists side by side only when both are on the Dash (860px+ so the open iPhone Duo PWA gets it too). */
   html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="checklists"]) > [data-dash-section="promo-tracker"],
   html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="promo-tracker"]) > [data-dash-section="checklists"] {
     grid-column: span 1;
