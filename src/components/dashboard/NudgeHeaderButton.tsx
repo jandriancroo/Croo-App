@@ -49,7 +49,9 @@ export const NudgeHeaderButton = forwardRef<NudgeHeaderHandle, {
       <Sheet open={open} onOpenChange={setOpen} modal={!duo.isOpen}>
         <SheetContent
           side="right"
-          className={cn('w-full sm:max-w-md overflow-y-auto', duo.isDuo && 'duo-slide', duo.isOpen && 'duo-nudge-panel')}
+          className={cn('w-full sm:max-w-md overflow-y-auto', duo.isDuo && 'duo-slide', duo.isOpen && 'duo-nudge-panel',
+            // Desktop/iPad: same right-edge drawer as Inbox and Ask Theo (420, flush right, rounded left, teal header).
+            !duo.isDuo && 'desk-drawer my-3 h-[calc(100vh-1.5rem)] w-[420px] sm:max-w-[420px] rounded-l-[22px] rounded-r-none border-r-0 p-0 [&>button.absolute]:right-5 [&>button.absolute]:top-5 [&>button.absolute]:bg-white/20 [&>button.absolute]:text-white [&>button.absolute:hover]:bg-white/30')}
           onInteractOutside={(event) => {
             // The non-modal Duo trigger toggles itself; avoid closing twice on that press.
             if (duo.isOpen && event.target instanceof Node && triggerRef.current?.contains(event.target)) {
@@ -57,8 +59,10 @@ export const NudgeHeaderButton = forwardRef<NudgeHeaderHandle, {
             }
           }}
         >
-          <SheetHeader className={cn('mb-3', duo.isOpen && 'pr-12')}><SheetTitle>Nudge</SheetTitle></SheetHeader>
-          {open && <NudgeListPanel locationId={locationId} items={items} isLoading={isLoading} />}
+          <SheetHeader className={cn('mb-3', duo.isOpen && 'pr-12', !duo.isDuo && 'mb-0 bg-primary px-6 pb-5 pt-6 pr-14')}><SheetTitle className={cn(!duo.isDuo && 'text-white')}>Nudge</SheetTitle></SheetHeader>
+          {open && (duo.isDuo
+            ? <NudgeListPanel locationId={locationId} items={items} isLoading={isLoading} />
+            : <div className="px-6 py-4"><NudgeListPanel locationId={locationId} items={items} isLoading={isLoading} /></div>)}
         </SheetContent>
       </Sheet>
     </>
