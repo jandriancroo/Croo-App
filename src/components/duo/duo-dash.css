@@ -855,3 +855,11 @@ html.duo .duo-hiring-ctl > button[role="combobox"]{flex:0 0 150px;width:150px}
 /* v72: the Dash is its own fixed layer (z 51), so its fold fade has to sit just above it (below the top band at 55) */
 html.duo.duo-open .duo-navroot .duo-crease-dash{z-index:52}
 
+
+/* Promo label + live status: the old "strip all padding" rule was eating their side padding */
+html.duo .duo-dash [data-tour=dashboard-promo]>.dash-section-title{padding:16px calc(var(--duo-m) + 10px) 6px!important;margin:0!important;width:100%}
+/* no tan band behind Quick Tasks */
+html.duo .duo-quick,html.duo .duo-quick .quick-task-section,html.duo .duo-quick section,html.duo .duo-quick .quick-task-content{background:transparent!important}
+/* selected period pill: readable text */
+html.duo .duo-dash [data-promo-modern] [data-state=on]{background:hsl(var(--primary))!important;color:hsl(var(--primary-foreground))!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-modern] [data-state=off]{color:hsl(var(--foreground))!important}
