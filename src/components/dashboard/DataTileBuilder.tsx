@@ -20,6 +20,8 @@ interface Props {
   setActiveFace: (n: number) => void;
   accentColor?: string;
   onAccentColor: (key: ThemeColorKey) => void;
+  /** Optional gate for a pick (e.g. kiosk confirmation). Call apply() to go ahead. */
+  confirmMetric?: (m: MetricType, apply: () => void) => void;
 }
 
 /**
@@ -29,7 +31,7 @@ interface Props {
  */
 export function DataTileBuilder({
   faceMetrics, setFaceMetrics, faceTitles, setFaceTitles, numFaces, setNumFaces,
-  activeFace, setActiveFace, accentColor, onAccentColor,
+  activeFace, setActiveFace, accentColor, onAccentColor, confirmMetric,
 }: Props) {
   const face = Math.min(activeFace, numFaces - 1);
   const metrics = faceMetrics[face] ?? [];
@@ -48,9 +50,13 @@ export function DataTileBuilder({
   const group = METRIC_GROUPS.find(g => g.label === category) ?? METRIC_GROUPS[0];
 
   const pick = (m: MetricType) => {
-    if (slot === 'new') setFace([...metrics, m]);
-    else if (slot !== null) setFace(metrics.map((x, i) => (i === slot ? m : x)));
-    setSlot(null);
+    const at = slot;
+    const apply = () => {
+      if (at === 'new') setFace([...metrics, m]);
+      else if (at !== null) setFace(metrics.map((x, i) => (i === at ? m : x)));
+      setSlot(null);
+    };
+    if (confirmMetric) confirmMetric(m, apply); else apply();
   };
   const openSlot = (s: number | 'new') => {
     setSlot(s);
