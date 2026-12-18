@@ -1,7 +1,6 @@
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useActivePromoTracker } from '@/hooks/useActivePromoTracker';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
-import { useDuo } from '@/hooks/useDuo';
 import { campaignDay } from '@/lib/promoTrackers';
 import { DashSectionTitle } from '../DashSectionTitle';
 import { TrackerWidget } from '../TrackerWidget';
@@ -13,14 +12,11 @@ export function PromoTrackerSection() {
   const { currentLocation } = useAppLocation();
   const { data: promo } = useActivePromoTracker(currentLocation?.id);
   const { timezone } = useLocationTimezone();
-  const duo = useDuo();
   if (!promo) return null;
   const day = campaignDay(promo.starts_on, promo.ends_on, timezone || 'America/Los_Angeles');
   return (
     <div className="flex flex-col gap-2" data-tour="dashboard-promo" data-dash-section="promo-tracker">
-      {duo.isDuo ? (
-        <DashSectionTitle>Promo</DashSectionTitle>
-      ) : (
+      {(
         <DashSectionTitle
           className="promo-section-title"
           action={(
