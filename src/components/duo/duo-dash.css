@@ -957,3 +957,8 @@ html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo]>.dash-section-tit
 
 /* Overdue circle matched the "overdue pill" rule (class contains status-overdue) and got pill padding + radius -> oval. Reset it. */
 html.duo .duo-dash .duo-quick span.rounded-full[class*='status-overdue'],html.duo .duo-dash .duo-quick button>span.rounded-full{padding:0!important;background:transparent!important;border-radius:50%!important;width:20px!important;height:20px!important;min-width:20px!important;flex:0 0 20px!important;box-sizing:border-box!important}
+
+/* Done checkmark circle: keep it centered and filled (an earlier rule made it display:block and transparent) */
+html.duo .duo-dash .duo-quick button>span.rounded-full{display:flex!important;align-items:center;justify-content:center}
+html.duo .duo-dash .duo-quick button>span.rounded-full:not(.border-2){background:color-mix(in srgb,var(--duo-sage) 35%,transparent)!important}
+html.duo .duo-dash .duo-quick button>span.rounded-full>svg{width:12px;height:12px;flex:none;margin:0;display:block}
