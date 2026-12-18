@@ -856,6 +856,13 @@ html.duo .duo-hiring-ctl > button[role="combobox"]{flex:0 0 150px;width:150px}
 html.duo.duo-open .duo-navroot .duo-crease-dash{z-index:52}
 
 
+/* Promo label + live status: the old "strip all padding" rule was eating their side padding */
+html.duo .duo-dash [data-tour=dashboard-promo]>.dash-section-title{padding:16px calc(var(--duo-m) + 10px) 6px!important;margin:0!important;width:100%}
+/* no tan band behind Quick Tasks */
+html.duo .duo-quick,html.duo .duo-quick .quick-task-section,html.duo .duo-quick section,html.duo .duo-quick .quick-task-content{background:transparent!important}
+/* selected period pill: readable text */
+html.duo .duo-dash [data-promo-modern] [data-state=on]{background:hsl(var(--primary))!important;color:hsl(var(--primary-foreground))!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-modern] [data-state=off]{color:hsl(var(--foreground))!important}
 /* ==== New look on the Duo: flat tiles + modern promo, with the Dash's section labels ==== */
 html.duo .duo-dash [data-tour=dashboard-promo]>.dash-section-title,html.duo .duo-dash div:has(>[data-tour=dashboard-cubes])>.dash-section-title,html.duo .duo-widgets>div>div:has(.duo-sales-summary)>.dash-section-title{display:flex}
 html.duo .duo-dash [data-tour=dashboard-promo]{display:flex;flex-direction:column;gap:0}
