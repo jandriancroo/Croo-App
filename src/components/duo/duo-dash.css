@@ -954,3 +954,6 @@ html.duo.duo-open .duo-dash [data-promo-hero]{height:236px;margin-top:0}
 /* Dodge Apple's system pill (clock + Wi-Fi, top-right of the right screen): keep controls clear of it */
 html.duo.duo-open .duo-dash [data-promo-modern]>.top-3{right:92px}
 html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo]>.dash-section-title{padding-right:92px!important}
+
+/* Overdue circle matched the "overdue pill" rule (class contains status-overdue) and got pill padding + radius -> oval. Reset it. */
+html.duo .duo-dash .duo-quick span.rounded-full[class*='status-overdue'],html.duo .duo-dash .duo-quick button>span.rounded-full{padding:0!important;background:transparent!important;border-radius:50%!important;width:20px!important;height:20px!important;min-width:20px!important;flex:0 0 20px!important;box-sizing:border-box!important}
