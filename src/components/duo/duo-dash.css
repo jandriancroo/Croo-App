@@ -877,3 +877,19 @@ html.duo .duo-dash [data-tour=dashboard-cubes]{gap:var(--duo-m);background:trans
 html.duo .duo-dash [data-tour=dashboard-cubes]>div{border-radius:var(--duo-r);overflow:hidden}
 /* Sales summary */
 html.duo .duo-dash .duo-sales-summary{margin:var(--duo-m) var(--duo-m) 0;border-top:0;border-radius:var(--duo-r)}
+
+/* Quick Task unchecked circle: keep it a true circle (it was stretching into an oval) */
+html.duo .duo-quick section>div button>span.rounded-full{width:22px!important;min-width:22px;height:22px!important;min-height:22px;flex:none;align-self:center;aspect-ratio:1/1;border-radius:50%}
+html.duo .duo-quick section>div button>svg{flex:none;align-self:center}
+
+/* Spacing + page color: promo, cubes and sales summary read as separate cards on a darker page */
+html.duo .duo-dash{--duo-page:#E4DACA}
+html.duo .duo-dash[data-duo-theme=oled]{--duo-page:#000}
+html.duo .duo-dash{--duo-card:rgba(255,252,245,.78)}
+html.duo .duo-dash[data-duo-theme=oled]{--duo-card:rgba(255,255,255,.07)}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div,html.duo .duo-quick section>div,html.duo .duo-dash .bg-card.border.border-border.rounded-xl,html.duo .duo-dash .duo-sales-summary{background:var(--duo-card)}
+html.duo .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo .duo-widgets>div>div:has(.duo-sales-summary){margin-top:var(--duo-m)!important}
+html.duo .duo-dash [data-tour=dashboard-cubes]{padding:0 var(--duo-m);min-height:0}
+html.duo .duo-dash .duo-sales-summary{margin:0 var(--duo-m)}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:calc(max(236px,100dvh - 414px) + var(--duo-m))!important}
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(max(236px,100dvh - 414px) + 200px + var(--duo-m) * 2)!important}
