@@ -47,6 +47,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { createDashboardWidget, updateDashboardWidget, deleteDashboardWidget, buildWidgetConfigJson, toggleWidgetHiddenForSelf, toggleTrackerHiddenForLocation, endPromoTrackerByTitle } from "@/lib/dashboardWidgetsClient";
 import { AudienceSelector, type AudienceRole } from "./AudienceSelector";
 import { ScopeBadge } from "./ScopeBadge";
+import { DataTileBuilder } from "./DataTileBuilder";
+import { useDuo } from "@/hooks/useDuo";
 import { PromoTrackerEditor } from "./promo/PromoTrackerEditor";
 import { useActivePromoTracker } from "@/hooks/useActivePromoTracker";
 import { persistSectionOrder } from "@/hooks/useSectionOrder";
@@ -451,6 +453,7 @@ export function EditDashboardDialog({
   }, [open, currentLocation?.id]);
   
   // 3D cube specific state
+  const duoEditor = useDuo();
   const [activeFace, setActiveFace] = useState(0);
   const [faceMetrics, setFaceMetrics] = useState<MetricType[][]>([[], [], [], []]);
   const [faceTitles, setFaceTitles] = useState<string[]>(['', '', '', '']);
@@ -1058,8 +1061,24 @@ export function EditDashboardDialog({
                 </div>
               )}
 
-              {/* 3D Cube Configuration */}
-              {editingCube.cubeType === 'data-3d' && (
+              {/* New on-tile cube builder (everywhere except the iPhone Duo app, which keeps the old editor) */}
+              {editingCube.cubeType === 'data-3d' && !duoEditor.isDuo && (
+                <DataTileBuilder
+                  faceMetrics={faceMetrics}
+                  setFaceMetrics={setFaceMetrics}
+                  faceTitles={faceTitles}
+                  setFaceTitles={setFaceTitles}
+                  numFaces={numFaces}
+                  setNumFaces={setNumFaces}
+                  activeFace={activeFace}
+                  setActiveFace={setActiveFace}
+                  accentColor={editForm.accentColor}
+                  onAccentColor={(key) => setEditForm(prev => ({ ...prev, accentColor: key }))}
+                />
+              )}
+
+              {/* 3D Cube Configuration (Duo app only) */}
+              {editingCube.cubeType === 'data-3d' && duoEditor.isDuo && (
                 <div className="space-y-4">
                   {/* Number of Faces */}
                   <div className="space-y-2">
@@ -1140,7 +1159,7 @@ export function EditDashboardDialog({
                                   Select up to 5 metrics (4 corners + 1 center)
                                 </span>
                                 <span className="text-xs font-medium">
-                                  {faceMetrics[idx].length}/4
+                                  {faceMetrics[idx].length}/5
                                 </span>
                               </div>
                               
@@ -1302,6 +1321,7 @@ export function EditDashboardDialog({
               )}
 
               {/* Color Selection */}
+              {!(editingCube.cubeType === 'data-3d' && !duoEditor.isDuo) && (
               <div className="space-y-1.5">
                 <Label>Accent Color</Label>
                 <div className="flex flex-wrap gap-2">
@@ -1319,6 +1339,7 @@ export function EditDashboardDialog({
                   ))}
                 </div>
               </div>
+              )}
 
             </div>
           )}
