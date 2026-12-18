@@ -26,7 +26,7 @@ Today a team member who does not want a pool shift just ignores it. There is no 
 
 1. Employee taps **Offer Up**. The pop-up now has two choices at the top: **Pool** (everyone at the store, today's flow, preselected) or **One person** (a list of that store's employees).
 2. Picking one person sends that person one notification, same style as the group one: *"Maya's Bowl shift Sat, Dec 19 10:00 AM–4:00 PM was offered to you. Tap to claim or deny."*
-3. The direct offer shows as a row in the Shift Swaps bar on the feed. Only the recipient, the offerer and managers see it (proposal, see questions).
+3. The direct offer shows as a row in the Shift Swaps bar on the feed. Only the recipient, the offerer, and managers see it (locked by Jordan Dec 17).
 4. The recipient sees **Claim** (same confirm sheet as today) and **Deny** (new, direct offers only).
 5. On Deny, the offerer gets a ping: *"{Name} passed on your shift {when}. Pick someone else or send it to the pool."* Their own row turns into **Pick someone else** / **Send to pool**, on the same offer, so nothing starts over.
 6. On Claim, managers get the usual approval ping, which already names one person. They approve with the existing Assign/Approve flow.
@@ -58,7 +58,7 @@ One migration, additive:
 
 - `ShiftOfferDialog.tsx`: Pool / One person segmented choice; One person shows the store crew list from `loadAssignCandidates` (flags shown, not blocking); button text "Offer to pool" / "Offer to {First}".
 - `useOpenShiftOffers.tsx`: carry `offer_target`, `offered_to_user_id`, `direct_state`, `direct_action_role`; filter direct offers to recipient, offerer, manager+ (server rules back this up).
-- `OpenShiftCard.tsx`: direct variants — recipient: Claim + Deny; offerer: "Offered to {Name}" / "{Name} passed" with Pick someone else + Send to pool; manager: existing Assign plus an overflow with Deny for them / Assign to someone else / Send to pool. Pool rows unchanged (no Deny).
+- `OpenShiftCard.tsx`: direct variants — recipient: Claim + Deny; offerer: "Offered to {Name}" / "{Name} passed" with Pick someone else + Send to pool; manager: sees direct offers in all states including passed/denied ("{Name} passed"), with existing Assign plus an overflow with Deny for them / Assign to someone else / Send to pool. Pool rows unchanged (no Deny).
 - New small picker reusing `AssignShiftDialog` list for "Pick someone else" (hides the offerer and anyone who already passed).
 - Manager-action label: pill such as **"Declined by manager"** / **"Reassigned by manager"** on the offerer's row and in the recipient's notice, from `direct_action_role='manager'`.
 - Tests: dialog choice, visibility filter, Deny only on direct, redirect reuses the row, manager flag.
@@ -86,10 +86,10 @@ manager Deny for them / Assign someone else / Send to pool → same RPCs, actor_
 - **Direct offer moved to pool:** recipient loses Deny; it becomes a normal pool row for everyone.
 - **Old saved offers:** `offer_target` defaults to `pool`, so every existing offer behaves exactly as now.
 
-## 8. Questions for Jordan (before building)
+## 8. Locked decisions (Jordan, Dec 17 2026)
 
-1. Should a direct offer be hidden from everyone except the recipient, the offerer and managers? (Proposed: yes.)
-2. When a recipient denies, does the manager also get a ping, or only the offerer? (Proposed: only the offerer.)
+1. **Visibility:** Direct offers are hidden from everyone except the person offered, the offerer, and managers.
+2. **On deny:** The ping goes to the offerer only, not managers. Managers still see the shift card in Chat in a passed/denied state.
 
 ## 9. Don't touch
 
