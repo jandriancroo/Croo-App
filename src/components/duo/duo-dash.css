@@ -855,3 +855,10 @@ html.duo .duo-hiring-ctl > button[role="combobox"]{flex:0 0 150px;width:150px}
 /* v72: the Dash is its own fixed layer (z 51), so its fold fade has to sit just above it (below the top band at 55) */
 html.duo.duo-open .duo-navroot .duo-crease-dash{z-index:52}
 
+
+/* Promo period strip: selected pill must show (higher specificity than the old classic rules) */
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=on]{background:hsl(var(--primary))!important;color:hsl(var(--primary-foreground))!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=on] *{color:hsl(var(--primary-foreground))!important;background:transparent!important}
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=off],html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=off] *{color:hsl(var(--foreground))!important;background:transparent!important}
+/* Quick Task empty circle: exact circle */
+html.duo .duo-quick section button>span.rounded-full{display:block;box-sizing:border-box;width:20px!important;height:20px!important;min-width:20px!important;max-width:20px;min-height:20px!important;max-height:20px;flex:0 0 20px!important;padding:0;aspect-ratio:1/1}
