@@ -259,7 +259,7 @@ export function TrackerWidget({ promo }: TrackerWidgetProps) {
           onRankTap={() => setExpanded(v => !v)}
           onLongPress={() => autoplay.setPaused(p => !p)}
           onSwipe={(dir) => { goToSlide(dir); autoplay.setPaused(true); }}
-          variant={duo.isDuo ? 'classic' : 'modern'}
+          variant="modern"
         />
 
         {canExpand && expanded && (
