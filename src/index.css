@@ -2896,8 +2896,13 @@ html.duo .duo-quick-task .truncate {
   }
   html:not(.duo) .theo-chat-panel .theo-chat-header { background-color: hsl(var(--primary)); }
 }
-@media (min-width: 860px) {
-  /* Promo and Checklists side by side only when both are on the Dash (860px+ so the open iPhone Duo PWA gets it too). */
+/* Promo and Checklists go side by side as soon as each card can be ~400px wide
+   (Dash column 818px+), measured on the Dash column itself, not the window,
+   so the open iPhone Duo PWA (~880–950 wide) gets two columns too. */
+@media (min-width: 768px) {
+  html:not(.duo) .spookified-dashboard-content { container-type: inline-size; }
+}
+@container (min-width: 818px) {
   html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="checklists"]) > [data-dash-section="promo-tracker"],
   html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="promo-tracker"]) > [data-dash-section="checklists"] {
     grid-column: span 1;
