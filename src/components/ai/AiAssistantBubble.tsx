@@ -518,7 +518,7 @@ export function AiAssistantBubble() {
               }}
             >
               {/* Header */}
-              <div className="relative flex items-center justify-between gap-3 bg-accent py-3 pl-4 pr-3">
+              <div className="theo-chat-header relative flex items-center justify-between gap-3 bg-accent py-3 pl-4 pr-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.18] ring-1 ring-inset ring-white/30">
                     <TheoOrb size={28} className="text-white pointer-events-none" />

@@ -1074,14 +1074,14 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       }
                       navigate(item.path);
                     }}
-                    className={`relative flex items-center gap-2 px-2 lg:px-3 py-1.5 rounded-lg transition-all ${
+                    className={`relative flex items-center gap-2 px-2 xl:px-3 py-1.5 rounded-lg transition-all ${
                       isActive 
                         ? 'bg-white/25 text-primary-foreground font-medium' 
                         : 'text-primary-foreground/80 hover:bg-white/15 hover:text-primary-foreground'
                     }`}
                   >
                     <Icon className="h-4 w-4 flex-shrink-0" />
-                    <span className="text-sm hidden lg:inline">{item.label}</span>
+                    <span className="text-sm hidden xl:inline">{item.label}</span>
                     {showBadge && (
                       <Badge variant="destructive" className="absolute -top-1 -right-1 h-5 min-w-5 flex items-center justify-center p-0 text-[10px] rounded-full">
                         {unreadCount > 99 ? '99+' : unreadCount}
@@ -1096,14 +1096,14 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button 
-                      className={`flex items-center gap-2 px-2 lg:px-3 py-1.5 rounded-lg transition-all ${
+                      className={`flex items-center gap-2 px-2 xl:px-3 py-1.5 rounded-lg transition-all ${
                         ['/my-timecard', '/availability', '/payroll-review'].includes(location.pathname)
                           ? 'bg-white/25 text-primary-foreground font-medium' 
                           : 'text-primary-foreground/80 hover:bg-white/15 hover:text-primary-foreground'
                       }`}
                     >
                       <Clock className="h-4 w-4 flex-shrink-0" />
-                      <span className="text-sm hidden lg:inline">Time</span>
+                      <span className="text-sm hidden xl:inline">Time</span>
                       <ChevronDown className="h-3 w-3 flex-shrink-0" />
                     </button>
                   </DropdownMenuTrigger>
@@ -1139,7 +1139,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
               {!roleLoading && isShiftManager && (
                 <button
                   onClick={() => window.dispatchEvent(new Event('open-theo'))}
-                  className="group relative flex h-8 items-center justify-center gap-2 whitespace-nowrap px-3.5 rounded-lg md:min-w-[7.5rem] bg-white/15 hover:bg-white/25 active:scale-95 transition-all duration-200"
+                  className="group relative flex h-8 items-center justify-center gap-2 whitespace-nowrap px-2.5 xl:px-3.5 rounded-lg xl:min-w-[7.5rem] bg-white/15 hover:bg-white/25 active:scale-95 transition-all duration-200"
                   aria-label="Ask Theo"
                 >
                   <span className="relative flex items-center justify-center h-5 w-5 shrink-0">
@@ -1147,7 +1147,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                     <span className="absolute inset-0 rounded-full bg-white/20 animate-pulse" />
                     <TheoOrb size={20} className="relative text-white pointer-events-none" />
                   </span>
-                  <span className="text-sm font-bold text-white tracking-tight hidden md:inline">
+                  <span className="text-sm font-bold text-white tracking-tight hidden xl:inline">
                     Ask Theo
                   </span>
                 </button>
@@ -1184,7 +1184,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       <AvatarImage src={userProfile?.profile_photo_url || ''} />
                       <AvatarFallback className="text-xs bg-white/20 text-primary-foreground">{initials}</AvatarFallback>
                     </Avatar>
-                    <span className="hidden lg:inline text-sm font-medium text-primary-foreground">{firstName}</span>
+                    <span className="hidden xl:inline text-sm font-medium text-primary-foreground">{firstName}</span>
                     <ChevronDown className="h-3 w-3 flex-shrink-0" />
                   </button>
                 </DropdownMenuTrigger>
@@ -1662,7 +1662,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
       
       
       {duo.isDuo && <DuoNav brandLogo={resolvedBrandLogo} brandName={orgDisplayName} />}
-      <main className={`container max-w-7xl mx-auto flex-1 px-safe pb-0 relative ${duo.isOpen ? 'duo-open-main' : isMobile ? 'pt-[var(--app-header-h,calc(env(safe-area-inset-top)+3.5rem))] pb-[calc(var(--app-dock-h,6rem)+0.75rem)]' : 'pt-1 py-8 pb-8'}`}>
+      <main className={`container max-w-7xl mx-auto flex-1 px-safe pb-0 relative ${duo.isDuo ? '' : /^\/(schedule|time-tracking|inventory|reporting)/.test(location.pathname) ? 'desk-wide' : 'desk-896'} ${duo.isOpen ? 'duo-open-main' : isMobile ? 'pt-[var(--app-header-h,calc(env(safe-area-inset-top)+3.5rem))] pb-[calc(var(--app-dock-h,6rem)+0.75rem)]' : 'pt-1 py-8 pb-8'}`}>
         {duo.isOpen && (location.pathname === '/dashboard' || location.pathname === '/') ? (
           /* New Duo Dash owns the whole open screen (tasks left, data right); no Schedule panel here. */
           <>{children}</>

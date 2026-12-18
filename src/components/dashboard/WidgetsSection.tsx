@@ -578,7 +578,7 @@ export const WidgetsSection = memo(function WidgetsSection({
     switch (section) {
       case 'data-cubes':
         if (dataCubes.length === 0) return null;
-        return <div key="data-cubes">{renderCubesBlock()}</div>;
+        return <div key="data-cubes" data-dash-section="data-cubes">{renderCubesBlock()}</div>;
 
       case 'promo-tracker':
         return <PromoTrackerSection key="promo-tracker" />;
@@ -586,14 +586,14 @@ export const WidgetsSection = memo(function WidgetsSection({
       case 'checklists':
         if (!checklistsContent) return null;
         return (
-          <div key="checklists" className="w-full">
+          <div key="checklists" data-dash-section="checklists" className="w-full">
             {checklistsContent}
           </div>
         );
       case 'sales-chart':
         if (!salesChart) return null;
         return (
-          <div key="sales-chart" className="flex flex-col gap-2">
+          <div key="sales-chart" data-dash-section="sales-chart" className="flex flex-col gap-2">
             <DashSectionTitle>Summary</DashSectionTitle>
             <SortableDataCube
               cube={salesChart}
@@ -611,7 +611,7 @@ export const WidgetsSection = memo(function WidgetsSection({
   };
 
   return (
-    <div className="space-y-3 w-full">
+    <div className="dash-widgets space-y-3 w-full">
       {sectionOrder.map(section => renderSection(section))}
 
       {/* Add Data Cube Dialog - only for personal cubes */}
