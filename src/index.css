@@ -2966,6 +2966,8 @@ html:not(.duo) .cube-frame { aspect-ratio: auto; }
 /* Phone: tiles stay two across, grow to fit; small numbers in a 2-by-2 right under the hero. */
 @media (max-width: 767.98px) {
   .data-tile { height: 100%; min-height: 150px; border-radius: 18px; }
+  html:not(.duo) .data-tile { height: 176px; }
+  html:not(.duo) .cube-frame { height: 176px; }
   .data-tile__track { height: 100%; align-items: stretch; }
   .data-tile__page { height: auto; padding: 12px; }
   .data-tile__head { height: 16px; padding-right: 0; }
