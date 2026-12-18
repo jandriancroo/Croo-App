@@ -855,3 +855,25 @@ html.duo .duo-hiring-ctl > button[role="combobox"]{flex:0 0 150px;width:150px}
 /* v72: the Dash is its own fixed layer (z 51), so its fold fade has to sit just above it (below the top band at 55) */
 html.duo.duo-open .duo-navroot .duo-crease-dash{z-index:52}
 
+
+/* ==========================================================================
+   Soft Dash (Dec 17 2026): small side margin + rounder corners on the Dash cards so the
+   Duo matches the PWA's soft cards. Duo Dash only (everything is under .duo-dash).
+   The teal header bar stays full width. Closed and open both use the same two numbers.
+   ========================================================================== */
+html.duo .duo-dash{--duo-m:12px;--duo-r:22px}
+/* text lines line up with the card insides */
+html.duo .duo-dash .duo-date,html.duo .duo-dash .duo-theo,html.duo .duo-dash .dash-section-title,html.duo .duo-quick section>button{padding-inline:calc(var(--duo-m) + 10px)}
+/* Quick Tasks */
+html.duo .duo-quick section>div{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel);overflow:hidden}
+html.duo .duo-dash .quick-task-section:not(:has(.quick-task-content>*)):after{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel)}
+/* Checklists */
+html.duo .duo-dash .bg-card.border.border-border.rounded-xl{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel);overflow:hidden}
+/* Promo */
+html.duo .duo-dash [data-promo-hero]{margin-inline:var(--duo-m);width:calc(100% - 2 * var(--duo-m));border-radius:var(--duo-r);margin-top:6px}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:calc(max(236px,100dvh - 414px) - 6px)}
+/* Cubes */
+html.duo .duo-dash [data-tour=dashboard-cubes]{gap:var(--duo-m);background:transparent;padding:var(--duo-m) var(--duo-m) 0}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div{border-radius:var(--duo-r);overflow:hidden}
+/* Sales summary */
+html.duo .duo-dash .duo-sales-summary{margin:var(--duo-m) var(--duo-m) 0;border-top:0;border-radius:var(--duo-r)}
