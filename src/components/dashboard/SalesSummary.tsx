@@ -1582,7 +1582,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     );
   }
 
-  if (duoPresentation) {
+  if (false && duoPresentation) {
     const duoLabel = activeTab === 'today'
       ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
       : activeTab === 'week'
