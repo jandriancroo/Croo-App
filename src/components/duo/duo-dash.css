@@ -927,3 +927,6 @@ html.duo .duo-dash [data-tour=dashboard-cubes]{padding:0 var(--duo-m);min-height
 html.duo .duo-dash .duo-sales-summary{margin:0 var(--duo-m)}
 html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:calc(max(236px,100dvh - 414px) + var(--duo-m))!important}
 html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(max(236px,100dvh - 414px) + 200px + var(--duo-m) * 2)!important}
+
+/* one page color behind the cubes (the old tan strip rule had higher specificity) */
+html.duo:not([data-duo-theme=oled]) .duo-dash [data-tour=dashboard-cubes]{background:transparent}
