@@ -943,3 +943,10 @@ html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(m
 
 /* one page color behind the cubes (the old tan strip rule had higher specificity) */
 html.duo:not([data-duo-theme=oled]) .duo-dash [data-tour=dashboard-cubes]{background:transparent}
+
+/* FINAL open-mode right pane: it is a normal scrolling flex column. No margin tricks, just a gap. */
+html.duo.duo-open .duo-widgets>div{gap:8px}
+html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo],
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]),
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:0!important;margin-bottom:0!important;display:flex;flex-direction:column;gap:0}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:236px;margin-top:0}
