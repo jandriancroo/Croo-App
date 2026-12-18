@@ -2837,3 +2837,74 @@ html.duo .duo-quick-task .truncate {
 .app-dialog {
   max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem));
 }
+
+/* ==========================================================================
+   Desktop layout pass (Dec 17 2026, approved live by Jordan).
+   Two page widths, the desktop Dash grid, compact header below 1280px and the
+   right-edge drawer. Presentation only. Never applies on phones (<768px) or
+   on the iPhone Duo (html.duo).
+   ========================================================================== */
+@media (min-width: 768px) {
+  /* Two widths: 896px for normal pages; Schedule, Time Tracking, Inventory
+     and Reporting keep full width (main.desk-wide, set in Layout). */
+  html:not(.duo) main.desk-896 > *:not(.fixed):not(.absolute):not(nav) {
+    max-width: 896px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Dash: Quick Tasks full width, Promo | Checklists, Cubes, Summary, Edit layout. */
+  html:not(.duo) .dash-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 18px;
+    align-items: start;
+  }
+  html:not(.duo) .dash-stack > *,
+  html:not(.duo) .dash-stack > .dash-widgets > * {
+    grid-column: 1 / -1;
+    margin: 0 !important;
+  }
+  html:not(.duo) .dash-stack > .dash-widgets { display: contents; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="promo-tracker"] { order: 2; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="checklists"] { order: 3; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="data-cubes"] { order: 4; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="sales-chart"] { order: 5; }
+  html:not(.duo) .dash-stack > .dash-edit-btn {
+    order: 6;
+    justify-self: end;
+    width: auto;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+  /* Promo card top lines up with the Checklists card top (keep the extra
+     space only when a decorative border needs it). */
+  html:not(.duo) .dash-stack [data-dash-section="promo-tracker"] [class~="md:p-6"]:not(:has([data-decorated])) {
+    padding: 0;
+  }
+
+  /* Ask Theo typed chat: 420px drawer flush to the right edge, teal header. */
+  html:not(.duo) .theo-chat-panel {
+    left: auto !important;
+    right: 0 !important;
+    top: 12px !important;
+    height: calc(100dvh - 24px) !important;
+    width: 420px;
+    margin: 0 !important;
+    border-radius: 22px 0 0 22px !important;
+    border-right-width: 0;
+  }
+  html:not(.duo) .theo-chat-panel .theo-chat-header { background-color: hsl(var(--primary)); }
+}
+@media (min-width: 1100px) {
+  /* Promo and Checklists side by side only when both are on the Dash. */
+  html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="checklists"]) > [data-dash-section="promo-tracker"],
+  html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="promo-tracker"]) > [data-dash-section="checklists"] {
+    grid-column: span 1;
+  }
+}
+/* Header below 1280px: Nudge goes icon-only with the nav labels (Layout uses xl:). */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  html:not(.duo) header button[aria-label^="Nudge"] > span.text-sm { display: none; }
+  html:not(.duo) header button[aria-label^="Nudge"] { min-width: 0; padding-left: 0.625rem; padding-right: 0.625rem; }
+}
