@@ -307,7 +307,7 @@ function PromoHeroModern({
       >
         {images.map(url => (
           <img key={url} src={url} alt="" aria-hidden loading="lazy" draggable={false}
-            className={cn('absolute inset-0 h-full w-full select-none object-cover transition-opacity', fade, url === activeImage ? 'opacity-100' : 'opacity-0')} />
+            className={cn('absolute inset-0 h-full w-full select-none object-cover scale-[1.12] transition-opacity', fade, url === activeImage ? 'opacity-100' : 'opacity-0')} />
         ))}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,hsl(var(--promo-shade)/0.35)_0%,hsl(var(--promo-shade)/0)_40%,hsl(var(--promo-shade)/0)_100%)]" />
       </div>
