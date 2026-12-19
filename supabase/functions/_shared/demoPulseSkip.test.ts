@@ -49,3 +49,23 @@ Deno.test('fails open on lookup error or unknown location', async () => {
   assertEquals(await isDemoPulseLocation(fakeClient(rows), 'nope'), false);
   assertEquals(await isDemoPulseLocation(fakeClient(rows), null), false);
 });
+
+import { pushDemoCheckLocationId } from './demoPulseSkip.ts';
+
+const LOC = 'aaaaaaaa-0000-0000-0000-000000000001';
+const OTHER = 'bbbbbbbb-0000-0000-0000-000000000002';
+
+Deno.test('pushDemoCheckLocationId prefers the resolved location', () => {
+  assertEquals(pushDemoCheckLocationId(LOC, { location_id: OTHER, data: { location_id: OTHER } }), LOC);
+});
+Deno.test('pushDemoCheckLocationId falls back to payload fields', () => {
+  assertEquals(pushDemoCheckLocationId(undefined, { locationId: LOC }), LOC);
+  assertEquals(pushDemoCheckLocationId(undefined, { data: { location_id: LOC } }), LOC);
+  assertEquals(pushDemoCheckLocationId(null, { data: { locationId: LOC } }), LOC);
+});
+Deno.test('pushDemoCheckLocationId ignores missing or invalid values', () => {
+  assertEquals(pushDemoCheckLocationId(undefined, {}), null);
+  assertEquals(pushDemoCheckLocationId('none', { data: { location_id: 42 } }), null);
+  assertEquals(pushDemoCheckLocationId(undefined, { data: 'x' }), null);
+  assertEquals(pushDemoCheckLocationId(undefined, null), null);
+});

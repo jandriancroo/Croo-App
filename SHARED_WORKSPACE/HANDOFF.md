@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Okay, let's get this done."] Skip push notifications for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
+- Cause: Jordan is wired into all 4 demo stores with notifications on, so demo late arrival, no-call no-show, overdue checklist and hourly pulse pushes reached his phone. The Pulse email skip did not cover the push path.
+- `supabase/functions/send-push-notification/index.ts`: after caller authorization and location resolution, looks up the store's organization slug with the existing `isDemoPulseLocation` helper. If the slug starts with `demo-` (case-insensitive), returns 200 `{ success: true, skipped: true, reason: 'demo_org', sent: 0 }` before the applicant web push, `visual_alert_queue`, `notification_inbox` and web/APNs/FCM/fallback email sends. Real stores unchanged. Fails open on lookup error.
+- `supabase/functions/_shared/demoPulseSkip.ts`: new pure `pushDemoCheckLocationId` picks the resolved location, else `location_id` / `locationId` / `data.location_id` / `data.locationId` (older feed post/comment DB triggers send the store only in `data.location_id`).
+- `alert-push-sender`: checked, sends only by invoking `send-push-notification` (also writes `alert_queue` status). No direct inbox/email writes, so no separate guard. A skipped demo alert is marked sent.
+- Tests: `demoPulseSkip.test.ts` 7 passed; `send-push-notification/index.test.ts` 59 passed (8 new demo tests). `deno check` clean on both files and `alert-push-sender`.
+- Next: merge to `main` and redeploy `send-push-notification` + `support-email-service` only when Jordan names the ship.
+- Not touched: punch clock, demo seeder, DB schema, `alert-push-sender` code.
+
 ## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan "Yes the demo stores don’t need pulse emails"] Skip Daily/Weekly Pulse emails for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
 - Cause: DB function `queue_nightly_emails` (cron 3:05 AM PT) queues `daily_summary` (and Monday `weekly_summary`) for every `is_active` location with sales yesterday. No per-store Pulse toggle exists. On Dec 19 the 4 demo stores each queued a Daily Pulse (3 recipients each: Jordan, demo login, demo GM @example.com which failed).
 - New `supabase/functions/_shared/demoPulseSkip.ts` (+ `.test.ts`, 4 deno tests pass): `isDemoPulseLocation` returns true when the location's organization slug starts with `demo-` (same rule as `src/lib/demoOrg.ts`). Fail-open on lookup error. Does NOT use `is_test_location` because Misty Ln and [TEST] Lite QA also have it.
