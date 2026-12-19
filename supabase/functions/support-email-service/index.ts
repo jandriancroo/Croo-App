@@ -6,6 +6,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
 import { checklistShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
+import { isDemoPulseLocation } from "../_shared/demoPulseSkip.ts";
 
 /** Day-scored Standard list (weekdays / a set day / one date), or a Dynamic list. */
 const isDayList = (c: any) => c.template_type === "dynamic" || (c.template_type !== "training" && !isPeriodScored(c));
@@ -436,6 +437,12 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  // Demo orgs (slug `demo-`) never get Daily Pulse emails.
+  if (await isDemoPulseLocation(supabase, location_id)) {
+    console.log(`[DAILY-SUMMARY] Skipping demo location ${location_id}`);
+    return new Response(JSON.stringify({ success: true, skipped: "demo_location", recipientCount: 0 }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
 
   // Parse entry_date safely to get same-day-last-week and same-day-last-year
   const [yr, mo, dy] = entry_date.split("-").map(Number);
@@ -1090,6 +1097,12 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
   }
 
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  // Demo orgs (slug `demo-`) never get Weekly Pulse emails.
+  if (await isDemoPulseLocation(supabase, location_id)) {
+    console.log(`[WEEKLY-SUMMARY] Skipping demo location ${location_id}`);
+    return new Response(JSON.stringify({ success: true, skipped: "demo_location", recipientCount: 0 }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
 
   // Parse dates
   const [sYr, sMo, sDy] = week_start.split("-").map(Number);

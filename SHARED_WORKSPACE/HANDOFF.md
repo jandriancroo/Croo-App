@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan "Yes the demo stores don’t need pulse emails"] Skip Daily/Weekly Pulse emails for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
+- Cause: DB function `queue_nightly_emails` (cron 3:05 AM PT) queues `daily_summary` (and Monday `weekly_summary`) for every `is_active` location with sales yesterday. No per-store Pulse toggle exists. On Dec 19 the 4 demo stores each queued a Daily Pulse (3 recipients each: Jordan, demo login, demo GM @example.com which failed).
+- New `supabase/functions/_shared/demoPulseSkip.ts` (+ `.test.ts`, 4 deno tests pass): `isDemoPulseLocation` returns true when the location's organization slug starts with `demo-` (same rule as `src/lib/demoOrg.ts`). Fail-open on lookup error. Does NOT use `is_test_location` because Misty Ln and [TEST] Lite QA also have it.
+- `supabase/functions/support-email-service/index.ts`: `sendDailyLogbookSummary` and `sendWeeklySummaryEmail` return `{success:true, skipped:"demo_location", recipientCount:0}` before any work for demo locations. Real stores unchanged. No DB change, so demo UI and demo seeder unaffected.
+- Not touched: late-arrival / no-call-no-show alert emails (also reaching demo logins today), punch clock, demo seeder.
+- Next: merge to `main` + redeploy `support-email-service` when Jordan names a ship.
+
 ## [2026-12-18 · Author: Ryan (Grok Bot), direct edit, Jordan voice approval] Demo org UI guards & invite-email stub — STATUS: committed on branch `feat/demo-org-guards` (NOT merged to main, NOT published)
 - Scope: two isolated prospect demo orgs seeded in DB (`demo-playa-bowls-south-jersey` for Joe Wallash: Cherry Hill & Marlton; `demo-playa-bowls-san-antonio` for Amanda Patel: Alamo Ranch & Helotes; manual reset at `/workspace/demo-seeder/reset-and-seed.sql`, no nightly auto-wipe).
 - New `src/lib/demoOrg.ts` + `src/lib/demoOrg.test.ts`: identifies demo orgs via `is_demo === true` or `slug` starting with `demo-` (production orgs never match).
