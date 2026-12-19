@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-18 · Author: Ryan (Grok Bot), direct edit, Jordan voice approval] Demo org UI guards & invite-email stub — STATUS: committed on branch `feat/demo-org-guards` (NOT merged to main, NOT published)
+- Scope: two isolated prospect demo orgs seeded in DB (`demo-playa-bowls-south-jersey` for Joe Wallash: Cherry Hill & Marlton; `demo-playa-bowls-san-antonio` for Amanda Patel: Alamo Ranch & Helotes; manual reset at `/workspace/demo-seeder/reset-and-seed.sql`, no nightly auto-wipe).
+- New `src/lib/demoOrg.ts` + `src/lib/demoOrg.test.ts`: identifies demo orgs via `is_demo === true` or `slug` starting with `demo-` (production orgs never match).
+- `src/hooks/useLocation.tsx`: selects `organizations.slug` and exposes `isDemoOrg` on location context.
+- `src/pages/Settings.tsx`: grays out `Inventory` and `Punch clock settings` cards with `"No demo"` badge and disabled interaction ONLY when `isDemoOrg === true`. Real stores untouched.
+- `src/components/settings/IntegrationsSection.tsx`: grays out `Inventory`, `QuBeyond POS`, `Clover POS`, and `ADP Payroll` cards with `"No demo"` badge ONLY when `isDemoOrg === true`.
+- `supabase/functions/user-service/index.ts`: stubs outbound invite & resend-invite emails (`demoStubbed: true`, skips `queueEmailDirect`) when target location belongs to a `demo-` org so UI reports "Invite sent" without emailing anyone.
+- Not touched: punch clock runtime/PIN/kiosk logic, production orgs/locations, DB schema/migrations.
+- Next: merge `feat/demo-org-guards` to `main` + Lovable Publish + redeploy `user-service` edge function when Jordan approves.
+
 ## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "Also do change roll fix" 8:21 AM PT] Drawer count "Remove from drawer" no longer lists coin rolls — STATUS: BUILT on branch fix/drawer-remove-no-coin-rolls; NOT merged to main (waiting for the 2abd752e8 publish to finish), NOT published
 - Cause: the Dec 15 coin-roll build (bfccd3674) added rolls to the removal suggestion list sorted by value, so a quarter roll ($10) was suggested ahead of $5 / $1 bills.
 - src/components/logbook/DrawerCountForm.tsx: the suggestion loop is back to the pre-Dec-15 list (DENOMINATIONS reversed = bills and loose coins, highest to lowest). Rolls still count in Total in Drawer, Actual Deposit and variance.
