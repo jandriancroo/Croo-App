@@ -257,6 +257,21 @@ async function canAssignRole(supabaseAdmin: any, callerId: string, role: unknown
   return data === true;
 }
 
+async function isDemoLocation(supabaseAdmin: any, locationId?: string | null): Promise<boolean> {
+  if (!locationId) return false;
+  try {
+    const { data } = await supabaseAdmin
+      .from('locations')
+      .select('organizations(slug)')
+      .eq('id', locationId)
+      .maybeSingle();
+    const slug = (data as any)?.organizations?.slug;
+    return typeof slug === 'string' && slug.toLowerCase().startsWith('demo-');
+  } catch (_) {
+    return false;
+  }
+}
+
 async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAdmin: any, requestingUserId: string): Promise<Response> {
   await verifyAdminRole(supabaseAdmin, requestingUserId);
   
@@ -378,8 +393,10 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
 
   const resetLink = buildSafeSetPasswordLink(redirectTo, resetData?.properties) ?? resetData?.properties?.action_link ?? null;
 
-  // Send branded invite email directly via email_queue
-  if (resetLink) {
+  const demoOrg = await isDemoLocation(supabaseAdmin, locationId);
+
+  // Send branded invite email directly via email_queue (stubbed for demo orgs)
+  if (resetLink && !demoOrg) {
     try {
       const branding = await getOrgBranding(supabaseAdmin, locationId);
 
@@ -409,10 +426,15 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     }
   }
 
+  if (demoOrg) {
+    console.log(`[demo] Stubbed invite email for ${email} (location ${locationId})`);
+  }
+
   return new Response(JSON.stringify({
     success: true,
     userId,
     message: "User invited successfully",
+    demoStubbed: demoOrg || undefined,
     resetLink,
   }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -505,8 +527,12 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
     locationId = userLoc?.location_id || null;
   } catch (_) {}
 
-  // Send resend email directly via email_queue
-  try {
+  const demoOrg = await isDemoLocation(supabaseAdmin, locationId);
+
+  // Send resend email directly via email_queue (stubbed for demo orgs)
+  if (demoOrg) {
+    console.log(`[demo] Stubbed resend-invite email for ${emailToUse} (location ${locationId})`);
+  } else try {
     const branding = await getOrgBranding(supabaseAdmin, locationId);
     const fullNameForEmail = (profile.full_name || '').trim() || 'there';
 
@@ -533,6 +559,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
   return new Response(JSON.stringify({
     success: true,
     message: newEmail ? 'Invitation sent to new email' : 'Invitation resent',
+    demoStubbed: demoOrg || undefined,
     resetLink,
   }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
