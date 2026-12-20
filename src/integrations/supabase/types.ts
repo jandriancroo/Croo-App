@@ -15336,7 +15336,9 @@ export type Database = {
           id: string
           kind: string
           location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -15355,7 +15357,9 @@ export type Database = {
           id?: string
           kind?: string
           location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title: string
           video_url?: string | null
@@ -15373,7 +15377,9 @@ export type Database = {
           id?: string
           kind?: string
           location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title?: string
           video_url?: string | null
@@ -19043,6 +19049,14 @@ export type Database = {
         Args: { _location_ids: string[] }
         Returns: boolean
       }
+      _system_alert_in_role_scope: {
+        Args: { _min_role: string }
+        Returns: boolean
+      }
+      _system_alert_is_live: {
+        Args: { _scheduled_for: string; _status: string }
+        Returns: boolean
+      }
       _tablet_mode_can_manage: {
         Args: { _location_id: string; _uid: string }
         Returns: boolean
@@ -19912,7 +19926,9 @@ export type Database = {
           id: string
           kind: string
           location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null

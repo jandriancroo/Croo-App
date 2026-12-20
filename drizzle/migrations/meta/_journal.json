@@ -1016,6 +1016,13 @@
       "when": 1797807250019,
       "tag": "0144_0168_system_alerts_location_scoping",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797809046865,
+      "tag": "0145_0170_system_alerts_schedule_and_roles",
+      "breakpoints": true
     }
   ]
 }
