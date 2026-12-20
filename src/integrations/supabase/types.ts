@@ -15336,9 +15336,7 @@ export type Database = {
           id: string
           kind: string
           location_ids: string[] | null
-          min_role: string | null
           published_at: string | null
-          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -15357,9 +15355,7 @@ export type Database = {
           id?: string
           kind?: string
           location_ids?: string[] | null
-          min_role?: string | null
           published_at?: string | null
-          scheduled_for?: string | null
           status?: string
           title: string
           video_url?: string | null
@@ -15377,9 +15373,7 @@ export type Database = {
           id?: string
           kind?: string
           location_ids?: string[] | null
-          min_role?: string | null
           published_at?: string | null
-          scheduled_for?: string | null
           status?: string
           title?: string
           video_url?: string | null
@@ -19918,9 +19912,7 @@ export type Database = {
           id: string
           kind: string
           location_ids: string[] | null
-          min_role: string | null
           published_at: string | null
-          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
