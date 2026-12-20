@@ -19334,6 +19334,7 @@ export type Database = {
         Args: { _location_id?: string; _target_user_id: string }
         Returns: boolean
       }
+      cancel_shift_offer: { Args: { _offer_id: string }; Returns: undefined }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
       check_weekly_checklist_alerts_sql: {
