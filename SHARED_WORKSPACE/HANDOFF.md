@@ -13,6 +13,10 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-20 · Author: Ryan (Grok Bot), direct edit, Jordan on call "We need to, let's do the portrait rotate now so it's ready to go"] Punch clock portrait "Rotate to landscape" overlay — STATUS: MERGED to main for ship to croohq.com; frontend only, no DB migration
+- Merged fix/punch-clock-portrait-rotate (93765bc5a) onto main after 0170. See build entry below for details. Landscape layout, PIN logic, punch submission and DB unchanged.
+- 6-digit PIN cutover (0169, feat/six-digit-pin-cutover) NOT included; stays parked for 2:00 AM PT Dec 21.
+
 ## [2026-12-20 · Author: Ryan (Grok Bot), direct edit, Jordan: "we need scoping to location and role I guess" + "might wanna add scheduling so I can plan them" + page tagging for custom buttons] System alerts: role scoping, scheduled publish, in-app page picker — STATUS: BUILT on branch feat/system-alerts-schedule-roles-pages; NOT merged, NOT published; migration 0170 NOT applied
 - DB `supabase/migrations/0170_system_alerts_schedule_and_roles.sql` (undo `SHARED_WORKSPACE/undo/0170_system_alerts_schedule_and_roles.down.sql`, restores exact 0168 state): adds `min_role text NULL` (NULL = everyone, 'manager' = Managers & up, 'admin' = Admins & Owners, checked with `has_role_or_higher`; shift managers / scheduling managers count as Everyone only) and `scheduled_for timestamptz NULL`. "Only me (test)" keeps min_role NULL. New schedule can't be in the past (5 min grace).
 - Visibility: read policy, receipt insert and `get_next_system_alert()` require published AND (scheduled_for NULL or <= now()) AND location scope (0168) AND role scope for non-super-admins. No cron: checked against now() on every read. `published_at` = go-live time (scheduled_for when scheduled ahead), so popup order stays by when alerts actually went live.
@@ -37,6 +41,13 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Row layout: action buttons grouped; on narrow screens they wrap to a second line instead of squeezing the date.
 - Tests: OpenShiftCard.cancel 7, cancelShiftOfferMigration (PGlite) 6. tsc clean, build passes.
 - Don't touch: punch clock, approve/assign/undo RPCs, shift_offers RLS policies (unchanged).
+## [2026-12-20 · Author: Ryan (Grok Bot), direct edit, Jordan "that works" + "you can run it now"] Punch clock portrait "Rotate to landscape" overlay — STATUS: BUILT on branch fix/punch-clock-portrait-rotate (pushed); NOT merged, NOT published
+- Cause: held upright, the kiosk stacks the photo / "Did You Know?" panel (min-h 600px) above the keypad and pushes the lower keys off the bottom; kiosk scroll is locked, so staff can't reach them (Sewell tablet, Dec 20).
+- New `src/components/punchclock/PortraitRotateOverlay.tsx`: full-screen overlay, CSS-only gating `hidden portrait:flex` (no listeners, no state). Dim + blur backdrop, store tab with pulsing dot, centered card with rotate icon, "Rotate to landscape", "Turn this tablet sideways to use the punch clock.", "Powered by" + existing dark CrooHQ logo. No buttons. z-[310] so it covers SwipePagerHint (102), dashboard/alarm/QR overlays (100) and the theme toggle (300).
+- `src/pages/PunchClock.tsx`: +1 import, renders the overlay once at the end of the page, only while the manager dashboard is closed (`!showManagerDashboard`), so a manager already on the dashboard can still use it and swipe back in portrait. In portrait on the punch clock the overlay blocks the swipe to the dashboard.
+- Tests: `PortraitRotateOverlay.test.tsx` 9 passed. Punch clock + pages suites: only the 2 pre-existing `blogDemoCtas` failures (also fail on origin/main). `tsc` clean, `npm run build` clean. Built CSS contains `@media (orientation: portrait){.portrait\:flex{display:flex}}`.
+- Not touched: landscape layout, PIN logic, punch submission, tap guard, offline queue, swipe hooks, DB.
+- Next: paired-tablet test in portrait + landscape, then merge/publish only when Jordan names the ship.
 
 ## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Okay, let's get this done."] Skip push notifications for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
 - Cause: Jordan is wired into all 4 demo stores with notifications on, so demo late arrival, no-call no-show, overdue checklist and hourly pulse pushes reached his phone. The Pulse email skip did not cover the push path.
