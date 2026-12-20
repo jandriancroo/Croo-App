@@ -25,6 +25,7 @@ import { QRTaskReportOverlay } from '@/components/punchclock/QRTaskReportOverlay
 import { ManagerDashboardOverlay } from '@/components/punchclock/ManagerDashboardOverlay';
 import { ShiftSummaryCard } from '@/components/punchclock/ShiftSummaryCard';
 import { SwipePagerHint } from '@/components/punchclock/SwipePagerHint';
+import { PortraitRotateOverlay } from '@/components/punchclock/PortraitRotateOverlay';
 import { ThemeToggleIcons } from '@/components/punchclock/ThemeToggleIcons';
 import { BuildVersionStamp } from '@/components/punchclock/BuildVersionStamp';
 
@@ -2056,6 +2057,12 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           />
         )}
       </AnimatePresence>
+
+      {/* Portrait only (CSS orientation media query): ask to turn the tablet sideways.
+          Hidden while the manager dashboard is open so managers can still swipe back / use it. */}
+      {!showManagerDashboard && (
+        <PortraitRotateOverlay locationName={currentLocation?.name} brandLogoUrl={brandLogoUrl} />
+      )}
     </>
   );
 }

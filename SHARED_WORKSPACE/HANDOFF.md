@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-20 · Author: Ryan (Grok Bot), direct edit, Jordan "that works" + "you can run it now"] Punch clock portrait "Rotate to landscape" overlay — STATUS: BUILT on branch fix/punch-clock-portrait-rotate (pushed); NOT merged, NOT published
+- Cause: held upright, the kiosk stacks the photo / "Did You Know?" panel (min-h 600px) above the keypad and pushes the lower keys off the bottom; kiosk scroll is locked, so staff can't reach them (Sewell tablet, Dec 20).
+- New `src/components/punchclock/PortraitRotateOverlay.tsx`: full-screen overlay, CSS-only gating `hidden portrait:flex` (no listeners, no state). Dim + blur backdrop, store tab with pulsing dot, centered card with rotate icon, "Rotate to landscape", "Turn this tablet sideways to use the punch clock.", "Powered by" + existing dark CrooHQ logo. No buttons. z-[310] so it covers SwipePagerHint (102), dashboard/alarm/QR overlays (100) and the theme toggle (300).
+- `src/pages/PunchClock.tsx`: +1 import, renders the overlay once at the end of the page, only while the manager dashboard is closed (`!showManagerDashboard`), so a manager already on the dashboard can still use it and swipe back in portrait. In portrait on the punch clock the overlay blocks the swipe to the dashboard.
+- Tests: `PortraitRotateOverlay.test.tsx` 9 passed. Punch clock + pages suites: only the 2 pre-existing `blogDemoCtas` failures (also fail on origin/main). `tsc` clean, `npm run build` clean. Built CSS contains `@media (orientation: portrait){.portrait\:flex{display:flex}}`.
+- Not touched: landscape layout, PIN logic, punch submission, tap guard, offline queue, swipe hooks, DB.
+- Next: paired-tablet test in portrait + landscape, then merge/publish only when Jordan names the ship.
+
 ## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Okay, let's get this done."] Skip push notifications for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
 - Cause: Jordan is wired into all 4 demo stores with notifications on, so demo late arrival, no-call no-show, overdue checklist and hourly pulse pushes reached his phone. The Pulse email skip did not cover the push path.
 - `supabase/functions/send-push-notification/index.ts`: after caller authorization and location resolution, looks up the store's organization slug with the existing `isDemoPulseLocation` helper. If the slug starts with `demo-` (case-insensitive), returns 200 `{ success: true, skipped: true, reason: 'demo_org', sent: 0 }` before the applicant web push, `visual_alert_queue`, `notification_inbox` and web/APNs/FCM/fallback email sends. Real stores unchanged. Fails open on lookup error.
