@@ -86,7 +86,7 @@ describe("six-digit PIN field", () => {
   it("requires the full five seconds before saving, then invalidates metadata", async () => {
     await edit(); vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(screen.getByText("This replaces Tara Target's 6-digit punch PIN. Their 4-digit PIN doesn't change.")).toBeTruthy();
+    expect(screen.getByText("This replaces Tara Target's 6-digit punch PIN. Their old PIN stops working at the punch clock.")).toBeTruthy();
     const blocked = screen.getByRole("button", { name: "Save in 5s…" });
     expect(blocked).toBeDisabled(); fireEvent.click(blocked);
     act(() => { vi.advanceTimersByTime(4000); });

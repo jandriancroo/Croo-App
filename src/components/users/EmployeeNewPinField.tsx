@@ -120,7 +120,7 @@ export function EmployeeNewPinField({ userId, canManage, fullName = "This person
   return (
     <div className="space-y-2">
       <Label className="text-sm font-medium text-foreground flex items-center gap-1.5">
-        <ShieldCheck className="h-3.5 w-3.5 text-primary" />New 6-digit PIN
+        <ShieldCheck className="h-3.5 w-3.5 text-primary" />6-digit punch PIN
       </Label>
       {isLoading ? <div className="h-10 rounded-md border bg-muted/40 animate-pulse" /> : !hasPin ? (
         <div className="h-10 px-3 flex items-center justify-center rounded-md border border-dashed border-amber-500/40 bg-amber-500/5 text-xs text-amber-700 dark:text-amber-400 font-medium">Not set yet</div>
@@ -158,7 +158,7 @@ export function EmployeeNewPinField({ userId, canManage, fullName = "This person
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Save new 6-digit PIN?</AlertDialogTitle>
-            <AlertDialogDescription>This replaces {fullName}'s 6-digit punch PIN. Their 4-digit PIN doesn't change.</AlertDialogDescription>
+            <AlertDialogDescription>This replaces {fullName}'s 6-digit punch PIN. Their old PIN stops working at the punch clock.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={!!busy}>Cancel</AlertDialogCancel>
