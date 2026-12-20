@@ -1,6 +1,6 @@
 // The Shift Marketplace's manager actions and their previews.
 // Every save is ONE database call (an RPC that checks the caller and the shift, and writes in one transaction):
-// approve_shift_offer, assign_shift_offer, deny_shift_offer_claim, undo_shift_offer.
+// approve_shift_offer, assign_shift_offer, deny_shift_offer_claim, undo_shift_offer, cancel_shift_offer.
 // Migration: supabase/migrations/20261023033000_shift_marketplace_rpcs.sql
 import { supabase } from '@/integrations/supabase/client';
 import { getDisplayName } from '@/utils/displayName';
@@ -18,6 +18,11 @@ export const approveShiftOffer = (offerId: string, claimerId: string) => rpc('ap
 export const assignShiftOffer = (offerId: string, userId: string) => rpc('assign_shift_offer', { _offer_id: offerId, _user_id: userId });
 export const denyShiftOfferClaim = (offerId: string, claimerId: string) => rpc('deny_shift_offer_claim', { _offer_id: offerId, _claimer_id: claimerId });
 export const undoShiftOffer = (offerId: string) => rpc('undo_shift_offer', { _offer_id: offerId });
+/** Poster or store manager+: withdraw an open (available / claimed, not approved) offer. Shift stays with its owner.
+ *  Migration: supabase/migrations/0167_cancel_shift_offer.sql */
+export const cancelShiftOffer = (offerId: string) => rpc('cancel_shift_offer', { _offer_id: offerId });
+/** Query key prefix used by useOpenShiftOffers (the feed's Shift Swaps bar). */
+export const OPEN_SHIFT_OFFERS_KEY = 'open-shift-offers';
 
 const mins = (t: string) => { const [h, m] = String(t || '0:0').slice(0, 5).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 

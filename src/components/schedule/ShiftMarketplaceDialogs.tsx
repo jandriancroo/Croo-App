@@ -169,3 +169,45 @@ export function AssignShiftDialog(props: {
     </Dialog>
   );
 }
+
+/** Confirm before cancelling an open shift offer (poster or manager+). Nothing is saved until "Cancel offer". */
+export function CancelShiftOfferDialog(props: {
+  open: boolean;
+  /** True when the viewer posted the offer. */
+  isMine: boolean;
+  ownerName: string;
+  shiftLabel: string;
+  claimCount: number;
+  busy: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const first = props.ownerName.split(' ')[0];
+  const claims = props.claimCount > 0
+    ? ` ${props.claimCount === 1 ? '1 person has' : `${props.claimCount} people have`} claimed it; ${props.claimCount === 1 ? 'that claim' : 'those claims'} will be dropped.`
+    : '';
+  return (
+    <Dialog open={props.open} onOpenChange={(o) => { if (!o && !props.busy) props.onKeep(); }}>
+      <AppDialogContent className="duo-popup max-w-md grid-cols-[minmax(0,1fr)]">
+        <AppDialogHeader>
+          <DialogTitle>Cancel shift offer?</DialogTitle>
+          <DialogDescription>{props.shiftLabel}</DialogDescription>
+        </AppDialogHeader>
+        <AppDialogBody>
+          <p className="text-sm text-foreground">
+            {props.isMine
+              ? 'Your shift stays on your schedule and is removed from Shift Swaps.'
+              : `The shift stays on ${first}'s schedule and is removed from Shift Swaps.`}
+            {claims}
+          </p>
+        </AppDialogBody>
+        <AppDialogFooter className="flex-row gap-2 sm:justify-stretch">
+          <Button variant="outline" className="h-11 flex-1 rounded-full" onClick={props.onKeep} disabled={props.busy}>Keep offer</Button>
+          <Button variant="destructive" className="h-11 flex-1 rounded-full font-extrabold" onClick={props.onConfirm} disabled={props.busy}>
+            {props.busy ? 'Cancelling…' : 'Cancel offer'}
+          </Button>
+        </AppDialogFooter>
+      </AppDialogContent>
+    </Dialog>
+  );
+}
