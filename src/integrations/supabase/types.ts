@@ -15335,6 +15335,7 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
           published_at: string | null
           status: string
           title: string
@@ -15353,6 +15354,7 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
           published_at?: string | null
           status?: string
           title: string
@@ -15370,6 +15372,7 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
           published_at?: string | null
           status?: string
           title?: string
@@ -19904,6 +19907,7 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
           published_at: string | null
           status: string
           title: string
