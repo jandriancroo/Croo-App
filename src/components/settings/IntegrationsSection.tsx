@@ -25,6 +25,8 @@ import ToastIntegrationCard from "@/components/location/ToastIntegrationCard";
 import { RegisterLaborSwitch } from "@/components/settings/RegisterLaborSwitch";
 import { TipPoolingSwitch } from "@/components/settings/TipPoolingSwitch";
 import { useBrandIntegrationPolicies } from "@/hooks/useBrandIntegrationPolicies";
+import { useLocation as useAppLocation } from "@/hooks/useLocation";
+import { DEMO_DISABLED_LABEL, isDemoDisabledIntegration } from "@/lib/demoOrg";
 
 interface QuBeyondCredentials {
   username: string;
@@ -46,6 +48,8 @@ function IntegrationCard({
   logo,
   onEdit,
   isLoading,
+  disabled = false,
+  disabledLabel,
 }: {
   title: string;
   description: string;
@@ -54,6 +58,8 @@ function IntegrationCard({
   logo?: string;
   onEdit: () => void;
   isLoading?: boolean;
+  disabled?: boolean;
+  disabledLabel?: string;
 }) {
   const state = status || (connected ? 'ok' : 'off');
   const trackClass = {
@@ -66,6 +72,30 @@ function IntegrationCard({
     warning: 'bg-amber-500',
     off: 'bg-muted-foreground/30',
   }[state];
+
+  if (disabled) {
+    return (
+      <div
+        aria-disabled="true"
+        className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 border border-border/40 opacity-60 cursor-not-allowed text-left w-full select-none"
+      >
+        <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-muted/60 shrink-0">
+          {logo ? (
+            <img src={logo} alt={title} className="h-5 w-auto object-contain grayscale" />
+          ) : (
+            <Plug className="h-4 w-4 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h4 className="text-sm font-semibold leading-tight truncate text-muted-foreground">{title}</h4>
+          <p className="text-[10px] text-muted-foreground leading-tight mt-0.5 truncate">{description}</p>
+        </div>
+        <Badge variant="secondary" className="text-[10px] font-medium shrink-0">
+          {disabledLabel || DEMO_DISABLED_LABEL}
+        </Badge>
+      </div>
+    );
+  }
 
   return (
     <button
@@ -95,6 +125,7 @@ function IntegrationCard({
 }
 
 export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
+  const { isDemoOrg } = useAppLocation();
   const queryClient = useQueryClient();
   const { data: enabledBrandIntegrations, isLoading: brandPoliciesLoading } = useBrandIntegrationPolicies(locationId);
   const integrationEnabled = (key: 'qubeyond' | 'clover' | 'aloha' | 'toast' | 'pfg' | 'produce_alliance' | 'ovation') =>
@@ -808,13 +839,26 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
     <>
       {/* Card Grid */}
       <div className="space-y-2">
-        <InventoryAccessCard locationId={locationId} />
-        {integrationEnabled('qubeyond') && <IntegrationCard
+        {isDemoOrg ? (
+          <IntegrationCard
+            title="Inventory"
+            description="Stock counts & vendor invoices"
+            connected={false}
+            disabled
+            disabledLabel={DEMO_DISABLED_LABEL}
+            onEdit={() => {}}
+          />
+        ) : (
+          <InventoryAccessCard locationId={locationId} />
+        )}
+        {(isDemoOrg || integrationEnabled('qubeyond')) && <IntegrationCard
           title="QuBeyond POS"
           description="Sales & labor data"
           connected={qbConnected}
           status={qbStatus as 'ok' | 'warning' | 'off'}
-          isLoading={isLoading || isProbingAuth}
+          isLoading={!isDemoOrg && (isLoading || isProbingAuth)}
+          disabled={isDemoDisabledIntegration('qubeyond', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
           onEdit={() => setEditingIntegration('qubeyond')}
         />}
         {integrationEnabled('pfg') && <IntegrationCard
@@ -855,12 +899,22 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             onEdit={() => setEditingIntegration('opus')}
           />
         )}
-        {integrationEnabled('clover') && <IntegrationCard
+        {(isDemoOrg || integrationEnabled('clover')) && <IntegrationCard
           title="Clover POS"
           description="Orders & payments (Playa Bowls)"
           connected={!!cloverIntegration?.is_active && !!(cloverIntegration?.credentials as any)?.api_token}
-          isLoading={cloverIsLoading}
+          isLoading={!isDemoOrg && cloverIsLoading}
+          disabled={isDemoDisabledIntegration('clover', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
           onEdit={() => setEditingIntegration('clover')}
+        />}
+        {isDemoOrg && <IntegrationCard
+          title="ADP Payroll"
+          description="Payroll sync & timecard export"
+          connected={false}
+          disabled={isDemoDisabledIntegration('adp', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
+          onEdit={() => {}}
         />}
         {integrationEnabled('aloha') && <IntegrationCard
           title="Aloha (BWW GO)"

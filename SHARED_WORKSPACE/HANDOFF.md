@@ -13,6 +13,32 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Okay, let's get this done."] Skip push notifications for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
+- Cause: Jordan is wired into all 4 demo stores with notifications on, so demo late arrival, no-call no-show, overdue checklist and hourly pulse pushes reached his phone. The Pulse email skip did not cover the push path.
+- `supabase/functions/send-push-notification/index.ts`: after caller authorization and location resolution, looks up the store's organization slug with the existing `isDemoPulseLocation` helper. If the slug starts with `demo-` (case-insensitive), returns 200 `{ success: true, skipped: true, reason: 'demo_org', sent: 0 }` before the applicant web push, `visual_alert_queue`, `notification_inbox` and web/APNs/FCM/fallback email sends. Real stores unchanged. Fails open on lookup error.
+- `supabase/functions/_shared/demoPulseSkip.ts`: new pure `pushDemoCheckLocationId` picks the resolved location, else `location_id` / `locationId` / `data.location_id` / `data.locationId` (older feed post/comment DB triggers send the store only in `data.location_id`).
+- `alert-push-sender`: checked, sends only by invoking `send-push-notification` (also writes `alert_queue` status). No direct inbox/email writes, so no separate guard. A skipped demo alert is marked sent.
+- Tests: `demoPulseSkip.test.ts` 7 passed; `send-push-notification/index.test.ts` 59 passed (8 new demo tests). `deno check` clean on both files and `alert-push-sender`.
+- Next: merge to `main` and redeploy `send-push-notification` + `support-email-service` only when Jordan names the ship.
+- Not touched: punch clock, demo seeder, DB schema, `alert-push-sender` code.
+
+## [2026-12-19 · Author: Ryan (Grok Bot), direct edit, Jordan "Yes the demo stores don’t need pulse emails"] Skip Daily/Weekly Pulse emails for demo orgs — STATUS: committed on branch `fix/skip-demo-daily-pulse` (NOT merged, NOT deployed)
+- Cause: DB function `queue_nightly_emails` (cron 3:05 AM PT) queues `daily_summary` (and Monday `weekly_summary`) for every `is_active` location with sales yesterday. No per-store Pulse toggle exists. On Dec 19 the 4 demo stores each queued a Daily Pulse (3 recipients each: Jordan, demo login, demo GM @example.com which failed).
+- New `supabase/functions/_shared/demoPulseSkip.ts` (+ `.test.ts`, 4 deno tests pass): `isDemoPulseLocation` returns true when the location's organization slug starts with `demo-` (same rule as `src/lib/demoOrg.ts`). Fail-open on lookup error. Does NOT use `is_test_location` because Misty Ln and [TEST] Lite QA also have it.
+- `supabase/functions/support-email-service/index.ts`: `sendDailyLogbookSummary` and `sendWeeklySummaryEmail` return `{success:true, skipped:"demo_location", recipientCount:0}` before any work for demo locations. Real stores unchanged. No DB change, so demo UI and demo seeder unaffected.
+- Not touched: late-arrival / no-call-no-show alert emails (also reaching demo logins today), punch clock, demo seeder.
+- Next: merge to `main` + redeploy `support-email-service` when Jordan names a ship.
+
+## [2026-12-18 · Author: Ryan (Grok Bot), direct edit, Jordan voice approval] Demo org UI guards & invite-email stub — STATUS: committed on branch `feat/demo-org-guards` (NOT merged to main, NOT published)
+- Scope: two isolated prospect demo orgs seeded in DB (`demo-playa-bowls-south-jersey` for Joe Wallash: Cherry Hill & Marlton; `demo-playa-bowls-san-antonio` for Amanda Patel: Alamo Ranch & Helotes; manual reset at `/workspace/demo-seeder/reset-and-seed.sql`, no nightly auto-wipe).
+- New `src/lib/demoOrg.ts` + `src/lib/demoOrg.test.ts`: identifies demo orgs via `is_demo === true` or `slug` starting with `demo-` (production orgs never match).
+- `src/hooks/useLocation.tsx`: selects `organizations.slug` and exposes `isDemoOrg` on location context.
+- `src/pages/Settings.tsx`: grays out `Inventory` and `Punch clock settings` cards with `"No demo"` badge and disabled interaction ONLY when `isDemoOrg === true`. Real stores untouched.
+- `src/components/settings/IntegrationsSection.tsx`: grays out `Inventory`, `QuBeyond POS`, `Clover POS`, and `ADP Payroll` cards with `"No demo"` badge ONLY when `isDemoOrg === true`.
+- `supabase/functions/user-service/index.ts`: stubs outbound invite & resend-invite emails (`demoStubbed: true`, skips `queueEmailDirect`) when target location belongs to a `demo-` org so UI reports "Invite sent" without emailing anyone.
+- Not touched: punch clock runtime/PIN/kiosk logic, production orgs/locations, DB schema/migrations.
+- Next: merge `feat/demo-org-guards` to `main` + Lovable Publish + redeploy `user-service` edge function when Jordan approves.
+
 ## [2026-12-17 · Author: Ryan (Grok Bot), direct edit, Jordan "Also do change roll fix" 8:21 AM PT] Drawer count "Remove from drawer" no longer lists coin rolls — STATUS: BUILT on branch fix/drawer-remove-no-coin-rolls; NOT merged to main (waiting for the 2abd752e8 publish to finish), NOT published
 - Cause: the Dec 15 coin-roll build (bfccd3674) added rolls to the removal suggestion list sorted by value, so a quarter roll ($10) was suggested ahead of $5 / $1 bills.
 - src/components/logbook/DrawerCountForm.tsx: the suggestion loop is back to the pre-Dec-15 list (DENOMINATIONS reversed = bills and loose coins, highest to lowest). Rolls still count in Total in Drawer, Actual Deposit and variance.

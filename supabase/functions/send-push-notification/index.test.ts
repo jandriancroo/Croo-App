@@ -225,3 +225,63 @@ for (const type of ['late_arrival_self','no_call_no_show_self','cert_expiring_se
   const user=fixture();const denied=await user.request({notification_type:type});assertEquals(denied.status,403);await denied.text();assertEquals(user.sent.length,0);
  });
 }
+// Demo organizations (slug `demo-...`) never get pushes, inbox rows, or fallback emails.
+const DEMO_ORG = '50000000-0000-0000-0000-000000000001';
+function demoFixture(caller: Caller | null = { kind: 'service', userId: null }, slug = 'demo-playa-bowls-south-jersey') {
+  const f = fixture(caller);
+  f.tables.organizations = [{ id: RECORD, slug: 'blaze-pizza-llc' }, { id: DEMO_ORG, slug }];
+  f.tables.locations.push({ id: B, organization_id: DEMO_ORG });
+  return f;
+}
+Deno.test('demo store service push (top-level location_id): skipped, nothing sent or written', async () => {
+  const f = demoFixture();
+  const r = await f.request({ location_id: B, notification_type: 'late_arrival', data: { type: 'late_arrival' } });
+  assertEquals(r.status, 200);
+  assertEquals(await r.json(), { success: true, skipped: true, reason: 'demo_org', sent: 0 });
+  assertEquals(f.sent.length, 0); assertEquals(f.writes.length, 0); assertEquals(f.emailInputs.length, 0);
+});
+Deno.test('demo store feed-post trigger push (store only in data.location_id): skipped', async () => {
+  const f = demoFixture();
+  const r = await f.request({ location_id: undefined, notification_type: 'announcements', data: { type: 'announcement', post_id: RECORD, location_id: B } });
+  assertEquals(r.status, 200);
+  assertEquals((await r.json()).reason, 'demo_org');
+  assertEquals(f.sent.length, 0); assertEquals(f.writes.length, 0); assertEquals(f.emailInputs.length, 0);
+});
+Deno.test('demo store hourly pulse and overdue checklist pushes: skipped, no visual alert rows', async () => {
+  for (const [type, data] of [['hourly_sales_pulse', { type: 'hourly_sales_pulse' }], ['overdue_checklists', { checklist_id: RECORD }]] as const) {
+    const f = demoFixture();
+    const r = await f.request({ location_id: B, notification_type: type, data });
+    assertEquals((await r.json()).skipped, true);
+    assertEquals(f.sent.length, 0); assertEquals(f.writes.length, 0);
+  }
+});
+Deno.test('demo store user-sent chat push resolved from chat: skipped', async () => {
+  const f = demoFixture({ kind: 'user', userId: TEAM });
+  f.tables.chats = [{ id: CHAT, location_id: B }];
+  f.tables.user_locations.push({ user_id: TEAM, location_id: B }, { user_id: EMPLOYEE, location_id: B });
+  const r = await f.request({ location_id: undefined, data: { chat_id: CHAT } });
+  assertEquals((await r.json()).reason, 'demo_org');
+  assertEquals(f.sent.length, 0); assertEquals(f.writes.length, 0);
+});
+Deno.test('demo slug match is case-insensitive', async () => {
+  const f = demoFixture(undefined, ' Demo-Playa-Bowls-San-Antonio ');
+  const r = await f.request({ location_id: B });
+  assertEquals((await r.json()).reason, 'demo_org');
+});
+Deno.test('real store push still delivers and writes the alerts list', async () => {
+  const f = demoFixture();
+  const r = await f.request({ location_id: A });
+  assertEquals(r.status, 200); await r.text();
+  assertEquals(f.sent.length, 1); assert(f.writes.some(w => w.table === 'notification_inbox'));
+});
+Deno.test('non-demo test org (not demo- slug) still delivers', async () => {
+  const f = demoFixture(undefined, 'croo-subs-llc');
+  const r = await f.request({ location_id: B, user_ids: [OUTSIDER] });
+  assertEquals(r.status, 200); await r.text();
+  assertEquals(f.sent.length, 1);
+});
+Deno.test('demo check does not bypass authorization: outsider to demo store still 403', async () => {
+  const f = demoFixture({ kind: 'user', userId: TEAM });
+  const r = await f.request({ location_id: B, user_ids: [EMPLOYEE], notification_type: 'schedule_updates' });
+  assertEquals(r.status, 403); await r.text();
+});
