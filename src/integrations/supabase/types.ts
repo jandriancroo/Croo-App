@@ -15335,6 +15335,7 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
           published_at: string | null
           status: string
           title: string
@@ -15353,6 +15354,7 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
           published_at?: string | null
           status?: string
           title: string
@@ -15370,6 +15372,7 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
           published_at?: string | null
           status?: string
           title?: string
@@ -19036,6 +19039,10 @@ export type Database = {
         Args: { _d: string; _location_id: string }
         Returns: Record<string, unknown>
       }
+      _system_alert_in_location_scope: {
+        Args: { _location_ids: string[] }
+        Returns: boolean
+      }
       _tablet_mode_can_manage: {
         Args: { _location_id: string; _uid: string }
         Returns: boolean
@@ -19904,6 +19911,7 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
           published_at: string | null
           status: string
           title: string
