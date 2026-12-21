@@ -8,6 +8,7 @@ import { posExtrasPatch, mergeHourlyGross } from "../_shared/posExtras.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { requireAuthorizedCaller, requireInternalCaller } from "../_shared/callerAuth.ts";
 import { computeAndSavePace } from "../_shared/projections.ts";
+import { sumCashRefunds } from "../_shared/cloverCashRefunds.ts";
 
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -204,17 +205,24 @@ async function fetchPaymentsForWindow(creds: CloverCreds, startMs: number, endMs
 // Refunds issued inside the window. Clover's "Net sales" is
 // gross − discounts − refunds, and the refund's tax/tip/service-charge portion
 // is NOT part of net sales (those live in their own report rows).
-async function fetchRefundsForWindow(creds: CloverCreds, startMs: number, endMs: number) {
+async function fetchRefundsForWindow(
+  creds: CloverCreds,
+  startMs: number,
+  endMs: number,
+  expand?: string,
+) {
   const all: any[] = [];
   const limit = 1000;
   let offset = 0;
   while (true) {
-    const page = await cloverFetch(creds, `/v3/merchants/${creds.merchant_id}/refunds`, [
+    const qs: Array<[string, string | number]> = [
       ["filter", `createdTime>=${startMs}`],
       ["filter", `createdTime<${endMs}`],
       ["limit", limit],
       ["offset", offset],
-    ]);
+    ];
+    if (expand) qs.push(["expand", expand]);
+    const page = await cloverFetch(creds, `/v3/merchants/${creds.merchant_id}/refunds`, qs);
     const items: any[] = page.elements ?? [];
     all.push(...items);
     if (items.length < limit) break;
@@ -763,6 +771,17 @@ Deno.serve(async (req) => {
       const endMs = targetDate === today ? Date.now() : businessDayWindowMs(targetDate, tz).endMs;
 
       const payments = await fetchPaymentsForWindow(creds, startMs, endMs);
+      // Refunds live in /refunds (with the original payment referenced), so pull
+      // them for the same window and expand the payment where Clover allows it.
+      let refunds: any[];
+      try {
+        refunds = await fetchRefundsForWindow(creds, startMs, endMs, "payment,overrideMerchantTender");
+      } catch (e) {
+        // If Clover rejects the expand, fall back to plain refunds; the tender is
+        // then resolved from the day's payments or a payment lookup.
+        console.warn("[clover-sync] refunds expand failed, retrying without expand:", e);
+        refunds = await fetchRefundsForWindow(creds, startMs, endMs);
+      }
 
       let cashIn = 0;
       let cashOut = 0;
@@ -781,6 +800,17 @@ Deno.serve(async (req) => {
           cashTxCount += 1;
         }
       }
+      // Cash refunds paid out of the drawer (full refund amount, tax included).
+      const cashRefunds = await sumCashRefunds(refunds, payments, {
+        fetchPayment: (paymentId: string) =>
+          cloverFetch(creds, `/v3/merchants/${creds.merchant_id}/payments/${encodeURIComponent(paymentId)}`, [
+            ["expand", "tender"],
+          ]),
+      });
+      const cashRefundTotal = cashRefunds.cashRefundCents / 100;
+      cashOut += cashRefundTotal;
+      cashTxCount += cashRefunds.cashRefundCount;
+
       const expectedCash = Math.max(0, cashIn - cashOut);
 
       return new Response(
@@ -790,7 +820,15 @@ Deno.serve(async (req) => {
           date: targetDate,
           tz,
           expectedCash,
-          breakdown: { cashIn, cashOut, txCount: cashTxCount },
+          breakdown: {
+            cashIn,
+            cashOut,
+            txCount: cashTxCount,
+            cashRefunds: cashRefundTotal,
+            cashRefundCount: cashRefunds.cashRefundCount,
+            refundCount: cashRefunds.refundCount,
+            unresolvedRefundCount: cashRefunds.unresolvedCount,
+          },
           asOf: new Date().toISOString(),
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } },
