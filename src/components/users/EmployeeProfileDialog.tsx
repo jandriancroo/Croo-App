@@ -103,7 +103,6 @@ const parseDateOnlyToLocalDate = (dateStr: string): Date => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
-const RESERVED_MASTER_PIN = '0223';
 
 const getRoleIcon = (role: AppRole) => {
   switch (role) {
@@ -182,7 +181,6 @@ export function EmployeeProfileDialog({
   const [nickname, setNickname] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [birthday, setBirthday] = useState<Date | undefined>();
-  const [employeePin, setEmployeePin] = useState('');
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   // Stores whose labor comes from Toast: Toast owns pay rates, so the wage is read-only here.
   const [wageFromToast, setWageFromToast] = useState(false);
@@ -345,11 +343,8 @@ export function EmployeeProfileDialog({
       setNickname((user as any).nickname || '');
       setPhoneNumber(user.phone_number || '');
       setBirthday(user.birthday ? parseDateOnlyToLocalDate(user.birthday) : undefined);
-      // Legacy 4-digit PIN is not readable from `profiles` — admin-only RPC.
-      setEmployeePin('');
-      supabase
-        .rpc('admin_get_employee_pin', { _user_id: user.id })
-        .then(({ data }) => setEmployeePin((data as string) || ''));
+      // 0169 cutover: the old 4-digit PIN is no longer shown or edited here, and saving
+      // never writes profiles.employee_pin (kept in the database only for rollback).
       setProfilePhotoUrl(user.profile_photo_url);
       setRole(user.role || 'team_member');
       setAppearsOnSchedule(user.appears_on_schedule);
@@ -570,11 +565,6 @@ export function EmployeeProfileDialog({
       return;
     }
 
-    if (employeePin.trim() === RESERVED_MASTER_PIN) {
-      toast({ title: 'Error', description: 'This PIN is reserved', variant: 'destructive' });
-      return;
-    }
-
     if (!accessReady || loadedAccess.current?.userId !== user.id) {
       toast({ title: 'Error', description: 'Location Access has not loaded. Reopen the profile and try again.', variant: 'destructive' });
       return;
@@ -618,7 +608,6 @@ export function EmployeeProfileDialog({
           profile_photo_url: profilePhotoUrl,
           phone_number: phoneNumber.trim() || null,
           birthday: birthday ? format(birthday, 'yyyy-MM-dd') : null,
-          employee_pin: employeePin.trim() || null,
           ...mirrorFlagUpdate(showAllLocations && !scopeLoading && scopeLocations.length > 0, loadedAccess.current.flag, allLocationsChecked),
         })
         .eq('id', user.id);
@@ -950,25 +939,8 @@ export function EmployeeProfileDialog({
                     )}
                   </div>
                   <div className="rounded-lg border border-border p-3 space-y-3">
-                    <p className="text-sm font-semibold text-foreground">Punch Clock PINs</p>
+                    <p className="text-sm font-semibold text-foreground">Punch Clock PIN</p>
                     <EmployeeNewPinField userId={user.id} canManage={isAdmin && currentUser?.id !== user.id} fullName={fullName || user.full_name || user.email} open={open} />
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium text-foreground">4-digit (legacy)</Label>
-                  <Input
-                    type="text"
-                    maxLength={4}
-                    value={employeePin}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '');
-                      setEmployeePin(value);
-                      setHasChanges(true);
-                    }}
-                    disabled={!canEdit}
-                    placeholder="0000"
-                    className="text-center tracking-widest font-mono bg-background"
-                  />
-                      <p className="text-xs text-muted-foreground">4-digit PIN for punch clock</p>
-                    </div>
                   </div>
                 </div>
               {/* Hours Info (Read-only) */}
