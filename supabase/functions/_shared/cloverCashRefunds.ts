@@ -12,6 +12,16 @@ export function tenderLabel(t: any): string {
   return String(t.label ?? t.labelKey ?? "").toLowerCase();
 }
 
+/**
+ * Clover often returns a tender as a stub reference ({ href, id }) with no
+ * label. A stub says nothing about cash vs card, so it must not count as a
+ * resolved tender (live check Dec 21: every cash refund came back as a stub
+ * and was wrongly treated as non-cash).
+ */
+export function hasTenderLabel(t: any): boolean {
+  return tenderLabel(t).length > 0;
+}
+
 export function isCashTender(t: any): boolean {
   return tenderLabel(t).includes("cash");
 }
@@ -36,7 +46,9 @@ export function refundAmountCents(refund: any): number {
 function refundCounts(refund: any): boolean {
   if (!refund) return false;
   if (refund.voided === true || refund.voidReason) return false;
-  const result = refund.result ? String(refund.result).toUpperCase() : "SUCCESS";
+  // Clover refunds carry `status` ("SUCCESS"); `result` is checked too if present.
+  const status = refund.status ?? refund.result;
+  const result = status ? String(status).toUpperCase() : "SUCCESS";
   return result === "SUCCESS";
 }
 
@@ -77,17 +89,19 @@ export async function sumCashRefunds(
     if (!refundCounts(r)) continue;
     refundCount += 1;
 
+    const labeled = (t: any) => (hasTenderLabel(t) ? t : null);
+
     // A refund can be paid out on a different tender than the original sale
     // (Clover "overrideMerchantTender"); that tender is what left the drawer.
-    let tender: any = r.overrideMerchantTender ?? r.tender ?? null;
+    let tender: any = labeled(r.overrideMerchantTender) ?? labeled(r.tender);
 
-    if (!tender && r.payment && typeof r.payment === "object" && r.payment.tender) {
-      tender = r.payment.tender;
+    if (!tender && r.payment && typeof r.payment === "object") {
+      tender = labeled(r.payment.tender);
     }
 
     const pid = refundPaymentId(r);
     if (!tender && pid && byId.has(pid)) {
-      tender = byId.get(pid)?.tender ?? null;
+      tender = labeled(byId.get(pid)?.tender);
     }
 
     if (!tender && pid) {
@@ -99,7 +113,7 @@ export async function sumCashRefunds(
           lookedUp.set(pid, null);
         }
       }
-      tender = lookedUp.get(pid)?.tender ?? null;
+      tender = labeled(lookedUp.get(pid)?.tender);
     }
 
     if (!tender) {

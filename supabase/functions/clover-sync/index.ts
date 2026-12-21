@@ -772,10 +772,11 @@ Deno.serve(async (req) => {
 
       const payments = await fetchPaymentsForWindow(creds, startMs, endMs);
       // Refunds live in /refunds (with the original payment referenced), so pull
-      // them for the same window and expand the payment where Clover allows it.
+      // them for the same window. expand=payment.tender fills in the tender
+      // label; without it Clover returns only a tender stub ({ href, id }).
       let refunds: any[];
       try {
-        refunds = await fetchRefundsForWindow(creds, startMs, endMs, "payment,overrideMerchantTender");
+        refunds = await fetchRefundsForWindow(creds, startMs, endMs, "payment.tender,overrideMerchantTender");
       } catch (e) {
         // If Clover rejects the expand, fall back to plain refunds; the tender is
         // then resolved from the day's payments or a payment lookup.

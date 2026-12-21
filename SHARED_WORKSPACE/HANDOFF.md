@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-21 · Author: Ryan (Grok Bot), direct edit] Clover cash refunds follow-up: tender stubs — STATUS: follow-up fix on top of eb8819277
+- Live check after deploying eb8819277: Mullica Hill Dec 20 still 372.12 and Sewell Dec 19 still 479.75. Clover returns each refund's payment tender as a stub ({ href, id }, no label) unless expand=payment.tender is used; the stub was accepted as "tender found", read as non-cash, and the same-day payments / payment lookup were never tried.
+- Fix: a tender only counts as resolved when it has a label/labelKey; stubs fall through to the same-day payments list, then the payment lookup. Refunds fetched with expand=payment.tender,overrideMerchantTender (Clover accepts it). Refund status field (status, not result) respected; FAIL skipped.
+- Raw Clover data: Mullica Hill Dec 20 = two $20.00 cash refunds; Sewell Dec 19 = one $110.00 cash refund. No /credits at either store.
+- Tests: cloverCashRefunds 10 passed (3 new live-shape cases); deno check clean.
+
 ## [2026-12-21 · Author: Ryan (Grok Bot), direct edit, Jordan: "Yes do it ans fix both of those counts you mentioned"] Clover cash refunds subtracted from live expected cash — STATUS: MERGED to main; clover-sync edge deploy via Lovable
 - Cause: `clover-sync` `get_live_expected_cash` only read `/payments` and treated negative amounts as refunds, but Clover records refunds in `/refunds`. Cash refunds were never subtracted, so Expected showed gross Cash Sales (Mullica Hill Dec 20: 372.12 instead of 332.12 after a $40.00 cash refund; Sewell Dec 19: 479.75 vs 369.75 counted).
 - Fix: `get_live_expected_cash` now also fetches `/refunds` for the same business-day window (expand `payment,overrideMerchantTender`, falls back to no expand) and subtracts refunds paid back in cash, using the full `refund.amount` (tax included). Tender resolution in new `supabase/functions/_shared/cloverCashRefunds.ts`: overrideMerchantTender / refund tender, expanded payment tender, same-day payments (already expand=tender), else one lookup of `/payments/{id}?expand=tender`. Voided refunds skipped; unresolved refunds logged and not subtracted. Existing negative-payment guard kept.

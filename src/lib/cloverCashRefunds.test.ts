@@ -87,4 +87,46 @@ describe("clover cash refunds for expected drawer cash", () => {
     expect(refundPaymentId({})).toBeNull();
     expect(refundAmountCents({ amount: -4000 })).toBe(4000);
   });
+
+  it("live shape: stub tender ({href,id}) on the refund payment falls through to same-day payments", async () => {
+    // Real Clover shape from Mullica Hill Dec 20 (two $20 cash refunds).
+    const stub = { href: "https://www.clover.com/v3/merchants/M/tenders/8AFW67Y0HCX94", id: "8AFW67Y0HCX94" };
+    const payments = [
+      { id: "CPFQZVRX46PJT", amount: 2000, tender: cash },
+      { id: "QMK6NTBA7NRZE", amount: 2000, tender: cash },
+    ];
+    const refunds = [
+      { id: "2ZEPYF0P4ZH8G", amount: 2000, status: "SUCCESS", voided: false, payment: { id: "CPFQZVRX46PJT", tender: stub, amount: 2000, cashTendered: 2000 } },
+      { id: "NCKVS9YASYN9C", amount: 2000, status: "SUCCESS", voided: false, payment: { id: "QMK6NTBA7NRZE", tender: stub, amount: 2000, cashTendered: 2000 } },
+    ];
+    const res = await sumCashRefunds(refunds, payments, noFetch);
+    expect(res.cashRefundCents).toBe(4000);
+    expect(res.unresolvedCount).toBe(0);
+    expect((37212 - res.cashRefundCents) / 100).toBeCloseTo(332.12, 2);
+  });
+
+  it("live shape: stub tender and prior-day payment falls through to payment lookup (Sewell Dec 19 $110)", async () => {
+    const stub = { href: "x", id: "18D6ZVTVQW9A2" };
+    const fetchPayment = vi.fn(async (id: string) => ({ id, tender: cash }));
+    const res = await sumCashRefunds(
+      [{ id: "ZV0TNVGWRPYVP", amount: 11000, status: "SUCCESS", payment: { id: "VX7278SX204VR", tender: stub } }],
+      [],
+      { fetchPayment },
+    );
+    expect(fetchPayment).toHaveBeenCalledWith("VX7278SX204VR");
+    expect(res.cashRefundCents).toBe(11000);
+    expect((47975 - res.cashRefundCents) / 100).toBeCloseTo(369.75, 2);
+  });
+
+  it("expanded payment.tender label is used directly; failed status skipped", async () => {
+    const res = await sumCashRefunds(
+      [
+        { id: "A", amount: 1000, status: "SUCCESS", payment: { id: "PA", tender: { id: "T", label: "Cash", labelKey: "com.clover.tender.cash" } } },
+        { id: "B", amount: 5000, status: "FAIL", payment: { id: "PB", tender: { id: "T", label: "Cash" } } },
+      ],
+      [],
+      noFetch,
+    );
+    expect(res.cashRefundCents).toBe(1000);
+  });
 });
