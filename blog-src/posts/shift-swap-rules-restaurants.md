@@ -67,6 +67,6 @@ More operator notes are on the [CrooHQ blog](https://croohq.com/blog/). If your 
 
 Built for operators, by operators.
 
-**If your swaps still live in a text thread, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If your swaps still live in a text thread, [book a demo with CrooHQ](/demo).**
 
 **[See how CrooHQ handles the schedule](https://croohq.com/).**

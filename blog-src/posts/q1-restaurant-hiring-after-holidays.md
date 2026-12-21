@@ -65,6 +65,6 @@ And before your new hires hit the floor, make sure your paperwork and breakroom 
 
 Built for operators, by operators.
 
-**If you want to see how multi-unit operators use CrooHQ and Theo to keep schedules, checklists, and new hires running smoothly across every store, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how multi-unit operators use CrooHQ and Theo to keep schedules, checklists, and new hires running smoothly across every store, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**
