@@ -24,6 +24,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { format, addDays, subDays, differenceInCalendarDays } from "date-fns";
 import { ConflictWarningDialog } from "./ConflictWarningDialog";
+import { useCrossLocationFlagsContext } from "./CrossLocationFlag";
+import { crossLocationConflicts } from "@/hooks/useCrossLocationFlags";
 import { ArrowUp, Trash2, AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Coffee } from "lucide-react";
 import { ShiftOfferDialog } from "./ShiftOfferDialog";
 import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
@@ -64,6 +66,7 @@ export function EditShiftDialog({
   isShiftPublished = true
 }: EditShiftDialogProps) {
   const queryClient = useQueryClient();
+  const crossLocationFlags = useCrossLocationFlagsContext();
   const { currentLocation } = useAppLocation();
   const { timezone } = useLocationTimezone();
   const [startTime, setStartTime] = useState(shift.start_time);
@@ -191,7 +194,20 @@ export function EditShiftDialog({
     }
     // Check for conflicts if not already confirmed
     if (!skipConflictCheck) {
-      const detectedConflicts = checkForConflicts(selectedUserId, selectedDays);
+      const detectedConflicts: any[] = checkForConflicts(selectedUserId, selectedDays);
+
+      // Cross-store overlap (0158): warn-only, same dialog. Dates = the picked date plus any extra selected days.
+      {
+        const originalDateStr =
+          shift.shift_date || format(addDays(currentWeekStart, shift.day_of_week), "yyyy-MM-dd");
+        const targetDate = editDate || originalDateStr;
+        const dates = new Set<string>([targetDate]);
+        if (targetDate === originalDateStr) {
+          selectedDays.forEach((dayIndex) => dates.add(format(addDays(currentWeekStart, dayIndex), "yyyy-MM-dd")));
+        }
+        const employeeName = profiles.find((p) => p.id === selectedUserId)?.full_name ?? "";
+        detectedConflicts.push(...crossLocationConflicts(crossLocationFlags, selectedUserId, Array.from(dates), { start_time: startTime, end_time: endTime }, employeeName));
+      }
 
       if (detectedConflicts.length > 0) {
         setConflictDetails(detectedConflicts);
@@ -397,7 +413,7 @@ export function EditShiftDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-sm max-h-[90vh] flex flex-col duo-slide">
+        <DialogContent className="app-dialog duo-popup max-w-sm max-h-[90dvh] flex flex-col overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CalendarClock className="h-5 w-5" />
@@ -405,7 +421,7 @@ export function EditShiftDialog({
             </DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4 py-4 overflow-y-auto flex-1">
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 space-y-4 py-4">
             {/* Time-off conflict alert */}
             {overlappingTimeOffRequests.length > 0 && (
               <Alert variant="destructive" className="bg-amber-500/10 border-amber-500/50 text-amber-700 dark:text-amber-400">
@@ -661,7 +677,7 @@ export function EditShiftDialog({
             )}
           </div>
 
-          <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
+          <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
             {/* Primary action row — mirrors QuickPunch */}
             <div className="flex w-full gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">

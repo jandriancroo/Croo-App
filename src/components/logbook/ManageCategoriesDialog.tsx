@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -496,8 +497,8 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-4xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-4xl">
+        <AppDialogHeader>
           <DialogTitle>
             {editingCategoryId ? 'Edit Category Fields' : 'Manage Logs Categories'}
           </DialogTitle>
@@ -507,7 +508,8 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
               : 'Drag to reorder categories, configure fields, and manage settings'
             }
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {editingCategoryId ? (
           /* Field Editor */
@@ -1043,7 +1045,8 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
             queryClient.invalidateQueries({ queryKey: ['logbook-categories-manage'] });
           }}
         />
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

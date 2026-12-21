@@ -209,7 +209,7 @@ const InventoryScheduleSettings = ({ locationId }: InventoryScheduleSettingsProp
         {/* Monthly */}
         <div className="flex items-center justify-between pt-1 border-t border-border/50">
           <div className="flex items-center gap-2">
-            <Switch
+            <Switch variant="regular"
               checked={!!monthlyRow?.is_active}
               disabled={toggleMonthly.isPending}
               onCheckedChange={(v) => toggleMonthly.mutate(v)}

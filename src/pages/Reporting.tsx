@@ -12,7 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
@@ -974,25 +975,28 @@ export default function Reporting() {
 
             <Dialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen}>
               <DialogTrigger asChild><Button variant="outline" size="sm"><Save className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Save Template</span></Button></DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Save Report Template</DialogTitle></DialogHeader>
+              <AppDialogContent>
+                <AppDialogHeader><DialogTitle>Save Report Template</DialogTitle></AppDialogHeader>
+                <AppDialogBody>
                 <div className="space-y-3">
                   <div><Label>Name</Label><Input value={templateName} onChange={e => setTemplateName(e.target.value)} placeholder="Monthly P&L" /></div>
                   <div><Label>Description (optional)</Label><Textarea value={templateDesc} onChange={e => setTemplateDesc(e.target.value)} /></div>
                 </div>
-                <DialogFooter className="gap-2">
+                </AppDialogBody>
+                <AppDialogFooter className="gap-2">
                   {loadedTemplateId && (
                     <Button variant="outline" onClick={() => { updateLoadedTemplate(); setSaveDialogOpen(false); }}>Update existing</Button>
                   )}
                   <Button onClick={saveTemplate} disabled={!templateName.trim()}>Save as new</Button>
-                </DialogFooter>
-              </DialogContent>
+                </AppDialogFooter>
+              </AppDialogContent>
             </Dialog>
 
             <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
               <DialogTrigger asChild><Button size="sm"><Download className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Export</span></Button></DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Export Report</DialogTitle></DialogHeader>
+              <AppDialogContent>
+                <AppDialogHeader><DialogTitle>Export Report</DialogTitle></AppDialogHeader>
+                <AppDialogBody>
                 <div className="grid grid-cols-3 gap-3">
                   <button onClick={() => { exportPDF(); setExportDialogOpen(false); }} className="p-4 rounded-lg border hover:border-primary/40 transition-colors text-center">
                     <FileText className="h-8 w-8 mx-auto mb-2 text-primary" />
@@ -1010,17 +1014,20 @@ export default function Reporting() {
                     <div className="text-xs text-muted-foreground">Send PDF</div>
                   </button>
                 </div>
-              </DialogContent>
+                </AppDialogBody>
+              </AppDialogContent>
             </Dialog>
 
             <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Email Report</DialogTitle></DialogHeader>
+              <AppDialogContent>
+                <AppDialogHeader><DialogTitle>Email Report</DialogTitle></AppDialogHeader>
+                <AppDialogBody>
                 <div className="space-y-3">
                   <div><Label>Recipients (comma-separated)</Label><Input value={emailRecipients} onChange={e => setEmailRecipients(e.target.value)} placeholder="dave@store.com, gm@store.com" /></div>
                 </div>
-                <DialogFooter><Button onClick={sendEmail} disabled={emailSending}>{emailSending ? 'Sending…' : 'Send'}</Button></DialogFooter>
-              </DialogContent>
+                </AppDialogBody>
+                <AppDialogFooter><Button onClick={sendEmail} disabled={emailSending}>{emailSending ? 'Sending…' : 'Send'}</Button></AppDialogFooter>
+              </AppDialogContent>
             </Dialog>
           </div>
         </div>
@@ -1394,8 +1401,9 @@ export default function Reporting() {
 
         {/* EDIT BLOCK DIALOG */}
         <Dialog open={!!editingBlock} onOpenChange={v => !v && setEditingBlock(null)}>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Edit Block</DialogTitle></DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader><DialogTitle>Edit Block</DialogTitle></AppDialogHeader>
+            <AppDialogBody>
             {editingBlock && (
               <div className="space-y-4">
                 <div><Label>Title</Label><Input value={editingBlock.title} onChange={e => setEditingBlock({ ...editingBlock, title: e.target.value })} /></div>
@@ -1511,8 +1519,9 @@ export default function Reporting() {
                 )}
               </div>
             )}
-            <DialogFooter><Button onClick={() => { if (editingBlock) updateBlock(editingBlock.id, editingBlock); setEditingBlock(null); }}>Save</Button></DialogFooter>
-          </DialogContent>
+            </AppDialogBody>
+            <AppDialogFooter><Button onClick={() => { if (editingBlock) updateBlock(editingBlock.id, editingBlock); setEditingBlock(null); }}>Save</Button></AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </div>
     </DuoPage>

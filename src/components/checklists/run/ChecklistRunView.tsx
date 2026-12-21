@@ -18,6 +18,7 @@ import { ChecklistQuestionText } from '@/components/tasks/ChecklistQuestionText'
 import { InlineVideoPlayer } from '@/components/ui/inline-video-player';
 import { parseLinkRefs, type ChecklistLinkRef } from '@/lib/checklistLinks';
 import { getReferencePhotos } from '@/lib/checklistReferencePhotos';
+import { formatInStoreTimezone } from '@/utils/timezoneUtils';
 
 export interface RunItem {
   id: string;
@@ -41,6 +42,8 @@ export interface Completer { userId: string; fullName: string; profilePhoto: str
 
 export interface RunCtx {
   title: string;
+  /** Store timezone for completion times. Missing → viewer's zone. */
+  timezone?: string | null;
   description?: string | null;
   doneCount: number;
   totalCount: number;
@@ -179,7 +182,7 @@ const shortName = (full: string) => {
   const p = full.trim().split(/\s+/);
   return `${p[0] ?? ''}${p[1] ? ` ${p[1][0]}.` : ''}`;
 };
-const timeOf = (iso: string) => formatTime12Hour(new Date(iso).toTimeString().slice(0, 5));
+const timeOf = (iso: string, tz?: string | null) => formatTime12Hour(formatInStoreTimezone(iso, 'HH:mm', tz));
 
 // ---------- small pieces ----------
 function useContentWidth(ref: React.RefObject<HTMLElement>) {
@@ -275,7 +278,7 @@ function CompleterPill({ ctx, id }: { ctx: RunCtx; id: string }) {
             <AvatarImage src={c.profilePhoto || undefined} />
             <AvatarFallback className="text-[10px]">{c.fullName.split(' ').map((n) => n[0]).join('')}</AvatarFallback>
           </Avatar>
-          <span className="truncate text-sm text-muted-foreground">{shortName(c.fullName)} · {timeOf(c.completedAt)}</span>
+          <span className="truncate text-sm text-muted-foreground">{shortName(c.fullName)} · {timeOf(c.completedAt, ctx.timezone)}</span>
         </>
       )}
     </>
@@ -325,9 +328,9 @@ function Name({ it, ctx, className }: { it: RunItem; ctx: RunCtx; className?: st
 
 const initialsOf = (full: string) => full.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
 /** "6:21 AM · Mon Oct 19" — time first, then the day. */
-const completedWhen = (iso: string) => {
-  const d = DateTime.fromISO(iso);
-  return d.isValid ? `${timeOf(iso)} · ${d.toFormat('ccc LLL d')}` : timeOf(iso);
+const completedWhen = (iso: string, tz?: string | null) => {
+  const d = tz ? DateTime.fromISO(iso, { zone: tz }) : DateTime.fromISO(iso);
+  return d.isValid ? `${timeOf(iso, tz)} · ${d.toFormat('ccc LLL d')}` : timeOf(iso, tz);
 };
 
 function PhotoIcon({ ctx, it }: { ctx: RunCtx; it: RunItem }) {
@@ -422,7 +425,7 @@ function Row({ it, ctx, wide, onOpen, flash, sel }: { it: RunItem; ctx: RunCtx; 
           {readingText && (
             <span className={cn('shrink-0 text-right text-[15px] font-bold tabular-nums', badTemp ? 'text-destructive' : temp && r && r.temp == null && 'text-[hsl(var(--warning))]')}>{readingText}</span>
           )}
-          {who && <span className="w-[52px] shrink-0 whitespace-nowrap text-right text-[11px] font-medium text-muted-foreground">{timeOf(who.completedAt)}</span>}
+          {who && <span className="w-[52px] shrink-0 whitespace-nowrap text-right text-[11px] font-medium text-muted-foreground">{timeOf(who.completedAt, ctx.timezone)}</span>}
           {who && (
             <Avatar className="h-10 w-10 shrink-0">
               <AvatarImage src={who.profilePhoto || undefined} />
@@ -828,7 +831,7 @@ function CompletedBody({ it, ctx }: { it: RunItem; ctx: RunCtx }) {
           </Avatar>
           <div className="min-w-0">
             <div className="break-words text-[15px] font-semibold leading-tight">{c.fullName}</div>
-            <div className="text-[12.5px] text-muted-foreground">Completed {completedWhen(c.completedAt)}</div>
+            <div className="text-[12.5px] text-muted-foreground">Completed {completedWhen(c.completedAt, ctx.timezone)}</div>
           </div>
         </div>
       )}

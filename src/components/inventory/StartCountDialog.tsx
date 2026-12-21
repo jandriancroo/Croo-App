@@ -7,13 +7,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -1081,8 +1076,8 @@ const StartCountDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle>
             {step === "period" 
               ? "Select Count Period" 
@@ -1102,7 +1097,8 @@ const StartCountDialog = ({
               : "Select which deliveries to include in this period"
             }
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {step === "period" && (
           <>
@@ -1580,7 +1576,8 @@ const StartCountDialog = ({
             </div>
           );
         })()}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 };

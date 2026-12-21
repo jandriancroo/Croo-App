@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useUserRole } from "@/hooks/useUserRole";
 import { toast } from "sonner";
@@ -128,13 +129,14 @@ function LibraryTapDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="w-[min(340px,92vw)] max-w-[min(340px,92vw)] max-h-[70vh] overflow-y-auto p-2 gap-2 rounded-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
-        <DialogHeader className="px-2 pt-1 pb-0">
+      <AppDialogContent
+    className="w-[min(340px,92vw)] max-w-[min(340px,92vw)] p-2 gap-2 rounded-2xl pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+    onOpenAutoFocus={(e) => e.preventDefault()}
+  >
+        <AppDialogHeader className="px-2 pt-1 pb-0">
           <DialogTitle className="text-sm font-medium text-center">{dayLabel}</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-1">
           <button
@@ -164,12 +166,15 @@ function LibraryTapDialog({
           </div>
         </div>
 
+        </AppDialogBody>
+        <AppDialogFooter className="sm:flex-col">
         <div className="pt-1">
           <Button variant="outline" size="sm" className="w-full" onClick={() => onOpenChange(false)}>
             Done
           </Button>
         </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }
@@ -798,13 +803,14 @@ export default function DynamicChecklistCalendar() {
 
       {/* Archive confirm */}
       <Dialog open={!!archiveTarget} onOpenChange={(o) => !o && setArchiveTarget(null)}>
-        <DialogContent className="max-w-md max-w-[calc(100vw-2rem)]">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md max-w-[calc(100vw-2rem)]">
+          <AppDialogHeader>
             <DialogTitle className="text-base">Archive this item?</DialogTitle>
             <DialogDescription className="text-xs">
               "{archiveTarget?.question}" will stop showing up for the crew.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-2 text-sm">
             <p className="text-muted-foreground">
               Tagged on:{" "}
@@ -828,15 +834,16 @@ export default function DynamicChecklistCalendar() {
               <p>Nothing is erased — past completions stay, and copies of this item are untouched.</p>
             </div>
           </div>
-          <DialogFooter className="gap-2">
+          </AppDialogBody>
+          <AppDialogFooter className="gap-2">
             <Button variant="ghost" onClick={() => setArchiveTarget(null)}>
               Keep it
             </Button>
             <Button onClick={confirmArchive}>
               <Archive className="h-4 w-4 mr-2" /> Archive
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </DuoPage>
     </Layout>

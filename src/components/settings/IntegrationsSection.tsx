@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { FEATURE_FLAGS } from "@/config/featureFlags";
 import { toast } from "sonner";
@@ -22,7 +23,10 @@ import { InventoryAccessCard } from "./InventoryAccessCard";
 import AlohaIntegrationCard from "@/components/location/AlohaIntegrationCard";
 import ToastIntegrationCard from "@/components/location/ToastIntegrationCard";
 import { RegisterLaborSwitch } from "@/components/settings/RegisterLaborSwitch";
+import { TipPoolingSwitch } from "@/components/settings/TipPoolingSwitch";
 import { useBrandIntegrationPolicies } from "@/hooks/useBrandIntegrationPolicies";
+import { useLocation as useAppLocation } from "@/hooks/useLocation";
+import { DEMO_DISABLED_LABEL, isDemoDisabledIntegration } from "@/lib/demoOrg";
 
 interface QuBeyondCredentials {
   username: string;
@@ -44,6 +48,8 @@ function IntegrationCard({
   logo,
   onEdit,
   isLoading,
+  disabled = false,
+  disabledLabel,
 }: {
   title: string;
   description: string;
@@ -52,6 +58,8 @@ function IntegrationCard({
   logo?: string;
   onEdit: () => void;
   isLoading?: boolean;
+  disabled?: boolean;
+  disabledLabel?: string;
 }) {
   const state = status || (connected ? 'ok' : 'off');
   const trackClass = {
@@ -64,6 +72,30 @@ function IntegrationCard({
     warning: 'bg-amber-500',
     off: 'bg-muted-foreground/30',
   }[state];
+
+  if (disabled) {
+    return (
+      <div
+        aria-disabled="true"
+        className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 border border-border/40 opacity-60 cursor-not-allowed text-left w-full select-none"
+      >
+        <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-muted/60 shrink-0">
+          {logo ? (
+            <img src={logo} alt={title} className="h-5 w-auto object-contain grayscale" />
+          ) : (
+            <Plug className="h-4 w-4 text-muted-foreground" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h4 className="text-sm font-semibold leading-tight truncate text-muted-foreground">{title}</h4>
+          <p className="text-[10px] text-muted-foreground leading-tight mt-0.5 truncate">{description}</p>
+        </div>
+        <Badge variant="secondary" className="text-[10px] font-medium shrink-0">
+          {disabledLabel || DEMO_DISABLED_LABEL}
+        </Badge>
+      </div>
+    );
+  }
 
   return (
     <button
@@ -93,6 +125,7 @@ function IntegrationCard({
 }
 
 export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
+  const { isDemoOrg } = useAppLocation();
   const queryClient = useQueryClient();
   const { data: enabledBrandIntegrations, isLoading: brandPoliciesLoading } = useBrandIntegrationPolicies(locationId);
   const integrationEnabled = (key: 'qubeyond' | 'clover' | 'aloha' | 'toast' | 'pfg' | 'produce_alliance' | 'ovation') =>
@@ -806,13 +839,26 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
     <>
       {/* Card Grid */}
       <div className="space-y-2">
-        <InventoryAccessCard locationId={locationId} />
-        {integrationEnabled('qubeyond') && <IntegrationCard
+        {isDemoOrg ? (
+          <IntegrationCard
+            title="Inventory"
+            description="Stock counts & vendor invoices"
+            connected={false}
+            disabled
+            disabledLabel={DEMO_DISABLED_LABEL}
+            onEdit={() => {}}
+          />
+        ) : (
+          <InventoryAccessCard locationId={locationId} />
+        )}
+        {(isDemoOrg || integrationEnabled('qubeyond')) && <IntegrationCard
           title="QuBeyond POS"
           description="Sales & labor data"
           connected={qbConnected}
           status={qbStatus as 'ok' | 'warning' | 'off'}
-          isLoading={isLoading || isProbingAuth}
+          isLoading={!isDemoOrg && (isLoading || isProbingAuth)}
+          disabled={isDemoDisabledIntegration('qubeyond', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
           onEdit={() => setEditingIntegration('qubeyond')}
         />}
         {integrationEnabled('pfg') && <IntegrationCard
@@ -853,12 +899,22 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             onEdit={() => setEditingIntegration('opus')}
           />
         )}
-        {integrationEnabled('clover') && <IntegrationCard
+        {(isDemoOrg || integrationEnabled('clover')) && <IntegrationCard
           title="Clover POS"
           description="Orders & payments (Playa Bowls)"
           connected={!!cloverIntegration?.is_active && !!(cloverIntegration?.credentials as any)?.api_token}
-          isLoading={cloverIsLoading}
+          isLoading={!isDemoOrg && cloverIsLoading}
+          disabled={isDemoDisabledIntegration('clover', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
           onEdit={() => setEditingIntegration('clover')}
+        />}
+        {isDemoOrg && <IntegrationCard
+          title="ADP Payroll"
+          description="Payroll sync & timecard export"
+          connected={false}
+          disabled={isDemoDisabledIntegration('adp', isDemoOrg)}
+          disabledLabel={DEMO_DISABLED_LABEL}
+          onEdit={() => {}}
         />}
         {integrationEnabled('aloha') && <IntegrationCard
           title="Aloha (BWW GO)"
@@ -878,42 +934,50 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
 
       {/* ── Toast Dialog ── */}
       <Dialog open={editingIntegration === 'toast'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> Toast POS
             </DialogTitle>
             <DialogDescription>Homemade Toast connection (no paid Toast API)</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {locationId && <ToastIntegrationCard locationId={locationId} integration={toastIntegration} />}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── Aloha Dialog ── */}
       <Dialog open={editingIntegration === 'aloha'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> Aloha (BWW GO)
             </DialogTitle>
             <DialogDescription>Sierra Food Group Aloha Insight portal credentials</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {locationId && <AlohaIntegrationCard locationId={locationId} />}
           {locationId && alohaIntegration && (
             <div className="pt-3"><RegisterLaborSwitch locationId={locationId} integrationType="aloha" credentials={alohaIntegration.credentials} /></div>
           )}
-        </DialogContent>
+          {locationId && (
+            <div className="pt-3"><TipPoolingSwitch locationId={locationId} /></div>
+          )}
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── QuBeyond Dialog ── */}
       <Dialog open={editingIntegration === 'qubeyond'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> QuBeyond POS
             </DialogTitle>
             <DialogDescription>Configure QuBeyond POS credentials for sales data</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             {authStatus && !authStatus.authorized && (
               <div className="rounded-md border border-amber-500/50 bg-amber-50 dark:bg-amber-950/30 p-3 flex gap-2.5">
@@ -940,7 +1004,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             )}
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={isActive} onCheckedChange={setIsActive} />
+              <Switch variant="compact" checked={isActive} onCheckedChange={setIsActive} />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -977,23 +1041,26 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
 
             </div>
             {locationId && integration && <PosBackfillStatus locationId={locationId} integrationType="qubeyond" />}
+            {locationId && <TipPoolingSwitch locationId={locationId} />}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── PFG Dialog ── */}
       <Dialog open={editingIntegration === 'pfg'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <img src={pfgLogo} alt="PFG" className="h-6 w-auto" /> PFG
             </DialogTitle>
             <DialogDescription>Connect to PFG ordering system</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={pfgIsActive} onCheckedChange={setPfgIsActive} />
+              <Switch variant="compact" checked={pfgIsActive} onCheckedChange={setPfgIsActive} />
             </div>
 
             {pfgHasToken && (
@@ -1194,6 +1261,7 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
             )}
 
             {/* Connect / Reconnect PFG */}
+          </div>
             <div className={pfgHasToken ? "border-t pt-3" : ""}>
               {pfgShowTokenInput ? (
                 <div className="space-y-2">
@@ -1222,23 +1290,24 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
                 </>
               )}
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── Produce Alliance Dialog ── */}
       <Dialog open={editingIntegration === 'pa'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <img src={paLogo} alt="PA" className="h-6 w-auto" /> Produce Alliance
             </DialogTitle>
             <DialogDescription>Sync produce orders & pricing into inventory</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={paIsActive} onCheckedChange={async (checked) => {
+              <Switch variant="compact" checked={paIsActive} onCheckedChange={async (checked) => {
                 setPaIsActive(checked);
                 if (paIntegration) {
                   try {
@@ -1354,20 +1423,22 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               />
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── Fresh KDS Dialog ── */}
       <Dialog open={editingIntegration === 'kds'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle>Fresh KDS</DialogTitle>
             <DialogDescription>Display average ticket times on the dashboard</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Enabled</Label>
-              <Switch
+              <Switch variant="compact"
                 checked={kdsIsActive}
                 disabled={!locationKdsData?.fresh_kds_location_id}
                 onCheckedChange={async (checked) => {
@@ -1390,6 +1461,9 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               <Input id="kds-location-id" value={kdsLocationId} onChange={(e) => setKdsLocationId(e.target.value)} placeholder="e.g., abc123-def456-..." className="h-9" />
               <p className="text-xs text-muted-foreground">The location UUID from your Fresh KDS dashboard</p>
             </div>
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex gap-2">
               <Button size="sm" onClick={async () => {
                 if (!locationId || !kdsLocationId.trim()) { toast.error('Please enter a KDS location ID'); return; }
@@ -1420,24 +1494,25 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
                 Sync Now
               </Button>
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── OvationUp Dialog ── */}
       <Dialog open={editingIntegration === 'ovation'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> OvationUp
             </DialogTitle>
             <DialogDescription>Per-location login credentials for guest reviews</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             {ovationIntegration && (
               <div className="flex items-center justify-between">
                 <Label>Enabled</Label>
-                <Switch
+                <Switch variant="compact"
                   checked={ovationIsActive}
                   onCheckedChange={async (checked) => {
                     if (!ovationIntegration) return;
@@ -1634,23 +1709,25 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               </Button>
             </div>
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── OPUS LMS Dialog ── */}
       <Dialog open={editingIntegration === 'opus'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> OPUS LMS
             </DialogTitle>
             <DialogDescription>Connect OPUS training to sync employee progress</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             {opusIntegration && (
               <div className="flex items-center justify-between">
                 <Label>Enabled</Label>
-                <Switch
+                <Switch variant="compact"
                   checked={opusIsActive}
                   onCheckedChange={async (checked) => {
                     if (!opusIntegration) return;
@@ -1990,24 +2067,26 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               </div>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* ── Clover Dialog ── */}
       <Dialog open={editingIntegration === 'clover'} onOpenChange={(open) => !open && setEditingIntegration(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Plug className="h-5 w-5" /> Clover POS
             </DialogTitle>
             <DialogDescription>
               Connect a Clover merchant to pull orders & payments. Create an API token in Clover under Setup → API Tokens.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <Label>Active</Label>
-              <Switch checked={cloverIsActive} onCheckedChange={setCloverIsActive} />
+              <Switch variant="compact" checked={cloverIsActive} onCheckedChange={setCloverIsActive} />
             </div>
 
             <div className="space-y-1.5">
@@ -2095,8 +2174,10 @@ export function IntegrationsSection({ locationId }: IntegrationsSectionProps) {
               <RegisterLaborSwitch locationId={locationId} integrationType="clover" credentials={cloverIntegration.credentials} />
             )}
             {locationId && cloverIntegration && <PosBackfillStatus locationId={locationId} integrationType="clover" />}
+            {locationId && <TipPoolingSwitch locationId={locationId} />}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

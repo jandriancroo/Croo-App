@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { CalendarIcon, Paperclip, Plus, ChevronLeft, ChevronRight, DollarSign, ClipboardList, ClipboardCheck, AlertTriangle, Package, Truck, MessageSquare, ShieldCheck, ToggleLeft, Wrench, CalendarRange, PenLine, Calculator } from "lucide-react";
 import { Building2 } from "lucide-react";
@@ -29,6 +30,7 @@ import type { BankDepositData } from "@/components/logbook/BankDepositForm";
 import type { WriteUpData } from "@/components/logbook/EmployeeWriteUpForm";
 import type { PerformanceReviewData } from "@/components/logbook/PerformanceReviewForm";
 import type { useLogBookData } from "@/hooks/useLogBookData";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 type LogBookData = ReturnType<typeof useLogBookData>;
 
@@ -581,12 +583,13 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
           </div>
           {entry && (
             <p className="text-xs text-muted-foreground">
-              Last entry by {entry.profiles?.full_name} at {format(new Date(entry.created_at), 'PPp')}
+              Last entry by {entry.profiles?.full_name} at {formatInStoreTimezone(entry.created_at, 'PPp', data.timezone)}
             </p>
           )}
           <DrawerCountForm
             key={getBusinessDateInTimezone()}
             businessDate={getBusinessDateInTimezone()}
+            timezone={data.timezone}
             onSave={async (drawerData: DrawerCountData) => {
               if (isSavingSpecialForm) return;
               setIsSavingSpecialForm(true);
@@ -691,7 +694,7 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
           </div>
           {entry && (
             <p className="text-xs text-muted-foreground">
-              Last entry by {entry.profiles?.full_name} at {format(new Date(entry.created_at), 'PPp')}
+              Last entry by {entry.profiles?.full_name} at {formatInStoreTimezone(entry.created_at, 'PPp', data.timezone)}
             </p>
           )}
           <SafeCountForm
@@ -782,7 +785,7 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
         </div>
         {entry && (
           <p className="text-xs text-muted-foreground">
-            Entry by {entry.profiles?.full_name} at {format(new Date(entry.created_at), 'PPp')}
+            Entry by {entry.profiles?.full_name} at {formatInStoreTimezone(entry.created_at, 'PPp', data.timezone)}
           </p>
         )}
         <form onSubmit={(e) => {
@@ -938,7 +941,9 @@ export function LogBookNewEntrySheet({ data, duoMode }: LogBookNewEntrySheetProp
         setShowNewEntrySheet(open);
         if (!open) { setWizardStep('category'); setSelectedCategory(''); setPreselectedShift(null); }
       }}>
-        <DialogContent className="duo-slide duo-log-new overflow-y-auto">{content}</DialogContent>
+        <AppDialogContent className="duo-log-new">
+          <AppDialogBody>{content}
+          </AppDialogBody></AppDialogContent>
       </Dialog>
     );
   }

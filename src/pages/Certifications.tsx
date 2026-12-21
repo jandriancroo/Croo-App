@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { toast } from "sonner";
 import { CheckCircle, XCircle, Clock, ExternalLink, Trash2, Edit, FileText, Plus, Loader2, ArrowLeft, LayoutGrid, List } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -363,15 +364,16 @@ export default function Certifications() {
             setExpirationDate("");
           }
         }}>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>Upload Certificate</DialogTitle>
               <DialogDescription>
                 {selectedEmployeeId && profiles.find(p => p.id === selectedEmployeeId)?.full_name 
                   ? `Upload a certification for ${profiles.find(p => p.id === selectedEmployeeId)?.full_name}.`
                   : "Upload your certification document."}
               </DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-4">
               <div>
                 <Label>Certification Type</Label>
@@ -409,11 +411,14 @@ export default function Certifications() {
                   onChange={(e) => setExpirationDate(e.target.value)}
                 />
               </div>
+            </div>
+            </AppDialogBody>
+            <AppDialogFooter>
               <Button onClick={handleUpload} disabled={uploading} className="w-full">
                 {uploading ? "Uploading..." : "Upload"}
               </Button>
-            </div>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
 
         {viewMode === 'cards' ? (

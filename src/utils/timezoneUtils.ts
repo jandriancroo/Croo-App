@@ -1,3 +1,5 @@
+import { format as formatDateFns } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 /**
  * TIMEZONE GATEWAY - SINGLE SOURCE OF TRUTH
  * ==========================================
@@ -308,6 +310,59 @@ export const formatDateTimeDisplay = (
 };
 
 /**
+ * STORE time: format a business-event timestamp (punch, drawer count, log
+ * entry, alert about a store event...) with a date-fns pattern in the store's
+ * configured timezone (location_settings.timezone).
+ *
+ * Fallback: when the store zone is not known yet (null/undefined/invalid),
+ * format in the viewer's device zone — the pre-fix behavior — so nothing ever
+ * renders worse than before.
+ */
+export const formatInStoreTimezone = (
+  timestamp: string | Date,
+  pattern: string,
+  timezone?: string | null
+): string => {
+  const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
+  if (!timezone) return formatDateFns(date, pattern);
+  try {
+    return formatInTimeZone(date, timezone, pattern);
+  } catch (err) {
+    if (err instanceof RangeError && !isNaN(date.getTime())) {
+      // Bad timezone string — fall back to the viewer's zone.
+      return formatDateFns(date, pattern);
+    }
+    throw err;
+  }
+};
+
+/**
+ * VIEWER time: the device's own timezone. Personal items (chat messages,
+ * announcements, notification inbox, system notices) intentionally show in
+ * the reader's zone, not the store's.
+ */
+export const getViewerTimezone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+};
+
+/**
+ * VIEWER time: format a personal-item timestamp with a date-fns pattern in the
+ * viewer's device zone. Same output as plain date-fns format(); the named
+ * helper documents that viewer time is intentional here.
+ */
+export const formatInViewerTimezone = (
+  timestamp: string | Date | number,
+  pattern: string
+): string => {
+  const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
+  return formatDateFns(date, pattern);
+};
+
+/**
  * Default business day cutoff hour (5 AM) - used as fallback when close time is not provided.
  */
 const DEFAULT_CUTOFF_HOUR = 5;
@@ -459,3 +514,29 @@ export const getBusinessDayRangeInTimezone = (
   return { start, end };
 };
 
+
+/**
+ * Parse a plain calendar date ('YYYY-MM-DD', e.g. a Postgres `date` value) as
+ * local midnight of that same calendar day.
+ *
+ * `new Date('YYYY-MM-DD')` parses as UTC midnight, which is the previous
+ * calendar day in every US time zone, so the page showed and re-saved
+ * blackout dates one day early. No time zone conversion happens here.
+ * Values that carry a time (timestamps) fall back to normal Date parsing.
+ */
+export const parseDateOnly = (value: string): Date => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  if (!m) return new Date(value);
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+};
+
+/**
+ * Format a Date as 'YYYY-MM-DD' from its local calendar parts (the inverse of
+ * parseDateOnly). Same result as date-fns format(d, 'yyyy-MM-dd').
+ */
+export const formatDateOnly = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};

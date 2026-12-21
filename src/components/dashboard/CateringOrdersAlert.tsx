@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
@@ -165,8 +166,8 @@ export function CateringOrdersAlert() {
 
       {/* Order Details Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ChefHat className="h-5 w-5" />
               Catering Order
@@ -176,7 +177,8 @@ export function CateringOrdersAlert() {
                 </Badge>
               )}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {selectedOrder && (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -259,7 +261,8 @@ export function CateringOrdersAlert() {
               )}
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

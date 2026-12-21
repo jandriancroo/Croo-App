@@ -2,14 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -87,8 +81,8 @@ export default function HistoricalCountEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <History className="h-5 w-5" />
             Enter historical count
@@ -97,7 +91,8 @@ export default function HistoricalCountEntryDialog({
             Add a past count period so Genius has enough history to coach ordering.
             You'll enter the closing quantities on the next screen.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-3 py-2">
           <div className="space-y-1.5">
@@ -125,8 +120,8 @@ export default function HistoricalCountEntryDialog({
             once you submit it.
           </p>
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -134,8 +129,8 @@ export default function HistoricalCountEntryDialog({
             {create.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             Continue
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

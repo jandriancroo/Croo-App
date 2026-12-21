@@ -2,7 +2,8 @@ import { memo, useState, useEffect } from "react";
 import { ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
 import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -373,11 +374,12 @@ function EventRowComponent({ events, scheduleId: scheduleIdProp, isEditable, onU
                   <Plus className="h-4 w-4" />
                 </Button>
               </DialogTrigger>
-            <DialogContent className="max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader>
                 <DialogTitle>{editingEvent ? "Edit Event" : "Create Event"}</DialogTitle>
-              </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              </AppDialogHeader>
+              <AppDialogBody>
+              <form id="event-row-edit-form" onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <Label htmlFor="event_name">Event Name</Label>
                   <Input
@@ -674,6 +676,9 @@ function EventRowComponent({ events, scheduleId: scheduleIdProp, isEditable, onU
                   />
                 )}
 
+              </form>
+              </AppDialogBody>
+              <AppDialogFooter className="sm:flex-col">
                 <div className="flex gap-2">
                   {editingEvent && (
                     <Button
@@ -688,12 +693,12 @@ function EventRowComponent({ events, scheduleId: scheduleIdProp, isEditable, onU
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   )}
-                  <Button type="submit" className="flex-1">
+                  <Button type="submit" form="event-row-edit-form" className="flex-1">
                     {editingEvent ? "Update Event" : "Create Event"}
                   </Button>
                 </div>
-              </form>
-            </DialogContent>
+              </AppDialogFooter>
+            </AppDialogContent>
           </Dialog>
         )}
         </div>

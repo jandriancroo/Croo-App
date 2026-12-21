@@ -9,6 +9,25 @@ import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
 import {
+  useAvailabilityReviewPermissions,
+  canReviewRequest,
+  reviewHint,
+  reviewChainErrorMessage,
+} from "@/lib/availabilityReviewChain";
+import { reviewAvailabilityRequest, type ReviewDecision } from "@/lib/availabilityRequestReview";
+import { paidEligibilityErrorMessage } from "@/lib/paidTimeOffEligibility";
+import { ALL_LOCATIONS, filterMyRequestsByLocation, myRequestLocationOptions, myRequestStoreLabel } from "@/lib/myTimeOffRequests";
+import {
+  fetchTimeOffStoreInfo,
+  fetchStoreUserIds,
+  chunk,
+  mergeById,
+  submittedAtLabel,
+  withdrawTimeOffRequest,
+  decisionLabel,
+  type TimeOffStoreInfoMap,
+} from "@/lib/multiStoreTimeOff";
+import {
   formatDateTimeInTimezone,
   parseDateStringInTimezone,
 } from "@/utils/timezoneUtils";
@@ -22,6 +41,8 @@ const fmtDateTZ = (dateStr: string, pattern: string, tz: string): string => {
 export interface AvailabilityRequest {
   id: string;
   user_id: string;
+  /** Store the request was submitted from (RC-147: it can be another of the person's stores). */
+  location_id?: string | null;
   request_type: string;
   time_scope: string;
   start_date: string;
@@ -48,12 +69,16 @@ export interface AvailabilityRequest {
 export function useAvailabilityData() {
   const { user } = useAuth();
   const { canApproveRequests, loading: roleLoading } = useUserRole();
-  const { currentLocation } = useAppLocation();
+  const { currentLocation, locations: myLocations } = useAppLocation();
   const { timezone: TZ } = useLocationTimezone();
   const fmtDate = (dateStr: string, pattern: string) => fmtDateTZ(dateStr, pattern, TZ);
   const { canViewSickTime } = useRolePermissions();
 
   const [requests, setRequests] = useState<AvailabilityRequest[]>([]);
+  // RC-147: submitted-from store names, decision store and blackouts (0163). Empty until loaded / if not applied.
+  const [storeInfo, setStoreInfo] = useState<TimeOffStoreInfoMap>({});
+  // Bumped after each load so review permissions refresh with the list.
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [myPtoBalance, setMyPtoBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -63,6 +88,8 @@ export function useAvailabilityData() {
   const [filterType, setFilterType] = useState<string>("all");
   const [hidePastRequests, setHidePastRequests] = useState(true);
   const [showWithdrawn, setShowWithdrawn] = useState(false);
+  // RC-166: employee "My Requests" location filter (default All). Managers' store list is unchanged.
+  const [myLocationFilter, setMyLocationFilter] = useState<string>(ALL_LOCATIONS);
 
   // Dialog state
   const [denyDialogOpen, setDenyDialogOpen] = useState(false);
@@ -97,30 +124,31 @@ export function useAvailabilityData() {
     }
   }, [user, canApproveRequests, currentLocation]);
 
+  // Time-off approval chain (0155): which requests the signed-in user may approve/deny, per the server rule.
+  const reviewPermissions = useAvailabilityReviewPermissions(
+    requests.map((r) => r.id),
+    !!user && canApproveRequests,
+    reviewRefresh,
+  );
+  const canReview = (requestId: string | null | undefined) => canReviewRequest(reviewPermissions, requestId);
+  const reviewBlockedHint = (requestId: string | null | undefined) => reviewHint(reviewPermissions, requestId);
+
   // Handle quick status changes from dropdown
   useEffect(() => {
     if (selectedRequest && editStatus && !editDialogOpen) {
       const applyQuickStatusChange = async () => {
         setProcessing(true);
         try {
-          const { data: { user: authUser } } = await supabase.auth.getUser();
-          if (!authUser) throw new Error("Not authenticated");
-
-          const { error } = await supabase
-            .from("availability_requests")
-            .update({
-              status: editStatus,
-              reviewed_by: authUser.id,
-              reviewed_at: new Date().toISOString(),
-            })
-            .eq("id", selectedRequest);
-
-          if (error) throw error;
+          // Same write the schedule pop-up cards use (src/lib/availabilityRequestReview.ts).
+          // RC-147: records the store the manager is in (0163); pending etc. keep the original write.
+          await reviewAvailabilityRequest(selectedRequest, editStatus as ReviewDecision, {
+            decisionLocationId: currentLocation?.id ?? null,
+          });
           toast.success(`Request ${editStatus}`);
           fetchData();
         } catch (error: any) {
           console.error("Error updating status:", error);
-          toast.error("Failed to update status");
+          toast.error(reviewChainErrorMessage(error) ?? "Failed to update status");
         } finally {
           setProcessing(false);
           setSelectedRequest(null);
@@ -149,7 +177,38 @@ export function useAvailabilityData() {
           .order("created_at", { ascending: false });
 
         if (requestsError) throw requestsError;
-        setRequests(requestsData || []);
+
+        // RC-147: also requests this store's people submitted at their OTHER stores. The database (0162
+        // SELECT policy, same org) decides which of those this manager may see; before 0162 is applied it
+        // only returns stores the manager already has access to. Any error here keeps the single-store list.
+        let rows = (requestsData || []) as AvailabilityRequest[];
+        try {
+          const storeUserIds = await fetchStoreUserIds(currentLocation.id);
+          const extra: AvailabilityRequest[] = [];
+          for (const part of chunk(storeUserIds)) {
+            const { data: crossData, error: crossError } = await supabase
+              .from("availability_requests")
+              .select(`
+                *,
+                profiles!availability_requests_user_id_fkey(full_name, nickname, profile_photo_url),
+                editor:profiles!availability_requests_edited_by_fkey(full_name)
+              `)
+              .in("user_id", part)
+              .neq("location_id", currentLocation.id)
+              .order("created_at", { ascending: false });
+            if (!crossError && crossData) extra.push(...(crossData as AvailabilityRequest[]));
+          }
+          if (extra.length > 0) {
+            rows = mergeById(rows, extra).sort(
+              (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+            );
+          }
+        } catch (crossErr) {
+          console.warn("Cross-store time-off requests unavailable:", crossErr);
+        }
+        setRequests(rows);
+        setReviewRefresh((n) => n + 1);
+        fetchTimeOffStoreInfo(rows.map((r) => r.id)).then((info) => setStoreInfo(info ?? {}));
       } else {
         const { data: requestsData, error: requestsError } = await supabase
           .from("availability_requests")
@@ -158,11 +217,13 @@ export function useAvailabilityData() {
             profiles!availability_requests_user_id_fkey(full_name, nickname, profile_photo_url)
           `)
           .eq("user_id", user.id)
-          .eq("location_id", currentLocation.id)
+          // RC-166: the employee's own requests from ALL their stores (was: only the store being viewed).
+          // RLS still decides what comes back.
           .order("created_at", { ascending: false });
 
         if (requestsError) throw requestsError;
         setRequests(requestsData || []);
+        fetchTimeOffStoreInfo((requestsData || []).map((r: { id: string }) => r.id)).then((info) => setStoreInfo(info ?? {}));
 
         const currentYear = new Date().getFullYear();
         const { data: ptoData } = await supabase
@@ -189,18 +250,11 @@ export function useAvailabilityData() {
     if (!selectedRequest) return;
     setProcessing(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-      const { error } = await supabase
-        .from("availability_requests")
-        .update({
-          status: "denied",
-          denial_reason: denialReason || null,
-          reviewed_by: user.id,
-          reviewed_at: new Date().toISOString(),
-        })
-        .eq("id", selectedRequest);
-      if (error) throw error;
+      // Same write path as approve / quick deny; records the store the manager is in (RC-147).
+      await reviewAvailabilityRequest(selectedRequest, "denied", {
+        decisionLocationId: currentLocation?.id ?? null,
+        denialReason: denialReason || null,
+      });
       toast.success("Request denied");
       setDenyDialogOpen(false);
       setDenialReason("");
@@ -208,7 +262,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error denying request:", error);
-      toast.error("Failed to deny request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to deny request");
     } finally {
       setProcessing(false);
     }
@@ -258,7 +312,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error("Failed to update request");
+      toast.error(paidEligibilityErrorMessage(error) ?? reviewChainErrorMessage(error) ?? "Failed to update request");
     } finally {
       setProcessing(false);
     }
@@ -299,7 +353,7 @@ export function useAvailabilityData() {
       fetchData();
     } catch (error: any) {
       console.error("Error updating request:", error);
-      toast.error("Failed to update request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to update request");
     } finally {
       setProcessing(false);
     }
@@ -309,10 +363,8 @@ export function useAvailabilityData() {
     if (!deletingRequestId) return;
     setProcessing(true);
     try {
-      const { error } = await supabase.rpc("withdraw_availability_request" as any, {
-        _request_id: deletingRequestId,
-      });
-      if (error) throw error;
+      // RC-147: works from any of the person's stores once 0163 is applied; records the store acted from.
+      await withdrawTimeOffRequest(deletingRequestId, currentLocation?.id);
       toast.success("Request withdrawn. It stays on record.");
       setDeleteDialogOpen(false);
       setDeletingRequestId(null);
@@ -376,6 +428,7 @@ export function useAvailabilityData() {
     if (request.status === "withdrawn" && !showWithdrawn && filterStatus !== "withdrawn") return false;
     if (filterStatus !== "all" && request.status !== filterStatus) return false;
     if (filterType !== "all" && request.request_type !== filterType) return false;
+    if (!canApproveRequests && filterMyRequestsByLocation([request], myLocationFilter).length === 0) return false;
     return true;
   });
 
@@ -420,6 +473,24 @@ export function useAvailabilityData() {
 
   const sortedWeekKeys = Object.keys(groupedByWeek).sort();
 
+  /** "Submitted at Sewell" for a request from another of the person's stores; null for this store. */
+  const storeLabelFor = (request: AvailabilityRequest) =>
+    canApproveRequests
+      ? submittedAtLabel(request.location_id, currentLocation?.id, {
+          serverName: storeInfo[request.id]?.submittedLocationName,
+          myLocations,
+        })
+      : // RC-166 My Requests: paid shows its store; unpaid is person-level (no store label).
+        myRequestStoreLabel(request, { serverName: storeInfo[request.id]?.submittedLocationName, myLocations });
+
+  const myLocationOptions = canApproveRequests
+    ? []
+    : myRequestLocationOptions(
+        requests,
+        myLocations,
+        Object.fromEntries(Object.values(storeInfo).map((i) => [i.submittedLocationId ?? "", i.submittedLocationName])),
+      );
+
   return {
     user,
     canApproveRequests,
@@ -431,6 +502,7 @@ export function useAvailabilityData() {
     // Filters
     filterStatus, setFilterStatus,
     filterType, setFilterType,
+    myLocationFilter, setMyLocationFilter, myLocationOptions,
     hidePastRequests, setHidePastRequests,
     showWithdrawn, setShowWithdrawn,
     // Request dialog
@@ -475,5 +547,12 @@ export function useAvailabilityData() {
     getWeekLabel,
     // Refetch
     fetchData,
+    // RC-147 multi-store
+    storeInfo,
+    storeLabelFor,
+    decisionLabelFor: (request: AvailabilityRequest) => decisionLabel(storeInfo[request.id], request.status),
+    // Approval chain
+    canReview,
+    reviewBlockedHint,
   };
 }

@@ -2,13 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Select,
   SelectContent,
@@ -57,6 +52,9 @@ interface AvailabilityDialogsProps {
   editNotes: string;
   setEditNotes: (v: string) => void;
   handleEditRequest: () => void;
+  /** Approval chain (0155): false hides Approved/Denied in the status picker unless already the current status. */
+  canReviewEditing?: boolean;
+  reviewEditingHint?: string | null;
   // Delete
   deleteDialogOpen: boolean;
   setDeleteDialogOpen: (v: boolean) => void;
@@ -83,6 +81,8 @@ export function AvailabilityDialogs({
   editStatus, setEditStatus,
   editNotes, setEditNotes,
   handleEditRequest,
+  canReviewEditing = true,
+  reviewEditingHint = null,
   deleteDialogOpen, setDeleteDialogOpen, handleDeleteRequest,
   employeeEditDialogOpen, setEmployeeEditDialogOpen,
   employeeEditNotes, setEmployeeEditNotes, handleEmployeeEditRequest,
@@ -91,10 +91,11 @@ export function AvailabilityDialogs({
     <>
       {/* Denial Dialog */}
       <Dialog open={denyDialogOpen} onOpenChange={setDenyDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Deny Request</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Reason (Optional)</label>
@@ -106,21 +107,23 @@ export function AvailabilityDialogs({
               />
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setDenyDialogOpen(false)}>Cancel</Button>
             <Button variant="destructive" onClick={handleDeny} disabled={processing}>
               {processing ? "Denying..." : "Deny Request"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Edit Dialog */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Edit Request</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -178,10 +181,19 @@ export function AvailabilityDialogs({
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="approved">Approved</SelectItem>
-                    <SelectItem value="denied">Denied</SelectItem>
+                    {(canReviewEditing || editStatus === "approved") && (
+                      <SelectItem value="approved" disabled={!canReviewEditing}>Approved</SelectItem>
+                    )}
+                    {(canReviewEditing || editStatus === "denied") && (
+                      <SelectItem value="denied" disabled={!canReviewEditing}>Denied</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
+                {!canReviewEditing && (
+                  <p className="text-xs text-muted-foreground">
+                    {reviewEditingHint || "You can't approve or deny this request"}
+                  </p>
+                )}
               </div>
             </div>
             <div className="space-y-2">
@@ -189,13 +201,14 @@ export function AvailabilityDialogs({
               <Textarea placeholder="Add notes..." value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={3} />
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleEditRequest} disabled={processing}>
               {processing ? "Saving..." : "Save Changes"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Delete Confirmation */}
@@ -221,10 +234,11 @@ export function AvailabilityDialogs({
 
       {/* Employee Edit Dialog */}
       <Dialog open={employeeEditDialogOpen} onOpenChange={setEmployeeEditDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Edit Request</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-4">
             <p className="text-sm text-muted-foreground">
               Editing your request will reset it to pending status and require manager approval again.
@@ -234,13 +248,14 @@ export function AvailabilityDialogs({
               <Textarea placeholder="Add notes..." value={employeeEditNotes} onChange={(e) => setEmployeeEditNotes(e.target.value)} rows={3} />
             </div>
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setEmployeeEditDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleEmployeeEditRequest} disabled={processing}>
               {processing ? "Saving..." : "Update & Resubmit"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

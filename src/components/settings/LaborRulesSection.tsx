@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Switch } from '@/components/ui/switch';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -20,6 +21,7 @@ import { toForm } from '@/lib/laborRules/schema';
 import { formatPT } from '@/lib/laborRules/lawCheck';
 import { LaborRulesWizard } from './LaborRulesWizard';
 import { LaborRuleProposalDialog } from './LaborRuleProposalDialog';
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface LaborRulesSectionProps {
   locationId?: string;
@@ -112,6 +114,7 @@ const presetFields = (p: any): Omit<LaborRulePreset, 'id'> => {
 const SOURCE_LABEL: Record<string, string> = { manual: 'Manual', preset: 'Preset', migration: 'Migration', ai: 'AI' };
 
 export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
+  const { formatStore } = useLocationTimezone(locationId); // store-time display
   const {
     rules, presets, history, canEdit, access, proposals, pendingProposal, lastChecked, checkAllowed,
     save, refetchPresets, runCheck,
@@ -216,7 +219,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
 
   const handleRevert = async (h: LaborRulesHistoryRow) => {
     if (!h.after) return;
-    if (!confirm(`Revert labor rules to ${format(new Date(h.changed_at), 'MMM d, yyyy h:mm a')}?`)) return;
+    if (!confirm(`Revert labor rules to ${formatStore(h.changed_at, 'MMM d, yyyy h:mm a')}?`)) return;
     await save(toForm(h.after, rules ? toForm(rules) : undefined), 'manual', `Revert to ${format(new Date(h.changed_at), 'yyyy-MM-dd HH:mm')}`);
   };
 
@@ -312,13 +315,14 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                     Manage Presets
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                  <DialogHeader>
+                <AppDialogContent className="max-w-2xl">
+                  <AppDialogHeader>
                     <DialogTitle>Manage Labor Rule Presets</DialogTitle>
                     <DialogDescription>
                       Global presets available to all locations. Changes here don't affect locations already using these rules.
                     </DialogDescription>
-                  </DialogHeader>
+                  </AppDialogHeader>
+                  <AppDialogBody>
 
                   {presetFormOpen ? (
                     <div className="space-y-4 py-4">
@@ -415,7 +419,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                             <Label className="text-xs font-medium">Reporting Time Pay Required</Label>
                             <p className="text-[10px] text-muted-foreground">Minimum pay when employee is called in but sent home early</p>
                           </div>
-                          <Switch
+                          <Switch variant="regular"
                             checked={presetForm.reporting_time_enabled}
                             onCheckedChange={(checked) => setPresetForm({...presetForm, reporting_time_enabled: checked})}
                           />
@@ -465,12 +469,12 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                           {PRESET_BOOL_FIELDS.map(([k, label]) => (
                             <div key={k} className="flex items-center justify-between p-2 bg-muted/50 rounded-lg">
                               <Label className="text-xs">{label}</Label>
-                              <Switch checked={!!(presetForm as any)[k]} onCheckedChange={(c) => setPresetForm({...presetForm, [k]: c})} />
+                              <Switch variant="regular" checked={!!(presetForm as any)[k]} onCheckedChange={(c) => setPresetForm({...presetForm, [k]: c})} />
                             </div>
                           ))}
                         </div>
                       </div>
-                      <DialogFooter>
+                      <DialogFooter className={APP_DIALOG_STICKY_FOOTER_CLASSES}>
                         <Button variant="outline" onClick={() => setPresetFormOpen(false)}>Back</Button>
                         <Button onClick={handleSavePreset} disabled={presetLoading}>
                           {presetLoading ? 'Saving...' : editingPreset ? 'Update Preset' : 'Create Preset'}
@@ -527,7 +531,8 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                       )}
                     </div>
                   )}
-                </DialogContent>
+                  </AppDialogBody>
+                </AppDialogContent>
               </Dialog>
             )}
             {access.can_check && (
@@ -618,7 +623,7 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                   <div key={h.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                     <div className="min-w-0">
                       <div>
-                        {format(new Date(h.changed_at), 'MMM d, yyyy h:mm a')}{' '}
+                        {formatStore(h.changed_at, 'MMM d, yyyy h:mm a')}{' '}
                         <Badge variant="outline" className="text-xs ml-1">
                           {h.source === 'ai' ? `AI${nameOf(h.changed_by) ? ` (approved by ${nameOf(h.changed_by)})` : ' (approved)'}` : SOURCE_LABEL[h.source] || h.source}
                         </Badge>

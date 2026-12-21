@@ -37,10 +37,10 @@ Deno.test('later-week Living and Planning are unadjusted', () => {
 Deno.test('window excludes current week and future target-week sales', () => {
   const window = goalHistoryWindow('2026-11-04');
   const sales = new Map(goalDates(window.windowStart, window.windowEnd).map(date => [date, 100]));
-  const before = goalForDate('2026-11-11', 'store', { ...window, sales });
+  const before = goalForDate('2026-11-11', 'store', { ...window, sales, today: '2026-11-04' });
   sales.set('2026-11-04', 100000); sales.set('2026-11-11', 100000);
-  assertEquals(goalForDate('2026-11-11', 'store', { ...window, sales }), before);
-  assertEquals(goalForDate('2026-11-11', 'store', { ...window, sales: new Map() }), 0);
+  assertEquals(goalForDate('2026-11-11', 'store', { ...window, sales, today: '2026-11-04' }), before);
+  assertEquals(goalForDate('2026-11-11', 'store', { ...window, sales: new Map(), today: '2026-11-04' }), 0);
 });
 Deno.test('horizon covers month end or next Sunday, whichever is later', () => {
   assertEquals(defaultGoalHorizon('2026-11-04'), '2026-11-30');
@@ -102,4 +102,21 @@ Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure on
   assertEquals(rows.get('2026-11-09')?.override_projection, 700);
   assert(writes.every(row => !('net_sales' in row) && !('initial_projection' in row) && !('override_projection' in row)));
   assertEquals(logs[0].wrote_planning, false);
+});
+
+Deno.test('goal uses the 4 most recent fully closed same weekdays (Jordan Dec 16 rule)', () => {
+  const window = goalHistoryWindow('2026-12-16');
+  // Thu Dec 24 goal computed Wed Dec 16: Dec 10, Dec 3, Nov 26, Nov 19. Future Dec 17 is ignored.
+  const sales = new Map<string, number>([
+    ['2026-12-17', 999999], ['2026-12-10', 100], ['2026-12-03', 200], ['2026-11-26', 300], ['2026-11-19', 400], ['2026-11-12', 999999],
+  ]);
+  const goal = goalForDate('2026-12-24', 'store', { ...window, sales, today: '2026-12-16' });
+  const expected = goalForDate('2026-12-24', 'store', { ...window, sales: new Map([...sales].filter(([d]) => d !== '2026-12-17' && d !== '2026-11-12')), today: '2026-12-16' });
+  assertEquals(goal, expected);
+  // Fri Dec 18: Thursday Dec 17 has closed, so it replaces Nov 19.
+  const fri = new Map<string, number>([['2026-12-17', 500], ['2026-12-10', 100], ['2026-12-03', 200], ['2026-11-26', 300], ['2026-11-19', 999999]]);
+  const friGoal = goalForDate('2026-12-24', 'store', { ...window, sales: fri, today: '2026-12-18' });
+  const friExpected = goalForDate('2026-12-24', 'store', { ...window, sales: new Map([...fri].filter(([d]) => d !== '2026-11-19')), today: '2026-12-18' });
+  assertEquals(friGoal, friExpected);
+  assert(friGoal !== goalForDate('2026-12-24', 'store', { ...window, sales: fri, today: '2026-12-16' }));
 });

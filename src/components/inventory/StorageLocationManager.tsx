@@ -292,7 +292,7 @@ export default function StorageLocationManager({ open, onOpenChange, locationId 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm max-h-[80vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-sm flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-base">Storage Locations</DialogTitle>
         </DialogHeader>

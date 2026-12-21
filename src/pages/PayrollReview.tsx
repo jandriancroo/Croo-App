@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { headerHoursSuffix, posLaborNote } from '@/lib/timeTracking/serverHours';
 import { ChevronLeft, AlertTriangle, Trash2, Clock, CheckCircle2, Lock, AlertCircle, Coffee, Download, FileSpreadsheet, Calendar } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Layout } from '@/components/Layout';
 import { QuickPunchDialog } from '@/components/timeclock/QuickPunchDialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -49,6 +50,7 @@ export default function PayrollReview() {
     isPeriodClosed,
     handleClosePeriod,
     handleReopenPeriod,
+    refreshPto,
     timeCards,
     fetchTimeCards,
     editingShift,
@@ -93,6 +95,7 @@ export default function PayrollReview() {
     tipsLoading,
     totalTipPool,
     dailyTips,
+    tipPoolingEnabled,
     shiftFlagsError,
   } = usePayrollData();
   const [closeOpen, setCloseOpen] = useState(false);
@@ -204,6 +207,7 @@ export default function PayrollReview() {
                 closing={closingPeriod}
                 onClose={async () => { await handleClosePeriod(); setCloseOpen(false); }}
                 onPunchesChanged={() => fetchTimeCards()}
+                onPtoChanged={() => { fetchTimeCards(); refreshPto(); }}
               />
             )}
 
@@ -292,7 +296,7 @@ export default function PayrollReview() {
               </div>
             </div>
 
-            {tipsLoading && (
+            {tipPoolingEnabled && tipsLoading && (
               <Card className="border-muted">
                 <CardContent className="p-4">
                   <div className="flex items-center gap-3">
@@ -305,7 +309,7 @@ export default function PayrollReview() {
               </Card>
             )}
 
-            {!tipsLoading && dailyTips.length > 0 && (
+            {tipPoolingEnabled && !tipsLoading && dailyTips.length > 0 && (
               <DailyTipsStrip dailyTips={dailyTips} totalTipPool={totalTipPool} timezone={timezone} />
             )}
 
@@ -388,7 +392,7 @@ export default function PayrollReview() {
                   <PayrollSummaryTable summary={calculatePayrollSummary()} showPay={showPayrollPay} />
                   
                   {/* Tip Distribution Explanation */}
-                  {totalTipPool > 0 && (
+                  {tipPoolingEnabled && totalTipPool > 0 && (
                     <div className="mt-4 p-3 bg-muted/50 rounded-lg text-xs text-muted-foreground">
                       <p className="font-medium text-foreground mb-1">Tip Distribution</p>
                       <p>Tips are pooled daily and distributed based on hours worked. Each employee receives a share proportional to their hours relative to total hours worked that day.</p>
@@ -484,7 +488,7 @@ export default function PayrollReview() {
         />
 
         <Dialog open={!!editingShift} onOpenChange={() => setEditingShift(null)}>
-          <DialogContent className="max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[85dvh] flex flex-col gap-0 p-0">
+          <DialogContent className="app-dialog duo-popup max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[85dvh] flex flex-col gap-0 p-0 overflow-hidden">
             <DialogHeader className="shrink-0 px-6 pt-6 pb-3 border-b">
               <DialogTitle>Edit Shift</DialogTitle>
             </DialogHeader>
@@ -512,8 +516,8 @@ export default function PayrollReview() {
 
         {/* Approval Warning Dialog */}
         <Dialog open={!!approvalWarning} onOpenChange={() => setApprovalWarning(null)}>
-          <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-lg">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2 text-amber-600">
                 <AlertTriangle className="h-5 w-5" />
                 {approvalWarning?.type === 'all' ? 'Flagged Shifts Require Review' : 'Review Flagged Punches'}
@@ -524,7 +528,8 @@ export default function PayrollReview() {
                   : 'The following issues were found with these punches. Please review before approving.'
                 }
               </DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {approvalWarning && (
               <div className="space-y-3">
                 {/* Flag type summary */}
@@ -589,7 +594,8 @@ export default function PayrollReview() {
                 )}
               </div>
             )}
-            <DialogFooter className="flex gap-2">
+            </AppDialogBody>
+            <AppDialogFooter className="flex gap-2">
               <Button variant="outline" onClick={() => setApprovalWarning(null)}>
                 {approvalWarning?.type === 'all' ? 'Cancel' : 'Close'}
               </Button>
@@ -625,14 +631,14 @@ export default function PayrollReview() {
                   Approve Clean Shifts Only
                 </Button>
               )}
-            </DialogFooter>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
 
         {/* Delete Shift Confirmation Dialog */}
         <Dialog open={!!deleteConfirmation} onOpenChange={() => setDeleteConfirmation(null)}>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2 text-destructive">
                 <Trash2 className="h-5 w-5" />
                 Delete Shift
@@ -640,7 +646,8 @@ export default function PayrollReview() {
               <DialogDescription>
                 Are you sure you want to delete this entire shift? This will remove all clock-in, clock-out, and break records for this day. This action cannot be undone.
               </DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {deleteConfirmation && (
               <div className="py-2">
                 <p className="text-sm text-muted-foreground">
@@ -653,7 +660,8 @@ export default function PayrollReview() {
                 </p>
               </div>
             )}
-            <DialogFooter className="flex gap-2">
+            </AppDialogBody>
+            <AppDialogFooter className="flex gap-2">
               <Button variant="outline" onClick={() => setDeleteConfirmation(null)}>
                 Cancel
               </Button>
@@ -663,8 +671,8 @@ export default function PayrollReview() {
               >
                 Delete Shift
               </Button>
-            </DialogFooter>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </div>
     </DuoPage>

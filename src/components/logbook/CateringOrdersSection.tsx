@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useLocation } from "@/hooks/useLocation";
 import { toast } from "sonner";
@@ -40,7 +41,7 @@ interface CateringOrdersSectionProps {
 
 export function CateringOrdersSection({ showHeader: _showHeader = true, externalUploadOpen, onExternalUploadChange, searchQuery = "" }: CateringOrdersSectionProps) {
   const { currentLocation } = useLocation();
-  const { getTodayInTimezone, timezone } = useLocationTimezone();
+  const { getTodayInTimezone, getDateInTimezone, timezone, timezoneLoading } = useLocationTimezone();
   const { isAdmin, isManager, isShiftManager, isGeneralManager } = useUserRole();
   const [orders, setOrders] = useState<CateringOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,7 +249,7 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
   // Group orders by pickup date for pending, by completed_at date for completed
   const ordersByDate = orders.reduce((acc, order) => {
     const dateKey = order.status === "completed" && order.completed_at 
-      ? format(new Date(order.completed_at), 'yyyy-MM-dd')
+      ? getDateInTimezone(new Date(order.completed_at))
       : order.pickup_date;
     if (!acc[dateKey]) acc[dateKey] = [];
     acc[dateKey].push(order);
@@ -321,6 +322,7 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
                         onDelete={() => handleDelete(order.id)}
                         canComplete={canComplete}
                         canDelete={isAdmin}
+                        timezone={timezoneLoading ? null : timezone}
                       />
                     ))}
                 </div>
@@ -332,10 +334,11 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
 
       {/* Upload Dialog */}
       <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>Upload Catering Order</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               Upload a PDF or screenshot of the catering order. AI will automatically extract the details.
@@ -353,18 +356,20 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
               </div>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* Order Details Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ChefHat className="h-5 w-5" />
               Catering Order
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {selectedOrder && (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -481,7 +486,8 @@ export function CateringOrdersSection({ showHeader: _showHeader = true, external
               </div>
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

@@ -3,14 +3,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Flag } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -149,8 +143,8 @@ export function SandboxFlagButton({
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Flag className="h-4 w-4 text-amber-500" fill="currentColor" />
               Sandbox flag {itemName ? `— ${itemName}` : ""}
@@ -158,7 +152,8 @@ export function SandboxFlagButton({
             <DialogDescription>
               Sticky note for this item in this sandbox count. Owner-only.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-3">
             <div>
@@ -186,8 +181,8 @@ export function SandboxFlagButton({
               />
             </div>
           </div>
-
-          <DialogFooter className="gap-2">
+          </AppDialogBody>
+          <AppDialogFooter className="gap-2">
             {flagged && (
               <Button
                 variant="ghost"
@@ -204,8 +199,8 @@ export function SandboxFlagButton({
             <Button onClick={() => upsertMut.mutate()} disabled={upsertMut.isPending}>
               {upsertMut.isPending ? "Saving..." : flagged ? "Update" : "Flag item"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

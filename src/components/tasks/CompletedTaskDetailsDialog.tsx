@@ -1,9 +1,10 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Check, Camera, Clock, User } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { format } from "date-fns";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface CompletedTaskDetailsDialogProps {
   open: boolean;
@@ -13,6 +14,7 @@ interface CompletedTaskDetailsDialogProps {
 
 /** Header + body of a completed task. Shared by the dialog and the Duo docked pane. */
 export function CompletedTaskContent({ task, enabled = true, dock = false }: { task: any; enabled?: boolean; dock?: boolean }) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   // Fetch subtasks with completion details
   const { data: subtasks = [] } = useQuery({
     queryKey: ["completed-task-subtasks", task?.id],
@@ -69,7 +71,7 @@ export function CompletedTaskContent({ task, enabled = true, dock = false }: { t
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Clock className="h-4 w-4" />
               <span>
-                Completed {format(new Date(task.completed_at), "MMM d, yyyy 'at' h:mm a")}
+                Completed {formatStore(task.completed_at, "MMM d, yyyy 'at' h:mm a")}
               </span>
             </div>
           )}
@@ -128,7 +130,7 @@ export function CompletedTaskContent({ task, enabled = true, dock = false }: { t
                               {subtask.completed_by_profile && (
                                 <p className="text-xs text-muted-foreground mt-1">
                                   by {subtask.completed_by_profile.full_name} ·{" "}
-                                  {format(new Date(subtask.completed_at), "h:mm a")}
+                                  {formatStore(subtask.completed_at, "h:mm a")}
                                 </p>
                               )}
                             </div>
@@ -156,7 +158,7 @@ export function CompletedTaskContent({ task, enabled = true, dock = false }: { t
                             {subtask.completed_at && subtask.completed_by_profile && (
                               <p className="text-xs text-muted-foreground">
                                 by {subtask.completed_by_profile.full_name} ·{" "}
-                                {format(new Date(subtask.completed_at), "h:mm a")}
+                                {formatStore(subtask.completed_at, "h:mm a")}
                               </p>
                             )}
                           </div>
@@ -181,9 +183,11 @@ export function CompletedTaskDetailsDialog({
   if (!task) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-md max-h-[80vh] overflow-y-auto">
+      <AppDialogContent className="max-w-md">
+        <AppDialogBody>
         <CompletedTaskContent task={task} enabled={open} />
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

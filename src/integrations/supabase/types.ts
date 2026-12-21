@@ -9755,6 +9755,7 @@ export type Database = {
           time_off_cutoff_enabled: boolean
           time_off_cutoff_time: string
           timezone: string
+          tip_pooling_enabled: boolean
           updated_at: string
         }
         ComputedFields: never
@@ -9800,6 +9801,7 @@ export type Database = {
           time_off_cutoff_enabled?: boolean
           time_off_cutoff_time?: string
           timezone?: string
+          tip_pooling_enabled?: boolean
           updated_at?: string
         }
         Update: {
@@ -9844,6 +9846,7 @@ export type Database = {
           time_off_cutoff_enabled?: boolean
           time_off_cutoff_time?: string
           timezone?: string
+          tip_pooling_enabled?: boolean
           updated_at?: string
         }
         Relationships: [
@@ -10310,6 +10313,82 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "logbook_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logbook_template_categories: {
+        Row: {
+          alert_enabled: boolean
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          name: string
+          push_notification_enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_enabled?: boolean
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name: string
+          push_notification_enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          alert_enabled?: boolean
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name?: string
+          push_notification_enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      logbook_template_fields: {
+        Row: {
+          created_at: string
+          display_order: number
+          field_name: string
+          field_type: string
+          id: string
+          is_required: boolean
+          options: Json | null
+          template_category_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          field_name: string
+          field_type: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          template_category_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          field_name?: string
+          field_type?: string
+          id?: string
+          is_required?: boolean
+          options?: Json | null
+          template_category_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logbook_template_fields_template_category_id_fkey"
+            columns: ["template_category_id"]
+            isOneToOne: false
+            referencedRelation: "logbook_template_categories"
             referencedColumns: ["id"]
           },
         ]
@@ -11461,6 +11540,46 @@ export type Database = {
             referencedColumns: ["pack_config_id"]
           },
         ]
+      }
+      paid_time_off_overrides: {
+        Row: {
+          action: string
+          created_at: string
+          employee_id: string
+          id: string
+          ineligible_dates: string[]
+          location_id: string | null
+          on_behalf: boolean
+          overridden_by: string
+          reason: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          employee_id: string
+          id?: string
+          ineligible_dates?: string[]
+          location_id?: string | null
+          on_behalf?: boolean
+          overridden_by: string
+          reason: string
+          request_id: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          employee_id?: string
+          id?: string
+          ineligible_dates?: string[]
+          location_id?: string | null
+          on_behalf?: boolean
+          overridden_by?: string
+          reason?: string
+          request_id?: string
+        }
+        Relationships: []
       }
       pay_periods: {
         Row: {
@@ -15216,7 +15335,10 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -15234,7 +15356,10 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title: string
           video_url?: string | null
@@ -15251,7 +15376,10 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title?: string
           video_url?: string | null
@@ -16234,6 +16362,65 @@ export type Database = {
           },
         ]
       }
+      time_off_request_decisions: {
+        Row: {
+          action: string
+          decided_as_role: string | null
+          decided_at: string
+          decided_by: string | null
+          decision_location_id: string | null
+          from_status: string | null
+          id: string
+          request_id: string
+          to_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          decided_as_role?: string | null
+          decided_at?: string
+          decided_by?: string | null
+          decision_location_id?: string | null
+          from_status?: string | null
+          id?: string
+          request_id: string
+          to_status?: string | null
+        }
+        Update: {
+          action?: string
+          decided_as_role?: string | null
+          decided_at?: string
+          decided_by?: string | null
+          decision_location_id?: string | null
+          from_status?: string | null
+          id?: string
+          request_id?: string
+          to_status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "time_off_request_decisions_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "time_off_request_decisions_decision_location_id_fkey"
+            columns: ["decision_location_id"]
+            isOneToOne: false
+            referencedRelation: "locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "time_off_request_decisions_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "availability_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       time_punch_history: {
         Row: {
           action: string
@@ -17094,6 +17281,34 @@ export type Database = {
           user_id: string
         }
         Update: {
+          created_at?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles_backup_20261214: {
+        Row: {
+          backed_up_at: string
+          created_at: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          backed_up_at?: string
+          created_at?: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          backed_up_at?: string
           created_at?: string | null
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -18536,6 +18751,27 @@ export type Database = {
       _osc_caller_ok: { Args: { _location_id: string }; Returns: boolean }
       _pace_hour: { Args: { _e: Json }; Returns: number }
       _pace_num: { Args: { _v: Json }; Returns: number }
+      _paid_time_off_can_override: {
+        Args: { _actor: string; _location_id: string }
+        Returns: boolean
+      }
+      _paid_time_off_date_eligible: {
+        Args: { _d: string; _location_id: string; _user_id: string }
+        Returns: boolean
+      }
+      _paid_time_off_published_shift_dates: {
+        Args: {
+          _from: string
+          _location_id: string
+          _to: string
+          _user_id: string
+        }
+        Returns: string[]
+      }
+      _pay_period_bounds: {
+        Args: { _anchor: string; _d: string; _type: string }
+        Returns: Record<string, unknown>
+      }
       _pay_period_open_issues:
         | {
             Args: { _end: string; _start: string; _user: string }
@@ -18805,6 +19041,22 @@ export type Database = {
           source: string
         }[]
       }
+      _store_pay_period: {
+        Args: { _d: string; _location_id: string }
+        Returns: Record<string, unknown>
+      }
+      _system_alert_in_location_scope: {
+        Args: { _location_ids: string[] }
+        Returns: boolean
+      }
+      _system_alert_in_role_scope: {
+        Args: { _min_role: string }
+        Returns: boolean
+      }
+      _system_alert_is_live: {
+        Args: { _scheduled_for: string; _status: string }
+        Returns: boolean
+      }
       _tablet_mode_can_manage: {
         Args: { _location_id: string; _uid: string }
         Returns: boolean
@@ -18906,6 +19158,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      app_role_rank: {
+        Args: { _role: Database["public"]["Enums"]["app_role"] }
+        Returns: number
+      }
       applicant_get_hiring_chat: { Args: { _token: string }; Returns: Json }
       applicant_send_hiring_message: {
         Args: { _content: string; _token: string }
@@ -18997,6 +19253,26 @@ export type Database = {
         Args: { p_location_id: string; p_user_id: string }
         Returns: undefined
       }
+      availability_approval_role_rank: {
+        Args: { _role: Database["public"]["Enums"]["app_role"] }
+        Returns: number
+      }
+      availability_highest_role_rank: {
+        Args: { _user_id: string }
+        Returns: number
+      }
+      availability_review_hint: {
+        Args: { _requester_id: string; _reviewer_id: string }
+        Returns: string
+      }
+      availability_review_permissions: {
+        Args: { _request_ids: string[] }
+        Returns: {
+          can_review: boolean
+          hint: string
+          request_id: string
+        }[]
+      }
       brand_conversion_count: { Args: { _brand_id: string }; Returns: number }
       brand_price_outliers: {
         Args: { _brand_id: string }
@@ -19070,11 +19346,16 @@ export type Database = {
         Args: { _user_id: string }
         Returns: boolean
       }
+      can_review_availability_request: {
+        Args: { _requester_id: string; _reviewer_id: string }
+        Returns: boolean
+      }
       can_see_admin_locations: { Args: { _user_id: string }; Returns: boolean }
       can_view_employee_wage: {
         Args: { _location_id?: string; _target_user_id: string }
         Returns: boolean
       }
+      cancel_shift_offer: { Args: { _offer_id: string }; Returns: undefined }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
       check_weekly_checklist_alerts_sql: {
@@ -19314,6 +19595,18 @@ export type Database = {
         }
       }
       cron_edge_headers: { Args: Record<PropertyKey, never>; Returns: Json }
+      cross_location_shift_flags: {
+        Args: { _end_date: string; _location_id: string; _start_date: string }
+        Returns: {
+          end_time: string
+          is_published: boolean
+          location_name: string
+          paid_hours: number
+          shift_date: string
+          start_time: string
+          user_id: string
+        }[]
+      }
       customer_review_attribution: {
         Args: {
           _anonymous: boolean
@@ -19326,6 +19619,15 @@ export type Database = {
       }
       customer_review_html_escape: { Args: { _text: string }; Returns: string }
       customer_review_public_text: { Args: { _text: string }; Returns: string }
+      decide_time_off_request: {
+        Args: {
+          _decision_location_id?: string
+          _denial_reason?: string
+          _request_id: string
+          _status: string
+        }
+        Returns: undefined
+      }
       decline_labor_rule_proposal: {
         Args: { _note?: string; _proposal_id: string }
         Returns: {
@@ -19623,7 +19925,10 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -20122,6 +20427,16 @@ export type Database = {
           og_shifts: number
           removed: number
           user_id: string
+        }[]
+      }
+      paid_time_off_eligible_dates: {
+        Args: { _from: string; _to: string; _user_id: string }
+        Returns: {
+          eligible_date: string
+          location_id: string
+          location_name: string
+          period_end: string
+          period_start: string
         }[]
       }
       pay_period_open_issues: {
@@ -20724,6 +21039,21 @@ export type Database = {
         Args: { _date?: string; _location_id: string }
         Returns: number
       }
+      submit_paid_time_off_override: {
+        Args: {
+          _end_date: string
+          _end_time: string
+          _hours_requested: number
+          _location_id: string
+          _notes: string
+          _reason: string
+          _start_date: string
+          _start_time: string
+          _time_scope: string
+          _user_id: string
+        }
+        Returns: string
+      }
       submit_schedule_for_approval: {
         Args: { _schedule_id: string }
         Returns: Json
@@ -20770,6 +21100,37 @@ export type Database = {
           task_style: string
           title: string
           write_up_id: string
+        }[]
+      }
+      time_off_request_at_my_stores: {
+        Args: { _request_location_id: string; _requester_id: string }
+        Returns: boolean
+      }
+      time_off_request_overlaps: {
+        Args: { _request_id: string }
+        Returns: {
+          end_time: string
+          kind: string
+          location_id: string
+          location_name: string
+          overlap_date: string
+          request_type: string
+          start_time: string
+          status: string
+        }[]
+      }
+      time_off_request_store_info: {
+        Args: { _request_ids: string[] }
+        Returns: {
+          blackouts: Json
+          decided_action: string
+          decided_at: string
+          decided_by_name: string
+          decision_location_id: string
+          decision_location_name: string
+          request_id: string
+          submitted_location_id: string
+          submitted_location_name: string
         }[]
       }
       toast_push_wage_to_profile: {
@@ -20836,7 +21197,7 @@ export type Database = {
       }
       validate_6_digit_pin: { Args: { p_pin: string }; Returns: string }
       withdraw_availability_request: {
-        Args: { _request_id: string }
+        Args: { _decision_location_id?: string; _request_id: string }
         Returns: undefined
       }
     }

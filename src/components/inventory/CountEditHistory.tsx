@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { format } from "date-fns";
 import { History, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface CountEditHistoryProps {
   countId: string;
@@ -10,6 +10,7 @@ interface CountEditHistoryProps {
 
 
 export default function CountEditHistory({ countId }: CountEditHistoryProps) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const { data: entries, isLoading } = useQuery({
     queryKey: ["count-edit-history", countId],
     queryFn: async () => {
@@ -97,7 +98,7 @@ export default function CountEditHistory({ countId }: CountEditHistoryProps) {
               {" → "}
               <span className="font-mono font-semibold text-emerald-600">{edit.details.new_qty}</span>
               <span className="text-muted-foreground/60 ml-1">
-                {format(new Date(edit.logged_at), "MMM d 'at' h:mm a")}
+                {formatStore(edit.logged_at, "MMM d 'at' h:mm a")}
               </span>
             </p>
           </div>

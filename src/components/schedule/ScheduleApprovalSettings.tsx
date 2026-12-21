@@ -60,7 +60,7 @@ export function ScheduleApprovalSettingsCard({ locationId }: { locationId: strin
         <div className="flex items-center justify-between gap-3">
           <Label htmlFor="sched-approval" className="text-sm font-medium">Require approval before posting</Label>
           {editable ? (
-            <Switch id="sched-approval" checked={s.enabled} disabled={saving} onCheckedChange={(v) => save({ enabled: v })} />
+            <Switch variant="regular" id="sched-approval" checked={s.enabled} disabled={saving} onCheckedChange={(v) => save({ enabled: v })} />
           ) : (
             <span className="text-xs text-muted-foreground">{s.enabled ? "On" : "Off"} · Set by your admin</span>
           )}

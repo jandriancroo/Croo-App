@@ -14,9 +14,10 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface SupportTicket {
   id: string;
@@ -496,7 +497,7 @@ export function SupportChatPanel({ chatAsSlide = false }: { chatAsSlide?: boolea
                     </a>
                   )}
                   <p className="text-[11px] mt-1 text-muted-foreground">
-                    {format(new Date(selectedTicket.created_at), 'h:mm a')}
+                    {formatInViewerTimezone(selectedTicket.created_at, 'h:mm a')}
                   </p>
                 </div>
               </div>
@@ -518,7 +519,7 @@ export function SupportChatPanel({ chatAsSlide = false }: { chatAsSlide?: boolea
                       />
                     )}
                     <p className={`text-[11px] mt-1 ${isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
-                      {format(new Date(msg.created_at), 'h:mm a')}
+                      {formatInViewerTimezone(msg.created_at, 'h:mm a')}
                     </p>
                   </div>
                 );
@@ -724,7 +725,7 @@ export function SupportChatPanel({ chatAsSlide = false }: { chatAsSlide?: boolea
                   {selectedTicket.occurrence_time && (
                     <span className="flex items-center gap-1 text-muted-foreground">
                       <Clock className="h-3 w-3" />
-                      {format(new Date(selectedTicket.occurrence_time), 'MMM d, h:mm a')}
+                      {formatInViewerTimezone(selectedTicket.occurrence_time, 'MMM d, h:mm a')}
                     </span>
                   )}
                 </div>
@@ -777,7 +778,7 @@ export function SupportChatPanel({ chatAsSlide = false }: { chatAsSlide?: boolea
                         />
                       )}
                       <p className={`text-xs mt-1 ${isOwnMessage ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
-                        {format(new Date(msg.created_at), 'h:mm a')}
+                        {formatInViewerTimezone(msg.created_at, 'h:mm a')}
                       </p>
                     </div>
                   );

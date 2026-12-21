@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import { splitAfterStoreChange, splitError, type SplitRow } from '@/lib/salarySplit';
@@ -58,8 +59,8 @@ export function SalaryStoreChangeDialog(props: SalaryStoreChangeDialogProps) {
   const title = mustRedivide ? 'Update salary split' : `Add ${list(added.map(storeName))} to the salary split?`;
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onCancel(); }}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {personName} is on salary ({money(Number(salary.weekly_salary))}/week).{' '}
@@ -68,7 +69,8 @@ export function SalaryStoreChangeDialog(props: SalaryStoreChangeDialogProps) {
               : `${list(added.map(storeName))} ${added.length === 1 ? 'is' : 'are'} being added to their profile.`}
             {' '}Days before {changeDate} keep what was booked.
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         {canManage ? (
           <div className="py-2 space-y-2">
             {keptStores.length === 0 ? (
@@ -83,7 +85,8 @@ export function SalaryStoreChangeDialog(props: SalaryStoreChangeDialogProps) {
             An admin needs to update the salary split. Until then the salary keeps booking the way it does now.
           </p>
         )}
-        <DialogFooter className="gap-2">
+        </AppDialogBody>
+        <AppDialogFooter className="gap-2">
           <Button variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
           {!canManage ? (
             <Button onClick={() => onDecide({ kind: 'keep' })} disabled={busy}>Save profile</Button>
@@ -97,8 +100,8 @@ export function SalaryStoreChangeDialog(props: SalaryStoreChangeDialogProps) {
               )}
             </>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

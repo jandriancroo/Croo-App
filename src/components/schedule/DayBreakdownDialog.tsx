@@ -1,4 +1,5 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, subWeeks } from "date-fns";
@@ -407,8 +408,8 @@ export function DayBreakdownDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-6xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-6xl">
+        <AppDialogHeader>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <DialogTitle className="text-xl">
@@ -423,7 +424,8 @@ export function DayBreakdownDialog({
               Print / PDF
             </Button>
           </div>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {dayShifts.length === 0 ? (
           <div className="space-y-4">
@@ -844,7 +846,8 @@ export function DayBreakdownDialog({
             </div>
           </div>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

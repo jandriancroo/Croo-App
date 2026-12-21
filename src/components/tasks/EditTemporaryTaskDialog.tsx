@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
 import { DayToggleRow } from "@/components/ui/day-toggle-row";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -376,8 +377,8 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-lg">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {taskStyle === "alarm" ? (
               <AlarmClock className="h-5 w-5" />
@@ -388,7 +389,8 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
             )}
             Edit {taskStyle === "alarm" ? "Alarm" : taskStyle === "team" ? "Team" : "Standard"} Task
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4 py-4">
           {/* Title */}
@@ -795,16 +797,16 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
             </div>
           )}
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting}>
             {isSubmitting ? "Saving..." : "Save Changes"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

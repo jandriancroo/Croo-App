@@ -14,7 +14,8 @@ import { useSchedulePreferences } from "@/hooks/useSchedulePreferences";
 import { invalidatePunchViews } from '@/lib/punchEditGuard';
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Clock, CalendarPlus, LayoutGrid, FileDown, Plus, Settings, Calendar, Copy, Trash2, Wrench, ChevronDown, AlertTriangle, Sparkles, History, Minimize2, Maximize2, Printer } from "lucide-react";
+import { Clock, CalendarPlus, LayoutGrid, FileDown, Plus, Settings, Calendar, Copy, Trash2, Wrench, ChevronDown, AlertTriangle, History, Minimize2, Maximize2, Printer } from "lucide-react";
+import { TheoOrbIcon } from "@/components/dock/TheoOrbIcon";
 import { shareSchedulePdf } from "@/utils/shareSchedulePdf";
 import { exportScheduleToPrint } from "@/utils/exportSchedulePrint";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,8 @@ import { Switch } from "@/components/ui/switch";
 import { ScheduleActionInfo, SCHEDULE_ACTION_INFO } from "@/components/schedule/ScheduleActionInfo";
 import { copyConfirmText } from "@/lib/scheduleCopy";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -37,6 +39,8 @@ import { EventRow } from "@/components/schedule/EventRow";
 import { EmployeeRow, rowIdSuffix, stripRowIdSuffix } from "@/components/schedule/EmployeeRow";
 const EditShiftDialog = lazyWithRetry(() => import("@/components/schedule/EditShiftDialog").then(m => ({ default: m.EditShiftDialog })));
 import { ConflictWarningDialog } from "@/components/schedule/ConflictWarningDialog";
+import { CrossLocationFlagsContext } from "@/components/schedule/CrossLocationFlag";
+import { useCrossLocationFlags, crossLocationConflicts } from "@/hooks/useCrossLocationFlags";
 import { MobileScheduleView } from "@/components/schedule/MobileScheduleView";
 const MobileShiftDialog = lazyWithRetry(() => import("@/components/schedule/MobileShiftDialog").then(m => ({ default: m.MobileShiftDialog })));
 import { LaborTotals } from "@/components/schedule/LaborTotals";
@@ -70,6 +74,13 @@ export default function Schedule() {
   const isMobile = phoneLayout;
 
   const data = useScheduleData();
+  // Cross-store flags for the viewed week (server function cross_location_shift_flags, 0158).
+  const crossLocationFlags = useCrossLocationFlags(
+    data.currentLocation?.id,
+    format(data.weekDays[0], "yyyy-MM-dd"),
+    format(data.weekDays[data.weekDays.length - 1], "yyyy-MM-dd"),
+    !isMobile,
+  );
   const {
     currentWeekStart, setCurrentWeekStart, weekDays, holidays, blackoutDates, locationSettings,
     isPublishing, currentUserId, scheduleId, isPublished, publishedSnapshot, shifts, lastWeekShifts,
@@ -278,7 +289,7 @@ export default function Schedule() {
 
     // Template drags carry the template's times; moving a shift carries the shift's own.
     const draggedShift = active.data.current?.isTemplate ? active.data.current?.template : active.data.current;
-    const detectedConflicts = checkForConflicts(userId, dayIndex, shiftDate, draggedShift);
+    const detectedConflicts = withCrossLocationConflicts(checkForConflicts(userId, dayIndex, shiftDate, draggedShift), userId, shiftDate, draggedShift);
     if (detectedConflicts.length > 0) {
       setPendingShiftData({ type: active.data.current?.isTemplate ? "template" : "move", active, userId, dayIndex, shiftDate });
       setConflicts(detectedConflicts);
@@ -294,6 +305,13 @@ export default function Schedule() {
     }
   };
 
+  // Cross-store overlap warning: same warn-only dialog as time off, for published or pending shifts at another store.
+  const withCrossLocationConflicts = (detected: any[], userId: string, shiftDate: string, times: any) => {
+    const name = profiles.find((p: any) => p.id === userId)?.full_name ?? "";
+    const t = times?.isTemplate || times?.template ? (times.template ?? times) : times;
+    return [...detected, ...crossLocationConflicts(crossLocationFlags, userId, [shiftDate], t, name)];
+  };
+
   const handleConflictConfirm = async () => {
     if (!pendingShiftData) return;
     setConflictDialogOpen(false);
@@ -303,6 +321,16 @@ export default function Schedule() {
   };
 
   const onSmartTap = async (userId: string, dayIndex: number, shiftDate: string, template: any, stationId?: string | null) => {
+    // Cross-store check BEFORE saving: handleSmartTap saves right away when there is no time-off conflict.
+    const crossConflicts = withCrossLocationConflicts([], userId, shiftDate, template);
+    if (crossConflicts.length > 0) {
+      const timeOffConflicts = checkForConflicts(userId, dayIndex, shiftDate, template);
+      const fakeActive = { data: { current: { isTemplate: true, template, stationId: stationId ?? null } }, isTemplate: true, template };
+      setPendingShiftData({ type: "template", active: fakeActive, userId, dayIndex, shiftDate });
+      setConflicts([...timeOffConflicts, ...crossConflicts]);
+      setConflictDialogOpen(true);
+      return;
+    }
     const result = await handleSmartTap(userId, dayIndex, shiftDate, template, stationId);
     if (!result) return;
     if (result.type === 'conflict') {
@@ -356,7 +384,7 @@ export default function Schedule() {
     if (!duo.isOpen || isMobile || !canEditSchedule) return;
     const list: import('@/lib/duoPageActions').DuoPageAction[] = [];
     // Full grid: New Shift = tap a cell (Smart Tap), Punch lives on the phone day view, so neither is here.
-    list.push({ label: 'Croo AI', icon: Sparkles, run: () => setAutoScheduleOpen(true) });
+    list.push({ label: 'Build with Theo', icon: TheoOrbIcon, run: () => setAutoScheduleOpen(true) });
     list.push({ label: 'Share PDF', icon: FileDown, run: () => handleSharePdfRef.current?.(), disabled: !isPublished });
     list.push({ label: 'View Availability', icon: Calendar, run: () => navigate('/availability') });
     list.push({ label: 'Copy to Future Week', icon: Copy, run: () => setCopyScheduleDialogOpen(true), disabled: !scheduleId, info: SCHEDULE_ACTION_INFO.copy });
@@ -370,6 +398,7 @@ export default function Schedule() {
 
 
   return (
+    <CrossLocationFlagsContext.Provider value={crossLocationFlags}>
     <Layout>
     <DuoPage>
       {isMobile ? (
@@ -455,7 +484,7 @@ export default function Schedule() {
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button size="icon-sm" variant="outline" className=""><Wrench className="h-4 w-4" /></Button>
+                      <Button size="icon-sm" variant="outline" className="h-[46px] w-[46px] rounded-lg border border-border"><Wrench className="h-4 w-4" /></Button>
                     </DropdownMenuTrigger>
 
                     <DropdownMenuContent align="end" className="bg-background z-[60]">
@@ -502,12 +531,12 @@ export default function Schedule() {
                     </DropdownMenuContent>
                   </DropdownMenu>
 
-                  <Button size="xs" variant="outline" onClick={() => setHistoryOpen(true)} className="gap-1.5 px-2.5" disabled={!scheduleId}>
+                  <Button size="xs" variant="outline" onClick={() => setHistoryOpen(true)} className="h-[46px] rounded-lg border border-border gap-1.5 px-2.5" disabled={!scheduleId}>
                     <History className="h-4 w-4" /><span className="hidden lg:inline">History</span>
                   </Button>
 
-                  <Button size="xs" variant="outline" onClick={() => setAutoScheduleOpen(true)} className="gap-1.5 px-2.5">
-                    <Sparkles className="h-4 w-4" /><span className="hidden lg:inline">Croo AI</span>
+                  <Button size="xs" variant="outline" onClick={() => setAutoScheduleOpen(true)} className="h-[46px] rounded-lg border border-border gap-1.5 px-2.5">
+                    <TheoOrbIcon size={16} className="text-current" /><span className="hidden lg:inline">Build with Theo</span>
                   </Button>
 
 
@@ -966,11 +995,12 @@ export default function Schedule() {
 
         {canEditSchedule && (
           <Dialog open={copyScheduleDialogOpen} onOpenChange={setCopyScheduleDialogOpen}>
-            <DialogContent>
-              <DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader>
                 <DialogTitle>Copy Schedule to Future Week</DialogTitle>
                 <DialogDescription>Copy all shifts from this week to a future week. The schedule will remain unpublished.</DialogDescription>
-              </DialogHeader>
+              </AppDialogHeader>
+              <AppDialogBody>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
                   <Label htmlFor="weeks">Weeks from now</Label>
@@ -978,11 +1008,12 @@ export default function Schedule() {
                   <p className="text-sm text-muted-foreground">Target week: {format(addWeeks(currentWeekStart, weeksToAdd), "MMM d, yyyy")} - {format(endOfWeek(addWeeks(currentWeekStart, weeksToAdd), { weekStartsOn: 1 }), "MMM d, yyyy")}</p>
                 </div>
               </div>
-              <DialogFooter>
+              </AppDialogBody>
+              <AppDialogFooter>
                 <Button variant="outline" onClick={() => setCopyScheduleDialogOpen(false)}>Cancel</Button>
                 <Button disabled={isCopying} onClick={() => { void runCopy(weeksToAdd); }}>{isCopying ? 'Copying…' : 'Copy Schedule'}</Button>
-              </DialogFooter>
-            </DialogContent>
+              </AppDialogFooter>
+            </AppDialogContent>
           </Dialog>
         )}
 
@@ -1065,5 +1096,6 @@ export default function Schedule() {
       />
     </DuoPage>
     </Layout>
+    </CrossLocationFlagsContext.Provider>
   );
 }

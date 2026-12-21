@@ -1,19 +1,15 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { highestRole } from '../../../supabase/functions/_shared/appRoles';
+import { setUserRole } from '../../../supabase/functions/_shared/userRoleWrite';
 
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Shield, Plus, Trash2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface OrganizationMembersSectionProps {
@@ -144,18 +140,18 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
       }
 
       // 3. Update their app role to org_admin if not already higher
-      const { data: currentRole } = await supabase
+      // Highest role (was .single(), which errors when someone has 2 rows and silently skipped the upgrade),
+      // then the one safe role write (checks a row really changed).
+      const { data: roleRows, error: roleReadError } = await supabase
         .from('user_roles')
         .select('role')
-        .eq('user_id', selectedUserId)
-        .single();
+        .eq('user_id', selectedUserId);
+      if (roleReadError) throw roleReadError;
+      const currentRole = highestRole((roleRows || []).map((r) => r.role));
 
-      const higherRoles = ['org_admin', 'brand_admin', 'super_admin'];
-      if (currentRole && !higherRoles.includes(currentRole.role)) {
-        await supabase
-          .from('user_roles')
-          .update({ role: 'org_admin' })
-          .eq('user_id', selectedUserId);
+      const higherRoles = ['org_admin', 'fbc', 'brand_admin', 'super_admin'];
+      if (currentRole && !higherRoles.includes(currentRole)) {
+        await setUserRole(supabase, selectedUserId, 'org_admin');
       }
 
       toast.success('Org Admin added — assigned to all locations');
@@ -208,13 +204,14 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
               <Plus className="h-4 w-4" />
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>Add Org Admin</DialogTitle>
               <DialogDescription>
                 Select from existing Admins across this organization's locations. They'll automatically get access to all locations (hidden from schedules by default).
               </DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-4 pt-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Admin</label>
@@ -242,6 +239,9 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
                 </p>
               </div>
 
+            </div>
+            </AppDialogBody>
+            <AppDialogFooter className="sm:flex-col">
               <div className="flex justify-end gap-2 pt-4">
                 <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
                   Cancel
@@ -251,8 +251,8 @@ export function OrganizationMembersSection({ organizationId }: OrganizationMembe
                   Add Org Admin
                 </Button>
               </div>
-            </div>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </div>
       <p className="text-xs text-muted-foreground mb-3">

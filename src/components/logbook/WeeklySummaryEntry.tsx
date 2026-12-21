@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Eye, TrendingUp, TrendingDown, CheckCircle2, Sparkles } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import crooLogo from "@/assets/croo-logo-square.png";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface WeeklySummaryData {
   type: 'weekly_summary';
@@ -27,6 +29,8 @@ interface WeeklySummaryEntryProps {
   mode?: 'card' | 'inline' | 'tags';
   data: WeeklySummaryData;
   createdAt: string;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 const formatCurrency = (value: number) => {
@@ -36,7 +40,7 @@ const formatCurrency = (value: number) => {
   }).format(value);
 };
 
-export function WeeklySummaryEntry({ data, createdAt, mode = 'card' }: WeeklySummaryEntryProps) {
+export function WeeklySummaryEntry({ data, createdAt, mode = 'card', timezone }: WeeklySummaryEntryProps) {
   const [open, setOpen] = useState(false);
 
   const isOverShortPositive = data.total_over_short >= 0;
@@ -140,7 +144,7 @@ export function WeeklySummaryEntry({ data, createdAt, mode = 'card' }: WeeklySum
               </div>
 
               <div className="text-xs text-muted-foreground text-center pt-2 border-t">
-                Generated {format(new Date(data.generated_at), 'MMM d, h:mm a')}
+                Generated {formatInStoreTimezone(data.generated_at, 'MMM d, h:mm a', timezone)}
               </div>
             </div>
           </>);
@@ -218,15 +222,17 @@ export function WeeklySummaryEntry({ data, createdAt, mode = 'card' }: WeeklySum
               Full Details
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <img src={crooLogo} alt="Croo" className="h-5 w-5" />
                 Weekly Summary
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {details}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>}
       </div>
     </div>

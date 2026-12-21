@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { ROLE_OPTIONS as ROLE_OPTIONS_ALL } from '@/hooks/useUserRole';
 import { DayToggleRow } from "@/components/ui/day-toggle-row";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -262,13 +263,14 @@ export function EditTemplateDialog({ open, onOpenChange, template }: EditTemplat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-[calc(100vw-2rem)] sm:max-w-lg max-h-[90vh] overflow-y-auto overflow-x-hidden">
-        <DialogHeader>
+      <AppDialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-lg overflow-x-hidden">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Save className="h-5 w-5" />
             Edit Template
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-4 py-2 min-w-0 w-full">
           {/* Name & Description */}
@@ -559,8 +561,8 @@ export function EditTemplateDialog({ open, onOpenChange, template }: EditTemplat
             </div>
           )}
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -568,8 +570,8 @@ export function EditTemplateDialog({ open, onOpenChange, template }: EditTemplat
             <Save className="h-4 w-4 mr-2" />
             {isSaving ? "Saving..." : "Save Template"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

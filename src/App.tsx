@@ -31,10 +31,13 @@ import { ScrollToTop } from "./components/ScrollToTop";
 import { usePrefetchDashboard } from "@/hooks/usePrefetchDashboard";
 import { KioskAutoRestore } from "@/components/KioskAutoRestore";
 import { TabletSessionShell } from "@/components/tablet/TabletSessionShell";
+import { TapSafetyNet } from "@/components/TapSafetyNet";
+import { ClientErrorLogger } from "@/components/ClientErrorLogger";
 
 
 // Critical routes - loaded eagerly (auth flow)
 import Auth from "./pages/Auth";
+import { armPunchExitFadeIn, isPunchExitFadePending } from "@/lib/punchExitFade";
 
 // Lazy-loaded dashboard (optimized for faster initial page load)
 const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"));
@@ -140,6 +143,7 @@ const ForceReloadHandler = () => {
 };
 
 // Wrapper to show splash screen during initial auth loading
+
 const AppWithSplash = () => {
   const { loading, user } = useAuth();
   const { currentLocation } = useAppLocation();
@@ -147,7 +151,13 @@ const AppWithSplash = () => {
   const skipSplash =
     typeof window !== "undefined" &&
     (window.location.pathname.startsWith("/r/") || window.location.pathname === "/" || window.location.pathname === "/review");
-  const [showSplash, setShowSplash] = useState(!skipSplash);
+  // Returning to the punch clock from a shared-tablet session: start black, no hopping logo.
+  const [punchExitFade] = useState(() => isPunchExitFadePending());
+  const [showSplash, setShowSplash] = useState(!skipSplash && !punchExitFade);
+
+  useEffect(() => {
+    if (punchExitFade) armPunchExitFadeIn();
+  }, [punchExitFade]);
 
   const [splashComplete, setSplashComplete] = useState(false);
 
@@ -175,6 +185,8 @@ const AppWithSplash = () => {
       <PushNavigationHandler />
       <KioskAutoRestore />
       <TabletSessionShell />
+      <TapSafetyNet />
+      <ClientErrorLogger />
       {showSplash && <AppSplashScreen onComplete={handleSplashComplete} />}
       <AppContent />
       

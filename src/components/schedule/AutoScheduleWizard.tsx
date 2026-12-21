@@ -19,6 +19,13 @@ import { format, startOfWeek, subWeeks, addDays } from "date-fns";
 import { parseDateStringInTimezone, formatDateTimeInTimezone } from "@/utils/timezoneUtils";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import {
+  useAvailabilityReviewPermissions,
+  canReviewRequest,
+  reviewHint,
+  reviewChainErrorMessage,
+} from "@/lib/availabilityReviewChain";
+import { TheoOrbIcon } from "@/components/dock/TheoOrbIcon";
+import {
   Sparkles,
   Calendar,
   Clock,
@@ -134,6 +141,8 @@ export function AutoScheduleWizard({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [templates, setTemplates] = useState<WeekTemplate[]>([]);
   const [pendingRequests, setPendingRequests] = useState<AvailabilityRequest[]>([]);
+  // Approval chain (0155): which pending requests the signed-in user may approve/deny, per the server rule.
+  const reviewPermissions = useAvailabilityReviewPermissions(pendingRequests.map((r) => r.id), true);
   const [approvedRequests, setApprovedRequests] = useState<AvailabilityRequest[]>([]);
   const [unfilledShifts, setUnfilledShifts] = useState<UnfilledShift[]>([]);
   const [generatedShifts, setGeneratedShifts] = useState<GeneratedShift[]>([]);
@@ -253,7 +262,7 @@ export function AutoScheduleWizard({
       toast.success("Request approved");
     } catch (error) {
       console.error("Error approving request:", error);
-      toast.error("Failed to approve request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to approve request");
     }
   };
 
@@ -277,7 +286,7 @@ export function AutoScheduleWizard({
       toast.success("Request denied");
     } catch (error) {
       console.error("Error denying request:", error);
-      toast.error("Failed to deny request");
+      toast.error(reviewChainErrorMessage(error) ?? "Failed to deny request");
     }
   };
 
@@ -439,18 +448,18 @@ export function AutoScheduleWizard({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-w-lg max-h-[90dvh] flex flex-col overflow-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
-            Croo AI Auto Schedule
+            <TheoOrbIcon size={20} className="text-primary" />
+            Build with Theo
             <Badge variant="secondary" className="ml-2">
               Step {step} of 4
             </Badge>
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-hidden">
+        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2 py-2">
           {/* Step 1: Choose Source */}
           {step === 1 && (
             <div className="space-y-4">
@@ -577,6 +586,7 @@ export function AutoScheduleWizard({
                                     </div>
                                   </div>
                                 </div>
+                                {canReviewRequest(reviewPermissions, request.id) ? (
                                 <div className="flex gap-1 flex-shrink-0">
                                   <Button size="icon-sm"
                                     variant="ghost"
@@ -593,6 +603,11 @@ export function AutoScheduleWizard({
                                     <X className="h-4 w-4" />
                                   </Button>
                                 </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground text-right flex-shrink-0 max-w-[120px]">
+                                    {reviewHint(reviewPermissions, request.id) || "You can't approve or deny this request"}
+                                  </span>
+                                )}
                               </div>
                             </Card>
                           ))}

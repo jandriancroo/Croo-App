@@ -8,7 +8,8 @@ import { useScheduleLaborRules } from "@/hooks/useScheduleLaborRules";
 import { laborCheckIssues } from "./laborCheckIssues";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { approvalErrorText, needsApprovalReason, type useScheduleApproval } from "@/hooks/useScheduleApproval";
 
 type Approval = ReturnType<typeof useScheduleApproval>;
@@ -44,18 +45,20 @@ export function ScheduleApprovalBanner({ approval, isPublished, onChanged }: { a
         </div>
         <ApproverIssues issues={laborCheckIssues(lc, { people: true, dailyOt: rules?.daily_overtime_threshold })} />
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent>
-            <DialogHeader>
+          <AppDialogContent>
+            <AppDialogHeader>
               <DialogTitle>Send back with changes</DialogTitle>
               <DialogDescription>Tell {approval.requesterName ?? "the manager"} what to change. They'll get a task and a notification.</DialogDescription>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <Textarea value={msg} onChange={(e) => setMsg(e.target.value.slice(0, 500))} rows={4} placeholder="e.g. Cut one closer on Tuesday" />
             <p className="text-right text-xs text-muted-foreground">{msg.length}/500</p>
-            <DialogFooter>
+            </AppDialogBody>
+            <AppDialogFooter>
               <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
               <Button disabled={!msg.trim() || approval.busy} onClick={async () => { if (await act(() => approval.sendBack(msg.trim()), "Sent back.")) setOpen(false); }}>Send back</Button>
-            </DialogFooter>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </div>
     );

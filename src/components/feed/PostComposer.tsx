@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDuo } from '@/hooks/useDuo';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -162,7 +163,8 @@ export function PostComposer({
     <>
       <Sheet open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
         <SheetContent side={duo.isDuo ? 'right' : 'bottom'} className={duo.isDuo ? 'duo-slide p-0 flex flex-col' : 'h-[90vh] rounded-t-2xl p-0 flex flex-col'}>
-          <SheetHeader className="px-4 pt-4 pb-2 shrink-0 flex-row items-center justify-between">
+          {/* pr-14 (not Duo): leaves room for the sheet close X (right-4, h-8 w-8) so it no longer sits on the Post button. */}
+          <SheetHeader className={`pt-4 pb-2 pl-4 shrink-0 flex-row items-center justify-between ${duo.isDuo ? 'pr-4' : 'pr-14'}`}>
             <SheetTitle>{isAnnouncement ? 'New announcement' : 'New post'}</SheetTitle>
             {!duo.isDuo && (
               <Button size="sm" onClick={handleSubmit} disabled={!canSubmit}>
@@ -381,19 +383,21 @@ export function PostComposer({
       </Sheet>
 
       <Dialog open={badgeDialogOpen} onOpenChange={setBadgeDialogOpen}>
-        <DialogContent className="duo-popup max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="duo-popup max-w-sm">
+          <AppDialogHeader>
             <DialogTitle>New badge</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-2 py-2">
             <Label htmlFor="badge-label">Label</Label>
             <Input id="badge-label" value={newBadgeLabel} onChange={e => setNewBadgeLabel(e.target.value)} placeholder="e.g. Training" maxLength={40} />
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={() => setBadgeDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleCreateBadge} disabled={!newBadgeLabel.trim()}>Create</Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

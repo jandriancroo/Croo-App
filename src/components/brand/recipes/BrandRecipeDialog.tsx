@@ -299,7 +299,7 @@ const BrandRecipeDialog = ({ open, onOpenChange, brandId, blueprintId }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg p-0 gap-0 max-h-[90vh] flex flex-col overflow-hidden">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] max-w-lg p-0 gap-0 flex flex-col overflow-hidden">
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-border space-y-1 text-left">
           <div className="flex items-center gap-2 pr-8">
             <DialogTitle className="text-lg">{isNew ? "New brand recipe" : `Edit ${categoryTitle}`}</DialogTitle>

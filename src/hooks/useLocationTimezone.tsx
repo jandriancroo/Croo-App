@@ -10,6 +10,7 @@ import {
   toISOStringInTimezone,
   formatTimeDisplay,
   formatDateTimeDisplay,
+  formatInStoreTimezone,
   getTimezoneOffset,
   getBusinessDateInTimezone as getBusinessDateInTz,
   getBusinessDayRangeInTimezone as getBusinessDayRangeInTz,
@@ -76,8 +77,11 @@ export const useLocationTimezone = (locationIdOverride?: string) => {
     toISO: (dateStr: string, timeStr: string) => toISOStringInTimezone(dateStr, timeStr, timezone),
     formatTime: (timestamp: string | Date) => formatTimeDisplay(timestamp, timezone),
     formatDateTime: (timestamp: string | Date) => formatDateTimeDisplay(timestamp, timezone),
+    // date-fns pattern in store time; viewer zone until the store zone has loaded
+    formatStore: (timestamp: string | Date, pattern: string) =>
+      formatInStoreTimezone(timestamp, pattern, timezoneLoading ? null : timezone),
     getOffset: () => getTimezoneOffset(timezone),
-  }), [timezone, closeTime]);
+  }), [timezone, closeTime, timezoneLoading]);
 
   return {
     timezone,

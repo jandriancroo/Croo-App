@@ -99,6 +99,21 @@
   </head>
 
   <body>
+    <script>
+      // Shared tablet mode exit: if we just left an employee session for the punch clock, paint
+      // black straight away and cover the page so the loading logo never flashes.
+      (function () {
+        try {
+          if (!sessionStorage.getItem('croohq_punch_exit_fade_v1')) return;
+          document.documentElement.style.backgroundColor = '#000';
+          var c = document.createElement('div');
+          c.id = 'croohq-punch-exit-cover';
+          c.setAttribute('aria-hidden', 'true');
+          c.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;';
+          document.body.appendChild(c);
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"><div id="seo-shell" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
       <!-- Crawler-readable homepage summary; React replaces #root on mount. Mirrors the real homepage's headline, copy and links. -->
       <h1>Your crew’s HQ.</h1>

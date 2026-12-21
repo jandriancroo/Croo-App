@@ -26,6 +26,10 @@ interface ConflictWarningDialogProps {
     status: string;
     startTime?: string | null;
     endTime?: string | null;
+    /** Cross-store double-booking (0158): the same warn-only dialog, naming the other store. */
+    kind?: "cross_location";
+    locationName?: string;
+    isPublished?: boolean;
   }>;
 }
 
@@ -46,7 +50,11 @@ export function ConflictWarningDialog({
           <AlertDialogDescription asChild>
             <div className="space-y-4">
               <p>
-                {conflicts.some((c) => isTemporaryAvailabilityRequest({ request_type: c.requestType }))
+                {conflicts.length > 0 && conflicts.every((c) => c.kind === "cross_location")
+                  ? "This employee is scheduled at another location during this time:"
+                  : conflicts.some((c) => c.kind === "cross_location")
+                  ? "The following employee(s) have time off, or a shift at another location, for this time period:"
+                  : conflicts.some((c) => isTemporaryAvailabilityRequest({ request_type: c.requestType }))
                   ? "The following employee(s) have time off or marked themselves unavailable for this time period:"
                   : "The following employee(s) have time off requests for this time period:"}
               </p>
@@ -57,6 +65,25 @@ export function ConflictWarningDialog({
                     className="p-3 bg-muted rounded-lg border border-destructive/20"
                   >
                     <div className="font-semibold">{conflict.employeeName}</div>
+                    {conflict.kind === "cross_location" ? (
+                    <div className="text-sm space-y-1 mt-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">Location:</span>
+                        <span>{conflict.locationName}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">Date:</span>
+                        <span>{format(parseISO(conflict.date), "MMM d, yyyy")}</span>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-muted-foreground">Time:</span>
+                        <span>{formatTime12h(conflict.startTime || "")} - {formatTime12h(conflict.endTime || "")}</span>
+                        <Badge variant={conflict.isPublished ? "default" : "outline"} className="text-xs">
+                          {conflict.isPublished ? "Published" : "Pending"}
+                        </Badge>
+                      </div>
+                    </div>
+                    ) : (
                     <div className="text-sm space-y-1 mt-1">
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">Date:</span>
@@ -87,6 +114,7 @@ export function ConflictWarningDialog({
                         </Badge>}
                       </div>
                     </div>
+                    )}
                   </div>
                 ))}
               </div>

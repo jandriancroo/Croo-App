@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -597,7 +598,9 @@ export function ApplicantProfile({ applicationId, open, onOpenChange, onStatusCh
         <div className="duo-emp-dock duo-hiring-card flex flex-col">{inner}</div>
       ) : (
         <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden">{inner}</DialogContent>
+          <AppDialogContent className="max-w-3xl overflow-x-hidden">
+            <AppDialogBody>{inner}
+            </AppDialogBody></AppDialogContent>
         </Dialog>
       )}
 

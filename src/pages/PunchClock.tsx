@@ -14,9 +14,10 @@ import { punchClockCrooLogo } from '@/lib/punchClockLogo';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
-import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE } from '@/utils/timezoneUtils';
+import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE, formatInStoreTimezone } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
 import { usePunchClockThemeSync } from '@/hooks/usePunchClockThemeSync';
+import { revealAfterPunchExitFade } from '@/lib/punchExitFade';
 import { fetchPunchClockThemeData, resolvePunchClockTheme, themeSignature, type PunchClockThemeData } from '@/lib/punchClockTheme';
 import { PostClockInTasks } from '@/components/punchclock/PostClockInTasks';
 import { AlarmTaskOverlay } from '@/components/punchclock/AlarmTaskOverlay';
@@ -24,6 +25,7 @@ import { QRTaskReportOverlay } from '@/components/punchclock/QRTaskReportOverlay
 import { ManagerDashboardOverlay } from '@/components/punchclock/ManagerDashboardOverlay';
 import { ShiftSummaryCard } from '@/components/punchclock/ShiftSummaryCard';
 import { SwipePagerHint } from '@/components/punchclock/SwipePagerHint';
+import { PortraitRotateOverlay } from '@/components/punchclock/PortraitRotateOverlay';
 import { ThemeToggleIcons } from '@/components/punchclock/ThemeToggleIcons';
 import { BuildVersionStamp } from '@/components/punchclock/BuildVersionStamp';
 
@@ -44,10 +46,14 @@ import { LOADED_VERSION, fetchServerVersion, reloadToVersion } from '@/utils/bui
 import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { parsePinLookup, lockoutMessage, lockoutSecondsLeft, type PinLookupResult, type PinLookupMatch } from '@/lib/punchPinLookup';
 import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
+
+/** Digits in a punch PIN. 0169 cutover (Dec 2026): 6-digit PINs only; 4-digit PINs no longer work. */
+export const PIN_LENGTH = 6;
 import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
 import { useTabletModeSetting } from '@/hooks/useTabletModeSetting';
 import { shouldShowOpenApp } from '@/lib/tabletMode';
 import { startTabletSession } from '@/lib/tabletSession';
+import { storeBreakMinutes, breakMinutesFromNote, isUnpaidBreakNote, DEFAULT_REST_BREAK_MINUTES, type BreakKind } from '@/lib/storeBreakLengths';
 
 const THEME_TICK_MS = 60 * 1000; // re-check scheduled theme windows every minute
 
@@ -174,8 +180,14 @@ const getDailyFacts = () => {
 const DAILY_FACTS = getDailyFacts();
 
 export default function PunchClock() {
+  // Shared tablet exit fade: lift the black cover once the PIN pad has painted.
+  useEffect(() => {
+    revealAfterPunchExitFade();
+  }, []);
   const { currentLocation, refetchLocations } = useAppLocation();
-  const { timezone, closeTime } = useLocationTimezone();
+  const { timezone, closeTime, timezoneLoading } = useLocationTimezone();
+  // Display-only: live clock shows the STORE's time (viewer zone until the store zone loads).
+  const displayTimezone = timezoneLoading ? null : timezone;
 
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState(false);
@@ -183,7 +195,8 @@ export default function PunchClock() {
   const [pinLockedUntil, setPinLockedUntil] = useState<number | null>(null);
   // One-line notice on the PIN screen for non-"wrong PIN" failures.
   const [pinNotice, setPinNotice] = useState<string | null>(null);
-  // Matched with a 4-digit PIN but no 6-digit PIN yet → blocking prompt. currentPin stays in memory only.
+  // Legacy 6-digit upgrade prompt. After the 0169 cutover a match always has a 6-digit PIN, so the
+  // server never asks for it (needs_six_digit is false); kept so a DB rollback to 4-digit still works.
   const [pinUpgrade, setPinUpgrade] = useState<{ match: PinLookupMatch; token: string | null; currentPin: string } | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   // Tablet mode (shared tablet sign-in). Read when a person opens the punch screen; off / error = today's screen.
@@ -214,6 +227,9 @@ export default function PunchClock() {
     allow_unscheduled_clock_in: boolean;
     allow_early_clock_in: boolean;
     early_clock_in_minutes: number;
+    // Store break lengths (read only). Rest button shows only when rest_break_duration > 0.
+    meal_break_duration: number | null;
+    rest_break_duration: number | null;
   } | null>(null);
   // Master exit code - reserved, cannot be used as employee PIN
   const [expiringCerts, setExpiringCerts] = useState<any[]>([]);
@@ -582,7 +598,7 @@ export default function PunchClock() {
     try {
       const { data, error } = await supabase
         .from('labor_rules')
-        .select('allow_unscheduled_clock_in, allow_early_clock_in, early_clock_in_minutes')
+        .select('allow_unscheduled_clock_in, allow_early_clock_in, early_clock_in_minutes, meal_break_duration, rest_break_duration')
         .eq('location_id', currentLocation.id)
         .limit(1)
         .maybeSingle();
@@ -594,6 +610,8 @@ export default function PunchClock() {
           allow_unscheduled_clock_in: data.allow_unscheduled_clock_in ?? true,
           allow_early_clock_in: data.allow_early_clock_in ?? true,
           early_clock_in_minutes: data.early_clock_in_minutes ?? 30,
+          meal_break_duration: data.meal_break_duration ?? null,
+          rest_break_duration: data.rest_break_duration ?? null,
         });
       }
     } catch (error) {
@@ -837,12 +855,12 @@ export default function PunchClock() {
     lastKeyPressRef.current = now;
     if (lockoutSecondsLeft(pinLockedUntil, now) > 0) return;
 
-    if (pin.length < 4) {
+    if (pin.length < PIN_LENGTH) {
       const newPin = pin + num;
       setPin(newPin);
       
-      // Auto-submit when 4 digits entered
-      if (newPin.length === 4) {
+      // Auto-submit when all 6 digits are entered
+      if (newPin.length === PIN_LENGTH) {
         verifyPin(newPin);
       }
     }
@@ -860,8 +878,8 @@ export default function PunchClock() {
   const verifyPin = async (pinToVerify?: string) => {
     const pinValue = pinToVerify || pin;
     
-    if (pinValue.length !== 4) {
-      toast.error('Please enter a 4-digit PIN');
+    if (pinValue.length !== PIN_LENGTH) {
+      toast.error('Please enter your 6-digit PIN');
       return;
     }
     if (lockoutSecondsLeft(pinLockedUntil) > 0) {
@@ -1344,7 +1362,14 @@ export default function PunchClock() {
     setLastPunch(null);
   };
 
-  const handleBreak = async (type: 'break_start' | 'break_end', duration: number) => {
+  // Store break lengths from labor_rules. Meal always shows (blank = 30). Rest shows only when the
+  // store sets rest_break_duration > 0 (Chrissy fix, Jordan 2026-12-15); no hard-coded 10m Rest.
+  const mealBreakMinutes = storeBreakMinutes('unpaid', laborRules);
+  const restBreakMinutes = laborRules?.rest_break_duration && Number(laborRules.rest_break_duration) > 0
+    ? Number(laborRules.rest_break_duration)
+    : null;
+
+  const handleBreak = async (type: 'break_start' | 'break_end', duration: number, kind?: BreakKind) => {
     // Prevent double-tap: one lock until the screen returns to the PIN pad.
     if (!punchLock.acquire()) return;
     let held = false;
@@ -1369,7 +1394,8 @@ export default function PunchClock() {
       shift_id: activeShiftId,
       punch_type: type,
       punch_time: getNowISOString(),
-      notes: `${duration} minute ${duration === 30 ? 'unpaid' : 'paid'} break`,
+      // Same note format as storeBreakLengths ("<N> minute unpaid|paid break"), so pay readers classify it the same.
+      notes: `${duration} minute ${kind ?? (duration === 30 ? 'unpaid' : 'paid')} break`,
       location_id: currentLocation?.id,
       created_by: currentUser.id // Self-punch
     });
@@ -1404,8 +1430,12 @@ export default function PunchClock() {
     // Detect break duration from notes - check for "30 minute" first, then fallback to "unpaid"/"meal"
     // This handles both new format ("30 minute unpaid break") and legacy format ("unpaid break")
     const notes = lastPunch.notes?.toLowerCase() || '';
-    const is30MinBreak = notes.includes('30 minute') || notes.includes('unpaid') || notes.includes('meal');
-    const breakDuration = is30MinBreak ? 30 : 10;
+    const isMealBreak = isUnpaidBreakNote(lastPunch.notes) || notes.includes('unpaid') || notes.includes('meal');
+    // Length comes from the note ("<N> minute ... break"); legacy notes without a number fall back to the store length.
+    const breakDuration = breakMinutesFromNote(
+      lastPunch.notes,
+      isMealBreak ? mealBreakMinutes : (restBreakMinutes ?? DEFAULT_REST_BREAK_MINUTES),
+    );
     const breakStartTime = new Date(lastPunch.punch_time);
     // Add buffer to ensure recorded duration meets minimum
     const breakEndTime = new Date(breakStartTime.getTime() + (breakDuration * 60000) + (BREAK_BUFFER_SECONDS * 1000));
@@ -1654,7 +1684,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                       ))}
                     </div>
                     <div className="text-5xl font-bold">
-                      {format(currentTime, 'h:mm:ss a')}
+                      {formatInStoreTimezone(currentTime, 'h:mm:ss a', displayTimezone)}
                     </div>
                     <p className="text-2xl mt-6 text-center italic">
                       Wishing you a wonderful day full of joy and blessings!
@@ -1799,10 +1829,10 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                   {/* Time Display - moved from image side */}
                   <div className="text-center pb-2">
                     <div className={`text-4xl sm:text-5xl font-bold tracking-tight ${isDayMode ? 'text-foreground' : 'text-white'}`}>
-                      {format(currentTime, 'h:mm:ss a')}
+                      {formatInStoreTimezone(currentTime, 'h:mm:ss a', displayTimezone)}
                     </div>
                     <p className={`text-sm mt-1 ${isDayMode ? 'text-muted-foreground' : 'text-neutral-400'}`}>
-                      {format(currentTime, 'EEEE, MMMM d')}
+                      {formatInStoreTimezone(currentTime, 'EEEE, MMMM d', displayTimezone)}
                     </p>
                   </div>
                   
@@ -1824,7 +1854,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                         className={`flex items-center justify-center gap-3 h-14 ${pinShake ? 'animate-shake' : ''}`}
                         style={pinShake ? { animation: 'shake 0.5s ease-in-out' } : undefined}
                       >
-                        {[0, 1, 2, 3].map((i) => (
+                        {Array.from({ length: PIN_LENGTH }, (_, i) => i).map((i) => (
                           <div
                             key={i}
                             className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center text-xl font-bold transition-all duration-200 ${
@@ -1916,11 +1946,15 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           />
         </div>
       ) : (
-        <div ref={shiftSwipeRef} className={`min-h-screen flex flex-col items-center justify-center p-4 overflow-hidden touch-none ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`} style={{ touchAction: 'none' }}>
-          {/* Logo - larger size */}
-          <div className="mb-8">
-            <img src={activeCrooLogo} alt="Croo" className="h-24 w-auto" />
-          </div>
+        <div ref={shiftSwipeRef} className={`min-h-screen flex flex-col items-center justify-center p-4 pb-16 overflow-hidden touch-none ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`} style={{ touchAction: 'none' }}>
+          {/* Option B: the big logo above the shift card is gone; ShiftSummaryCard shows
+              "Powered by" + logo at the bottom of the card, like the PIN pad. The post-clock-in
+              tasks card keeps the logo above it, as before. */}
+          {showPostClockInTasks && (
+            <div className="mb-8">
+              <img src={activeCrooLogo} alt="Croo" className="h-24 w-auto" />
+            </div>
+          )}
           
           {/* Certification Expiry Alerts */}
           {expiringCerts.length > 0 && (
@@ -1977,6 +2011,8 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               timezone={timezone}
               onClockIn={handleClockIn}
               onBreak={handleBreak}
+              mealBreakMinutes={mealBreakMinutes}
+              restBreakMinutes={restBreakMinutes}
               onClockOut={handleClockOut}
               onEndBreak={handleEndBreak}
               onBack={() => {
@@ -1994,6 +2030,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
               isSaving={punchLockHeld}
               savingLabel={punchSaving ? 'Saving your punch…' : null}
               onOpenApp={showOpenApp ? handleOpenApp : undefined}
+              tabletModeEnabled={tabletModeEnabled}
               openAppBusy={openAppBusy}
             />
 
@@ -2024,6 +2061,12 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           />
         )}
       </AnimatePresence>
+
+      {/* Portrait only (CSS orientation media query): ask to turn the tablet sideways.
+          Hidden while the manager dashboard is open so managers can still swipe back / use it. */}
+      {!showManagerDashboard && (
+        <PortraitRotateOverlay locationName={currentLocation?.name} brandLogoUrl={brandLogoUrl} />
+      )}
     </>
   );
 }

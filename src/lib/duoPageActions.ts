@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
 
 /** Orb actions a page registers while mounted (Duo only). DuoNav merges them into the fan. */
 export interface DuoPageAction {
   label: string;
-  icon: LucideIcon;
+  /** A lucide icon, or an icon-shaped component that accepts a lucide-style size (e.g. TheoOrbIcon). */
+  icon: LucideIcon | ComponentType<{ size?: number | string; className?: string }>;
   run: () => void | Promise<void>;
   disabled?: boolean;
   /** Optional short tip shown by a ? next to the action (hover or tap); it never runs the action. */

@@ -415,6 +415,8 @@ html.duo[data-duo-theme=oled] .duo-dm-dock{--background:0 0% 4%}
 
 /* v23: Chat dialogs. Scrollable slide-overs keep scrolling; photo viewers keep their close X clear of Apple's pill (top-left). */
 html.duo .duo-slide.overflow-y-auto{overflow-y:auto!important}
+/* RC-168: alerts and whole-card-scroll dialogs keep scrolling as a centered popup */
+html.duo .duo-popup.overflow-y-auto{overflow-y:auto!important}
 html.duo .duo-lightbox-top{padding-right:max(var(--duo-col-right,0px),104px)!important;padding-top:max(env(safe-area-inset-top),44px)!important}
 html.duo .duo-lightbox-top .duo-lightbox-x{position:absolute;left:12px;top:max(env(safe-area-inset-top),44px);color:#fff!important}
 html.duo .duo-lightbox-top>div:first-child{margin-left:48px}

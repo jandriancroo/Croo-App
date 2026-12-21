@@ -9,14 +9,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Check, X, Clock, Pencil, Trash2, ChevronDown } from "lucide-react";
 import type { AvailabilityRequest } from "@/hooks/useAvailabilityData";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { isAutoDeniedRequest } from "@/lib/timeOffAutoDeny";
 
 interface AvailabilityRequestCardProps {
   request: AvailabilityRequest;
@@ -29,6 +27,14 @@ interface AvailabilityRequestCardProps {
   onEdit: (request: AvailabilityRequest) => void;
   onEmployeeEdit: (request: AvailabilityRequest) => void;
   onDelete: (requestId: string) => void;
+  /** Approval chain (0155): false when the signed-in user may not approve/deny this request. Default true. */
+  canReview?: boolean;
+  /** Plain hint shown when canReview is false, e.g. "Needs approval from an admin". */
+  reviewHint?: string | null;
+  /** RC-147: "Submitted at Sewell" when the request came from another of the person's stores. */
+  storeLabel?: string | null;
+  /** RC-147: "Approved at Sewell by Desiree Martinez". */
+  decisionLabel?: string | null;
 }
 
 export function AvailabilityRequestCard({
@@ -42,8 +48,13 @@ export function AvailabilityRequestCard({
   onEdit,
   onEmployeeEdit,
   onDelete,
+  canReview = true,
+  reviewHint = null,
+  storeLabel = null,
+  decisionLabel = null,
 }: AvailabilityRequestCardProps) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const { formatStore } = useLocationTimezone(); // store-time display (was hard-coded Pacific)
   const statusLabel = request.status.charAt(0).toUpperCase() + request.status.slice(1);
   const noteText = (request.notes || "").trim();
   const NOTE_PREVIEW_LIMIT = 40;
@@ -70,7 +81,7 @@ export function AvailabilityRequestCard({
   const wasStatus = (request as any).status_before_withdraw as string | null | undefined;
   const StatusDropdownItems = isWithdrawn ? (
     <DropdownMenuLabel className="text-xs text-muted-foreground font-normal max-w-[240px]">
-      Withdrawn{withdrawnAt ? ` ${new Date(withdrawnAt).toLocaleString("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : ""}
+      Withdrawn{withdrawnAt ? ` ${formatStore(withdrawnAt, "MMM d, h:mm a")}` : ""}
       {wasStatus ? ` (was ${wasStatus})` : ""}. A new request is needed.
     </DropdownMenuLabel>
   ) : canApproveRequests ? (
@@ -84,17 +95,22 @@ export function AvailabilityRequestCard({
           <span>Pending</span>
         </DropdownMenuItem>
       )}
-      {request.status !== "approved" && (
+      {canReview && request.status !== "approved" && (
         <DropdownMenuItem onClick={() => onSetStatus(request.id, "approved")} className="gap-2">
           <Check className="h-4 w-4 text-green-500" />
           <span>Approved</span>
         </DropdownMenuItem>
       )}
-      {request.status !== "denied" && (
+      {canReview && request.status !== "denied" && (
         <DropdownMenuItem onClick={() => onSetStatus(request.id, "denied")} className="gap-2">
           <X className="h-4 w-4 text-destructive" />
           <span>Denied</span>
         </DropdownMenuItem>
+      )}
+      {!canReview && (
+        <DropdownMenuLabel className="text-xs text-muted-foreground font-normal max-w-[240px]">
+          {reviewHint || "You can't approve or deny this request"}
+        </DropdownMenuLabel>
       )}
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => onEdit(request)} className="gap-2">
@@ -122,6 +138,25 @@ export function AvailabilityRequestCard({
       </>
     ) : null
   );
+
+  // Blackout / past-cutoff auto-deny (Dec 16): say it was automatic, not a manager's denial.
+  const autoDenied = isAutoDeniedRequest(request);
+  const AutoDeniedLine = autoDenied ? (
+    <div
+      className="mt-1 inline-flex items-center rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
+      data-testid="request-auto-denied-label"
+      title={request.denial_reason || undefined}
+    >
+      Auto-denied{request.denial_reason?.includes("blackout") ? " · blackout date" : ""}
+    </div>
+  ) : null;
+
+  const StoreLine = storeLabel || decisionLabel ? (
+    <>
+      {storeLabel && <div className="text-[11px] text-muted-foreground italic truncate" data-testid="request-store-label">{storeLabel}</div>}
+      {decisionLabel && <div className="text-[11px] text-muted-foreground truncate" data-testid="request-decision-label" title={decisionLabel}>{decisionLabel}</div>}
+    </>
+  ) : null;
 
   const NoteCell = noteText ? (
     noteIsLong ? (
@@ -160,6 +195,8 @@ export function AvailabilityRequestCard({
           <div className="font-medium truncate">
             {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
           </div>
+          {StoreLine}
+          {AutoDeniedLine}
           <div className="mt-1">
             <div className="text-xs text-muted-foreground font-medium">
               {formatDayOfWeek(request)}
@@ -195,8 +232,12 @@ export function AvailabilityRequestCard({
         {/* Tablet+ layout */}
         <div className="hidden md:flex items-center justify-between gap-2">
           <div className="flex-1 min-w-0 flex flex-row items-center gap-4">
-            <div className="font-medium truncate w-32 lg:w-48 shrink-0">
-              {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
+            <div className="w-32 lg:w-48 shrink-0 min-w-0">
+              <div className="font-medium truncate">
+                {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
+              </div>
+              {StoreLine}
+              {AutoDeniedLine}
             </div>
             <div className="font-semibold text-primary w-56 lg:w-72 shrink-0">
               <div className="text-xs text-muted-foreground font-medium mb-0.5">
@@ -236,12 +277,14 @@ export function AvailabilityRequestCard({
     </div>
 
     <Dialog open={notesOpen} onOpenChange={setNotesOpen}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>Request Reason</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <p className="text-sm text-foreground whitespace-pre-wrap">{noteText}</p>
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
     </>
   );

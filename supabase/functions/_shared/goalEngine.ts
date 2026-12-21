@@ -2,9 +2,10 @@ import { DateTime } from 'npm:luxon@3.7.2';
 import { calculateDailyGoal, computeAndSavePace, getHolidayAwareComparison } from './projections.ts';
 import { getLocationTimezone, todayInTimezone, weekStartFor } from './weekProjections.ts';
 import { getActivePosSource } from './posSources.ts';
+import { finishedSameWeekdayHistory } from './finishedSameWeekdayHistory.ts';
 
 export interface SalesDay { sale_date: string; net_sales: number | null }
-export interface GoalHistory { windowStart: string; windowEnd: string; sales: Map<string, number> }
+export interface GoalHistory { windowStart: string; windowEnd: string; sales: Map<string, number>; today: string }
 export interface GoalRunOptions {
   T: string; tz: string; source: 'tick' | 'manual' | 'ensure'; writePlanning: boolean;
   planningWeekStart?: string; horizonEnd?: string;
@@ -38,9 +39,9 @@ export function defaultGoalHorizon(T: string): string {
   return nextSunday > monthEnd ? nextSunday : monthEnd;
 }
 export function goalForDate(D: string, locationId: string, history: GoalHistory): number {
-  const weekday = localDate(D).weekday;
-  const values = goalDates(history.windowStart, history.windowEnd)
-    .filter(date => localDate(date).weekday === weekday)
+  // Jordan Dec 16 2026: average the 4 most recent FULLY CLOSED same weekdays
+  // (strictly before store-local today and before D). Same helper as the popup.
+  const values = finishedSameWeekdayHistory(D, history.today)
     .map(date => history.sales.get(date) ?? 0).filter(sales => sales > 0);
   const dowAverage = values.length ? values.reduce((sum, sales) => sum + sales, 0) / values.length : 0;
   const lyDate = addGoalDays(D, -364);
@@ -63,9 +64,10 @@ export function livingGoal(D: string, T: string, goal: number, adjustment: numbe
   return Math.round(goal * (D >= T && D <= addGoalDays(weekStartFor(T), 6) ? adjustment : 1));
 }
 export async function loadGoalHistory(supabase: any, locationId: string, T: string, targets: string[]): Promise<GoalHistory> {
-  const window = goalHistoryWindow(T);
-  const dates = new Set(goalDates(window.windowStart, window.windowEnd));
+  const window = goalHistoryWindow(T); // kept for the run log only
+  const dates = new Set<string>();
   for (const target of targets) {
+    for (const day of finishedSameWeekdayHistory(target, T)) dates.add(day);
     const lyDate = addGoalDays(target, -364);
     dates.add(lyDate);
     const comparison = getHolidayAwareComparison(target, lyDate).comparisonDate;
@@ -80,7 +82,7 @@ export async function loadGoalHistory(supabase: any, locationId: string, T: stri
     if (error) throw new Error(`Goal history: ${error.message}`);
     for (const row of data ?? []) sales.set(row.sale_date, Number(row.net_sales) || 0);
   }
-  return { ...window, sales };
+  return { ...window, today: T, sales };
 }
 
 export async function runGoalEngine(supabase: any, locationId: string, options: GoalRunOptions) {

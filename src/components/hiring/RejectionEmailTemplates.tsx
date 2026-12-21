@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
@@ -242,15 +243,16 @@ The {{organization}} Team`);
 
       {/* Edit/Create Dialog */}
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>
               {editingTemplate ? 'Edit Rejection Template' : 'New Rejection Template'}
             </DialogTitle>
             <DialogDescription>
               Tap a field to insert it.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -298,8 +300,8 @@ The {{organization}} Team`);
               <Label htmlFor="active">Active (available for use)</Label>
             </div>
           </div>
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={closeDialog}>
               Cancel
             </Button>
@@ -310,8 +312,8 @@ The {{organization}} Team`);
               {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {editingTemplate ? 'Save Changes' : 'Create Template'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </div>
   );

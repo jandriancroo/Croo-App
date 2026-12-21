@@ -18,7 +18,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { compressImage } from "@/utils/imageCompression";
 import { useIsIOS } from "@/hooks/useIsIOS";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { cn } from "@/lib/utils";
 import { CorrectiveActionRecorder, type RecordingResult } from "@/components/logbook/CorrectiveActionRecorder";
 import { CorrectiveActionTrails } from "@/components/logbook/CorrectiveActionTrails";
@@ -518,10 +519,11 @@ export function EmployeeWriteUpForm({ onSave, isSaving }: EmployeeWriteUpFormPro
 
       {/* Add Reason Dialog */}
       <Dialog open={showReasonDialog} onOpenChange={setShowReasonDialog}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader>
             <DialogTitle>Add New Reason</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4 py-2">
             <Input
               placeholder="Reason name..."
@@ -529,7 +531,8 @@ export function EmployeeWriteUpForm({ onSave, isSaving }: EmployeeWriteUpFormPro
               onChange={(e) => setNewReasonName(e.target.value)}
             />
           </div>
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={() => setShowReasonDialog(false)}>
               Cancel
             </Button>
@@ -539,8 +542,8 @@ export function EmployeeWriteUpForm({ onSave, isSaving }: EmployeeWriteUpFormPro
             >
               {addReasonMutation.isPending ? "Adding..." : "Add"}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </div>
   );

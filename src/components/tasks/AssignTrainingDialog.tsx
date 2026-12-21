@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -278,11 +279,12 @@ export function AssignTrainingDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="duo-slide max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle>{activeSession ? 'Edit Training Session' : 'Assign Training'}</DialogTitle>
             <DialogDescription>{checklistTitle}</DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4">
             {sessions.length > 0 && (
@@ -377,8 +379,8 @@ export function AssignTrainingDialog({
               helperText="Pick any mix of roles and specific people who can sign off."
             />
           </div>
-
-          <DialogFooter className="gap-2 sm:justify-between">
+          </AppDialogBody>
+          <AppDialogFooter className="gap-2 sm:justify-between">
             {activeSession ? (
               <Button
                 variant="ghost"
@@ -397,8 +399,8 @@ export function AssignTrainingDialog({
                 {activeSession ? 'Save changes' : 'Assign'}
               </Button>
             </div>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       <AlertDialog open={confirmEnd} onOpenChange={setConfirmEnd}>

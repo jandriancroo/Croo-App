@@ -4,7 +4,8 @@ import { getDisplayName } from '@/utils/displayName';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, addDays, startOfWeek, isSameDay, addWeeks, subWeeks, isSameWeek } from 'date-fns';
 import { Card } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Badge } from '@/components/ui/badge';
 import { Users, CalendarPlus, RefreshCw, Circle, UserPlus, CalendarCheck, CheckCircle, Clock, BarChart3, CalendarDays, LayoutGrid, Printer, Share, History } from 'lucide-react';
 import { ScheduleUndoButton } from './ScheduleUndoButton';
@@ -16,6 +17,7 @@ const MobileShiftDialog = lazyWithRetry(() => import('./MobileShiftDialog').then
 const MobileAddScheduleSheet = lazyWithRetry(() => import('./MobileAddScheduleSheet').then(m => ({ default: m.MobileAddScheduleSheet })));
 const MobileBuildScheduleWizard = lazyWithRetry(() => import('./MobileBuildScheduleWizard').then(m => ({ default: m.MobileBuildScheduleWizard })));
 import { MobileShiftCard } from './MobileShiftCard';
+import { MobileMyWeekList, formatMyWeekRange } from './MobileMyWeekList';
 import { useToastShifts, type ToastShiftRow } from '@/hooks/useToastShifts';
 import { useToastFreshness } from '@/hooks/useToastFreshness';
 import { setDuoPageActions, clearDuoPageActions, type DuoPageAction } from '@/lib/duoPageActions';
@@ -84,6 +86,7 @@ interface Event {
   } | null;
 }
 import { SchedulePostButton } from "./SchedulePostButton";
+import { LiveDot } from "./LiveStatusBadge";
 import { ScheduleApprovalBanner } from "./ScheduleApprovalBanner";
 import type { useScheduleApproval } from "@/hooks/useScheduleApproval";
 
@@ -180,6 +183,10 @@ export function MobileScheduleView({
     return saved === 'today' || saved === 'schedule' ? (saved as 'today' | 'schedule') : 'today';
   });
   const [selectedDate, setSelectedDate] = useState(new Date());
+  // My Week (mobile): tapping the center date label cycles Day <-> My Week (own shifts, Mon-Sun).
+  const [scheduleViewMode, setScheduleViewMode] = useState<'day' | 'my_week'>('day');
+  const isMyWeek = scheduleViewMode === 'my_week';
+  const toggleScheduleViewMode = () => setScheduleViewMode(m => (m === 'day' ? 'my_week' : 'day'));
   const [offerDialogOpen, setOfferDialogOpen] = useState(false);
   const [selectedShiftForOffer, setSelectedShiftForOffer] = useState<Shift | null>(null);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
@@ -805,6 +812,39 @@ export function MobileScheduleView({
     role
   );
 
+  // My Week: only the logged-in user's own shifts across the Mon-Sun week.
+  // Same published rule as dayShifts: non-managers see nothing until the week is published.
+  const weekStartStr = format(currentWeekStart, 'yyyy-MM-dd');
+  const weekEndStr = format(addDays(currentWeekStart, 6), 'yyyy-MM-dd');
+  const myWeekShifts = shifts.filter(s => {
+    if (!user?.id || s.user_id !== user.id) return false;
+    if (!s.shift_date || s.shift_date < weekStartStr || s.shift_date > weekEndStr) return false;
+    if (!canEditSchedule && !isPublished) return false;
+    return true;
+  });
+  const myWeekProfile = profiles.find(p => p.id === user?.id) ?? null;
+  const myWeekLabel = `My Week · ${formatMyWeekRange(currentWeekStart)}`;
+  const myWeekToggleLabel = isMyWeek ? 'Showing My Week. Tap to show Day view' : 'Showing Day view. Tap to show My Week';
+  const renderMyWeek = () => (
+    <MobileMyWeekList
+      weekStart={currentWeekStart}
+      shifts={myWeekShifts}
+      todayStr={todayStr}
+      profile={myWeekProfile}
+      getShiftLabel={getShiftLabel}
+      isShiftPublished={isShiftPublished}
+      canOfferUp={(shift) => !canEditSchedule && shift.user_id === user?.id}
+      onOfferUp={(shift) => {
+        setSelectedShiftForOffer(shift);
+        setOfferDialogOpen(true);
+      }}
+      onShiftClick={canEditSchedule ? (shift) => {
+        setSelectedShift(shift);
+        setShiftDialogOpen(true);
+      } : undefined}
+    />
+  );
+
   const getProfileForShift = (shift: Shift) => {
     return profiles.find(p => p.id === shift.user_id);
   };
@@ -880,13 +920,17 @@ export function MobileScheduleView({
         <DateNavigator
           onPrev={handlePreviousWeek}
           onNext={handleNextWeek}
-          label={`${format(currentWeekStart, 'MMM d')} - ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`}
+          label={isMyWeek ? myWeekLabel : `${format(currentWeekStart, 'MMM d')} - ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`}
+          onLabelClick={toggleScheduleViewMode}
+          labelAriaLabel={myWeekToggleLabel}
         />
         <Badge variant={getWeekLabel().variant} className="text-xs">
           {getWeekLabel().label}
         </Badge>
       </div>
 
+      {isMyWeek ? renderMyWeek() : (
+      <>
       {/* Week Calendar - Compact pill-style selector */}
       <div className="bg-muted rounded-xl p-1 flex items-center justify-around border border-border/40 overflow-hidden">
         {weekDays.map((day, index) => {
@@ -1021,6 +1065,8 @@ export function MobileScheduleView({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 
@@ -1062,10 +1108,23 @@ export function MobileScheduleView({
                   className="w-full"
                   onPrev={handlePreviousWeek}
                   onNext={handleNextWeek}
-                  label={`${format(selectedDate, 'EEEE, MMMM d')}`}
+                  label={isMyWeek ? myWeekLabel : `${format(selectedDate, 'EEEE, MMMM d')}`}
+                  onLabelClick={toggleScheduleViewMode}
+                  labelAriaLabel={myWeekToggleLabel}
                 />
               </div>
 
+              {isMyWeek ? (
+                <>
+                  <div className="flex justify-center mt-1">
+                    <Badge variant={getWeekLabel().variant} className="text-xs" data-testid="mobile-my-week-badge">
+                      {getWeekLabel().label}
+                    </Badge>
+                  </div>
+                  {renderMyWeek()}
+                </>
+              ) : (
+              <>
               {/* Week Calendar Strip */}
               <div className="bg-muted rounded-xl p-[3px] flex items-center justify-around border border-border/40 overflow-hidden">
                 {weekDays.map((day, index) => {
@@ -1150,21 +1209,18 @@ export function MobileScheduleView({
                                 type="button"
                                 onClick={onSendUpdate}
                                 disabled={isPublishing}
-                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500 active:scale-95 transition"
+                                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-yellow-400 border border-yellow-400 active:scale-95 transition"
                               >
                                 <span className="relative flex h-2 w-2">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-500 opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                                  <span className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full bg-yellow-800 opacity-75"></span>
+                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-800"></span>
                                 </span>
-                                <span className="text-[10px] font-semibold text-amber-600 uppercase tracking-wide">Update</span>
+                                <span className="text-[10px] font-semibold text-yellow-950 uppercase tracking-wide">Update</span>
                               </button>
                             ) : (
-                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-destructive/10 border border-destructive">
-                                <span className="relative flex h-2 w-2">
-                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-destructive opacity-75"></span>
-                                  <span className="relative inline-flex rounded-full h-2 w-2 bg-destructive shadow-[0_0_6px_rgba(239,68,68,0.9)]"></span>
-                                </span>
-                                <span className="text-[10px] font-semibold text-destructive uppercase tracking-wide">Live</span>
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-green-600">
+                                <LiveDot className="bg-green-200" />
+                                <span className="text-[10px] font-semibold text-white uppercase tracking-wide">Live</span>
                               </div>
                             )}
                           </div>
@@ -1399,7 +1455,7 @@ export function MobileScheduleView({
                             <Button
                               variant="outline"
                               size="xs"
-                              className="px-2 border-amber-500 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500"
+                              className="px-2 border-yellow-400 bg-yellow-400 text-yellow-950 hover:bg-yellow-500 hover:text-yellow-950"
                               onClick={onSendUpdate}
                               disabled={isPublishing}
                             >
@@ -1410,14 +1466,9 @@ export function MobileScheduleView({
                               )}
                             </Button>
                           ) : (
-                            <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-destructive/10 border border-destructive rounded-md">
-                              <span className="relative flex items-end gap-[1px] h-3">
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-1" style={{ height: '25%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-2" style={{ height: '50%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-3" style={{ height: '75%' }}></span>
-                                <span className="w-0.5 bg-destructive rounded-sm animate-wifi-bar-4" style={{ height: '100%' }}></span>
-                              </span>
-                              <span className="text-[10px] font-semibold text-destructive uppercase tracking-wide">Live</span>
+                            <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-green-600 rounded-md">
+                              <LiveDot className="bg-green-200" />
+                              <span className="text-[10px] font-semibold text-white uppercase tracking-wide">Live</span>
                             </div>
                           )}
                         </>
@@ -1478,6 +1529,8 @@ export function MobileScheduleView({
                   canEdit={canEditSchedule}
                   weekStart={format(currentWeekStart, 'yyyy-MM-dd')}
                 />
+              )}
+              </>
               )}
             </div>
           </div>
@@ -1622,8 +1675,8 @@ export function MobileScheduleView({
       {/* Event Preview Dialog */}
       {previewEvent && (
         <Dialog open={!!previewEvent} onOpenChange={(open) => { if (!open) setPreviewEvent(null); }}>
-          <DialogContent className="sm:max-w-sm">
-            <DialogHeader>
+          <AppDialogContent className="sm:max-w-sm">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <div
                   className="p-1.5 rounded-md"
@@ -1633,7 +1686,8 @@ export function MobileScheduleView({
                 </div>
                 {previewEvent.event_name}
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Clock className="h-3.5 w-3.5" />
@@ -1657,7 +1711,8 @@ export function MobileScheduleView({
                 <p className="text-xs text-muted-foreground">Recurring event</p>
               )}
             </div>
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>
       )}
 

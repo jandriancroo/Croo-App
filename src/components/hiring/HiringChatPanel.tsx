@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Send, MessageCircle, Loader2, Copy, Check, ExternalLink, CalendarPlus, Trash2 } from 'lucide-react';
-import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { InterviewScheduleDialog } from './InterviewScheduleDialog';
 import { InterviewInviteMessage } from './InterviewInviteMessage';
@@ -23,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 interface Message {
   id: string;
@@ -418,7 +418,7 @@ export function HiringChatPanel({ applicationId, applicantName, onConversationDe
                       ? 'text-primary-foreground/60' 
                       : 'text-muted-foreground'
                   }`}>
-                    {format(new Date(message.created_at), 'h:mm a')}
+                    {formatInViewerTimezone(message.created_at, 'h:mm a')}
                   </p>
                 </div>
               </div>

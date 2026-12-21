@@ -8,6 +8,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { AlertCircle, CheckCircle2, ArrowDown, DollarSign, Coins, Calculator, Loader2, ChevronDown, FileText, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
+import { COIN_ROLLS, rollCountFor, rollsTotalCents, sanitizeRolls } from "@/lib/coinRolls";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 const DEFAULT_DRAWER_BANK = 200; // $200 default starting drawer
 
@@ -19,10 +21,7 @@ interface Denomination {
 }
 
 const DENOMINATIONS: Denomination[] = [
-  { name: "Penny", value: 1, pluralName: "Pennies", icon: "¢" },
-  { name: "Nickel", value: 5, pluralName: "Nickels", icon: "5¢" },
-  { name: "Dime", value: 10, pluralName: "Dimes", icon: "10¢" },
-  { name: "Quarter", value: 25, pluralName: "Quarters", icon: "25¢" },
+  ...COIN_ROLLS.map(({ name, value, pluralName, icon }) => ({ name, value, pluralName, icon })),
   { name: "$1 Bill", value: 100, pluralName: "$1 Bills", icon: "$1" },
   { name: "$5 Bill", value: 500, pluralName: "$5 Bills", icon: "$5" },
   { name: "$10 Bill", value: 1000, pluralName: "$10 Bills", icon: "$10" },
@@ -30,6 +29,8 @@ const DENOMINATIONS: Denomination[] = [
   { name: "$50 Bill", value: 5000, pluralName: "$50 Bills", icon: "$50" },
   { name: "$100 Bill", value: 10000, pluralName: "$100 Bills", icon: "$100" },
 ];
+
+const BILLS = DENOMINATIONS.filter((d) => !COIN_ROLLS.some((c) => c.name === d.name));
 
 export interface PriorPull {
   amount: number;
@@ -45,10 +46,17 @@ interface DrawerCountFormProps {
   drawerBank?: number;
   businessDate?: string;
   priorPulls?: PriorPull[];
+  /** Store timezone (location_settings.timezone) for pull times. Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 export interface DrawerCountData {
   counts: Record<string, number>;
+  /**
+   * Coin rolls by coin name (Penny / Nickel / Dime / Quarter). Optional: counts
+   * saved before rolls existed have no key, which reads as 0 rolls.
+   */
+  rolls?: Record<string, number>;
   expectedDeposit: number;
   totalDrawer: number;
   actualDeposit: number;
@@ -66,13 +74,15 @@ export interface DrawerCountData {
   expectedSource?: "pos_live" | "pos_cache" | "manual" | "none";
 }
 
-export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0, drawerBank = DEFAULT_DRAWER_BANK, businessDate, priorPulls = [] }: DrawerCountFormProps) {
+export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0, drawerBank = DEFAULT_DRAWER_BANK, businessDate, priorPulls = [], timezone }: DrawerCountFormProps) {
   const { currentLocation } = useAppLocation();
   const DRAWER_BANK = drawerBank;
   const [counts, setCounts] = useState<Record<string, number>>(() => {
     if (existingData?.counts) return existingData.counts;
     return DENOMINATIONS.reduce((acc, d) => ({ ...acc, [d.name]: 0 }), {});
   });
+  // Old saved counts have no rolls; sanitizeRolls turns missing/invalid values into 0.
+  const [rolls, setRolls] = useState<Record<string, number>>(() => sanitizeRolls(existingData?.rolls));
   const [expectedDeposit, setExpectedDeposit] = useState<string>(
     existingData?.expectedDeposit && existingData.expectedDeposit > 0
       ? existingData.expectedDeposit.toString()
@@ -254,10 +264,11 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
 
   // Calculate totals
   const calculations = useMemo(() => {
-    // Total drawer value in cents
-    const totalCents = DENOMINATIONS.reduce((sum, d) => {
+    // Total drawer value in cents: loose coins + bills + coin rolls
+    const looseCents = DENOMINATIONS.reduce((sum, d) => {
       return sum + (counts[d.name] || 0) * d.value;
     }, 0);
+    const totalCents = looseCents + rollsTotalCents(rolls);
 
     const totalDollars = totalCents / 100;
     const bankAmount = DRAWER_BANK;
@@ -270,19 +281,21 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
     if (excessCents > 0) {
       let remainingToRemove = excessCents;
       
-      // Go from highest to lowest denomination
+      // Go from highest to lowest denomination: bills and loose coins only.
+      // Coin rolls stay in the drawer: they count in the total and the deposit
+      // amount, but are never listed under "Remove from drawer" (Dec 17 fix).
       const sortedDenoms = [...DENOMINATIONS].reverse();
-      
+
       for (const denom of sortedDenoms) {
         if (remainingToRemove <= 0) break;
-        
+
         const available = counts[denom.name] || 0;
         if (available === 0) continue;
-        
+
         // How many of this denomination can we remove?
         const maxToRemove = Math.floor(remainingToRemove / denom.value);
         const actualRemove = Math.min(maxToRemove, available);
-        
+
         if (actualRemove > 0) {
           removalSuggestions.push({
             denomination: denom.name,
@@ -315,12 +328,18 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
       priorPullsTotal,
       totalCashHandled,
     };
-  }, [counts, expectedDeposit, priorPulls]);
+  }, [counts, rolls, expectedDeposit, priorPulls]);
 
   const handleCountChange = (denomination: string, value: string) => {
     const num = parseInt(value) || 0;
     setCounts(prev => ({ ...prev, [denomination]: Math.max(0, num) }));
     // Reset drawer set state when counts change
+    if (drawerSet) setDrawerSet(false);
+  };
+
+  const handleRollChange = (coinName: string, value: string) => {
+    const num = parseInt(value) || 0;
+    setRolls(prev => ({ ...prev, [coinName]: Math.max(0, num) }));
     if (drawerSet) setDrawerSet(false);
   };
 
@@ -331,6 +350,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
   const handleSubmit = () => {
     const data: DrawerCountData = {
       counts,
+      rolls: sanitizeRolls(rolls),
       expectedDeposit: parseFloat(expectedDeposit) || 0,
       totalDrawer: calculations.totalDollars,
       actualDeposit: calculations.actualDeposit,
@@ -381,8 +401,9 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
               <CardDescription>Enter the quantity of each denomination</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {/* Loose coins moved into the Coin Rolls block below (Loose / Rolls columns, like Safe Count). */}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                {DENOMINATIONS.map((denom) => {
+                {BILLS.map((denom) => {
                   const count = counts[denom.name] || 0;
                   const valueCents = count * denom.value;
                   const valueDollars = valueCents / 100;
@@ -411,6 +432,50 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                       = {formatCurrency(valueDollars)}
                     </p>
                   )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Coins: Loose / Rolls columns, same layout as Safe Count */}
+          <div className="space-y-3 rounded-lg border p-3">
+            <div>
+              <p className="text-sm font-medium">Coin Rolls</p>
+              <p className="text-xs text-muted-foreground">Count wrapped rolls separately from loose coins</p>
+            </div>
+            <div className="grid grid-cols-[48px_1fr_1fr_60px] gap-2 text-xs text-muted-foreground font-medium px-1">
+              <div></div>
+              <div className="text-center">Loose</div>
+              <div className="text-center">Rolls</div>
+              <div></div>
+            </div>
+            {COIN_ROLLS.map((coin) => {
+              const rollCount = rollCountFor(rolls, coin.name);
+              return (
+                <div key={`roll-${coin.name}`} className="grid grid-cols-[48px_1fr_1fr_60px] gap-2 items-center">
+                  <Badge variant="secondary" className="w-12 justify-center text-xs">
+                    {coin.icon}
+                  </Badge>
+                  <Input
+                    type="number"
+                    min="0"
+                    aria-label={`${coin.pluralName} loose`}
+                    value={counts[coin.name] || ''}
+                    onChange={(e) => handleCountChange(coin.name, e.target.value)}
+                    placeholder="0"
+                  />
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    aria-label={`${coin.name} rolls`}
+                    value={rollCount || ''}
+                    onChange={(e) => handleRollChange(coin.name, e.target.value)}
+                    placeholder="0"
+                  />
+                  <Badge className="justify-center text-xs bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100">
+                    {formatCurrency(coin.rollValue / 100)}
+                  </Badge>
                 </div>
               );
             })}
@@ -496,7 +561,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                 <CollapsibleContent className="pt-2">
                   <div className="border-2 border-foreground/20 rounded-lg p-4 bg-background shadow-sm">
                     <div className="flex justify-between items-start mb-6">
-                      <span className="font-medium text-sm">{new Date().toLocaleDateString()}</span>
+                      <span className="font-medium text-sm">{formatInStoreTimezone(new Date(), 'M/d/yyyy', timezone)}</span>
                       <span className="font-medium text-sm">{userName || "Your Name"}</span>
                     </div>
                     <div className="text-center">
@@ -529,7 +594,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                     <div className="flex items-center gap-2 text-sm">
                       <Badge variant="outline" className="text-xs px-1.5">Pull #{idx + 1}</Badge>
                       <span className="text-muted-foreground">
-                        {new Date(pull.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        {formatInStoreTimezone(pull.time, 'h:mm a', timezone)}
                       </span>
                       {pull.createdBy && <span className="text-muted-foreground">· {pull.createdBy}</span>}
                     </div>
@@ -599,7 +664,7 @@ export function DrawerCountForm({ onSave, isSaving, existingData, entryCount = 0
                   {priorPulls.map((pull, idx) => (
                     <div key={idx} className="flex justify-between">
                       <span className="text-muted-foreground">
-                        {idx === 0 ? "" : "+ "}Pull #{idx + 1} · {new Date(pull.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        {idx === 0 ? "" : "+ "}Pull #{idx + 1} · {formatInStoreTimezone(pull.time, 'h:mm a', timezone)}
                       </span>
                       <span className="tabular-nums">{formatCurrency(pull.amount)}</span>
                     </div>

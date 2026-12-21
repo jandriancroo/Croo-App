@@ -7,6 +7,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ShiftCard } from "./ShiftCard";
 import { HatchClock, SplitBlockedCell, timeOffHatch } from "./availabilityVisuals";
 import { AvailabilityDetails, TimeOffRequestDetails } from "./BlockedDayDetails";
+import { CrossLocationFlagBox, useCrossLocationFlagsContext } from "./CrossLocationFlag";
+import { flagsForCell } from "@/hooks/useCrossLocationFlags";
 import { scheduleBlockedLabel } from "@/lib/temporaryAvailability";
 import { SmartTapPopover } from "./SmartTapPopover";
 import { addDays, format } from "date-fns";
@@ -18,7 +20,8 @@ import { useScheduleLaborRules } from "@/hooks/useScheduleLaborRules";
 import { paidShiftHours } from "@/utils/shiftUtils";
 import { Popover, PopoverContent, PopoverTrigger, PopoverAnchor } from "@/components/ui/popover";
 import { useUserRole, ROLE_DISPLAY_NAMES, type AppRole } from "@/hooks/useUserRole";
-import { EmployeeHoursPopover } from "./EmployeeHoursPopover";
+import { EmployeeHoursPopover, type StoreTotalRow } from "./EmployeeHoursPopover";
+import { otherStoreWeekTotals, isGridShiftDraft, round1 } from "@/lib/scheduleStoreTotals";
 import { HOURS_STATUS_TEXT_CLASS, hoursStatus, normalizeHours } from "@/lib/scheduleMinMaxHours";
 import { isDateClosed, type StoreClosures } from "@/lib/storeClosures";
 
@@ -211,7 +214,27 @@ function EmployeeRowComponent({
   const rowMinHours = normalizeHours(profile.min_weekly_hours);
   const rowMaxHours = normalizeHours(profile.max_weekly_hours);
   const rowScheduledHours = parseFloat(calculateTotalHours());
-  const rowHoursStatus = hoursStatus(rowScheduledHours, rowMinHours, rowMaxHours);
+  // v3 card: other-store week totals from the cross-store flags already loaded for the visible week (0158).
+  // Display only; this store's hours stay calculateTotalHours(), and pay is unchanged.
+  const weekStartStr = format(currentWeekStart, "yyyy-MM-dd");
+  const weekEndStr = format(addDays(currentWeekStart, 6), "yyyy-MM-dd");
+  const otherStoreTotals = otherStoreWeekTotals(useCrossLocationFlagsContext(), profile.id, weekStartStr, weekEndStr, laborRules);
+  // Jordan 9:12 AM PT: the store list and the "· N stores" suffix show only when the person has at least
+  // one shift (published or draft) at 2 or more stores in the visible week.
+  const storesWithShifts = (shifts.length > 0 ? 1 : 0) + otherStoreTotals.length;
+  const hasCrossStore = storesWithShifts >= 2;
+  const combinedScheduledHours = round1(rowScheduledHours + otherStoreTotals.reduce((t, o) => t + o.hours, 0));
+  const cardScheduledHours = hasCrossStore ? combinedScheduledHours : rowScheduledHours;
+  const storeTotalRows: StoreTotalRow[] = [
+    {
+      name: currentLocation?.name || "This store",
+      kind: "this",
+      hours: rowScheduledHours,
+      pending: shifts.some((sh: any) => isGridShiftDraft(sh, isPublished, publishedSnapshot)),
+    },
+    ...otherStoreTotals.map((o): StoreTotalRow => ({ name: o.name, kind: "other", hours: round1(o.hours), pending: o.pending })),
+  ];
+  const rowHoursStatus = hoursStatus(cardScheduledHours, rowMinHours, rowMaxHours);
 
     return <div ref={setNodeRef} style={style} className={`grid gap-0 border-b border-dotted border-border/50 relative auto-rows-fr min-w-[700px] grid-cols-[110px_repeat(7,1fr)] md:grid-cols-[130px_repeat(7,1fr)] lg:grid-cols-[180px_repeat(7,1fr)] xl:grid-cols-[200px_repeat(7,1fr)]`}>
       <div className={`flex items-center gap-1 border-r border-border bg-muted/30 overflow-hidden ${isCompactMode ? 'min-h-[26px] px-1 py-0.5' : 'min-h-[60px] p-2'}`}>
@@ -250,7 +273,7 @@ function EmployeeRowComponent({
                   <p className="text-[10px] md:text-xs text-muted-foreground leading-tight truncate">
                     {/* Always the hour count. Colored only when min and/or max is set; otherwise it
                         inherits the original muted style. "Set min max hours" lives in the popover only. */}
-                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{calculateTotalHours()} hrs</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
+                    <span className={rowHoursStatus === "none" ? undefined : HOURS_STATUS_TEXT_CLASS[rowHoursStatus]} data-testid="row-hours" data-status={rowHoursStatus}>{hasCrossStore ? cardScheduledHours.toFixed(1) : calculateTotalHours()} hrs{hasCrossStore ? ` · ${storesWithShifts} stores` : ""}</span>{canViewAllWages && profile.wage_visible !== false && (profile.hourly_wage == null ? <> · wage missing</> : <> · ${calculateTotalWages()}</>)}
                   </p>
                 </div>
               </div>
@@ -281,7 +304,8 @@ function EmployeeRowComponent({
             name={shortDisplayName(profile)}
             roleLabel={profile.role ? (ROLE_DISPLAY_NAMES[profile.role as AppRole] ?? null) : null}
             photoUrl={profile.profile_photo_url}
-            scheduled={parseFloat(calculateTotalHours())}
+            scheduled={cardScheduledHours}
+            storeTotals={hasCrossStore ? storeTotalRows : undefined}
             min={rowMinHours}
             max={rowMaxHours}
             canSetMinMax={canApproveRequests}
@@ -427,6 +451,11 @@ function DayCell({
   const timeOffPopoverId = activePopover?.startsWith(`${userId}${idSuffix}-${dayIndex}-timeoff-`)
     ? activePopover.slice(`${userId}${idSuffix}-${dayIndex}-timeoff-`.length)
     : null;
+  // Cross-store flag: same shared one-popup-at-a-time state, keyed per flag index.
+  const crossLocPrefix = `${userId}${idSuffix}-${dayIndex}-crossloc-`;
+  const crossLocOpenIndex = activePopover?.startsWith(crossLocPrefix) ? Number(activePopover.slice(crossLocPrefix.length)) : null;
+  const setCrossLocOpenIndex = (i: number | null) => setActiveCellPopover(i === null ? null : crossLocPrefix + i);
+  const crossLocFlags = flagsForCell(useCrossLocationFlagsContext(), userId, cellDateStr);
   const setSmartTapOpen = (open: boolean) => setActiveCellPopover(open ? smartTapKey : null);
   const setAvailabilityPopoverOpen = (open: boolean) => setActiveCellPopover(open ? availKey : null);
   const setTimeOffPopoverId = (requestId: string | null) => setActiveCellPopover(requestId ? timeOffKey(requestId) : null);
@@ -595,6 +624,20 @@ function DayCell({
             availabilityLines={availabilityLines}
           />;
         })}
+        {/* Cross-store double-booking flag: employee also works at another store in the org that day. */}
+        {userId !== "unassigned" && crossLocFlags.map((flag, i) => (
+          <CrossLocationFlagBox
+            key={`${flag.location_name}-${flag.start_time}-${i}`}
+            flag={flag}
+            index={i}
+            compact={!!isCompactMode}
+            open={crossLocOpenIndex === i}
+            smartTapOpen={smartTapOpen}
+            setOpen={(o) => setCrossLocOpenIndex(o ? i : null)}
+            setSmartTapOpen={setSmartTapOpen}
+            canSmartTap={canSmartTap}
+          />
+        ))}
         {/* Only show time-off requests that don't have a conflicting shift covering them */}
         {!showSplitBlockedCell && visibleTimeOff.map(request => (
           <Popover key={request.id} open={timeOffPopoverId === request.id} onOpenChange={(open) => setTimeOffPopoverId(open ? request.id : null)}>

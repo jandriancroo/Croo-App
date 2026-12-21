@@ -3,20 +3,17 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Users, Pin, PinOff, ChevronDown } from 'lucide-react';
-import { format, isToday } from 'date-fns';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { isToday } from 'date-fns';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 const formatLastMessageTime = (dateString: string) => {
   const date = new Date(dateString);
   if (isToday(date)) {
-    return format(date, 'h:mm a');
+    return formatInViewerTimezone(date, 'h:mm a');
   }
-  return format(date, 'MMM d');
+  return formatInViewerTimezone(date, 'MMM d');
 };
 
 interface Chat {
@@ -313,12 +310,13 @@ export function ChatList({ chats, selectedChatId, onSelectChat, onTogglePin, loa
 
       {/* Long-press dialog for mobile pin actions */}
       <Dialog open={!!longPressChat} onOpenChange={(open) => !open && setLongPressChat(null)}>
-        <DialogContent className="duo-popup max-w-[280px] rounded-xl">
-          <DialogHeader>
+        <AppDialogContent className="duo-popup max-w-[280px] rounded-xl">
+          <AppDialogHeader>
             <DialogTitle className="text-center truncate">
               {longPressChat?.title || 'Chat Options'}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="flex flex-col gap-2 pt-2">
             {onTogglePin && longPressChat && (
               <Button
@@ -350,7 +348,8 @@ export function ChatList({ chats, selectedChatId, onSelectChat, onTogglePin, loa
               Cancel
             </Button>
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -141,15 +142,16 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <AppDialogContent>
+        <AppDialogHeader>
           <DialogTitle>{payType === 'salary' ? 'Update Salary' : 'Update Hourly Wage'}</DialogTitle>
           <DialogDescription>
             {payType === 'salary'
               ? `Set a weekly salary for ${user?.full_name ?? 'this person'}. It counts as labor every day the store is open.`
               : `Set a new hourly wage with an effective date for ${user?.full_name ?? 'this person'}`}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <div className="space-y-4 py-4">
           <SegmentedControl<PayType>
             aria-label="Pay type"
@@ -226,13 +228,14 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </div>
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={saving}>Cancel</Button>
           {payType === 'salary'
             ? <Button onClick={saveSalary} disabled={saving || isLoading}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save Salary</Button>
             : <Button onClick={saveHourly} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save Wage</Button>}
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

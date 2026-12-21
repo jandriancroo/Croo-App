@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { ArrowLeft, Plus, Tag, Upload, X, Wand2, Loader2, Save, Pencil, Building2, Crop, Package } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -236,10 +237,11 @@ export default function BrandManagement() {
                 New Brand
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
+            <AppDialogContent className="max-w-md">
+              <AppDialogHeader>
                 <DialogTitle>{editingBrand ? 'Edit Brand' : 'Create Brand'}</DialogTitle>
-              </DialogHeader>
+              </AppDialogHeader>
+              <AppDialogBody>
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="brand-name">Brand Name</Label>
@@ -356,12 +358,15 @@ export default function BrandManagement() {
 
 
                 
+              </div>
+              </AppDialogBody>
+              <AppDialogFooter>
                 <Button onClick={handleSave} disabled={isSaving} className="w-full">
                   <Save className="h-4 w-4 mr-2" />
                   {isSaving ? 'Saving...' : editingBrand ? 'Update Brand' : 'Create Brand'}
                 </Button>
-              </div>
-            </DialogContent>
+              </AppDialogFooter>
+            </AppDialogContent>
           </Dialog>
 
           {/* Image Crop Dialog */}

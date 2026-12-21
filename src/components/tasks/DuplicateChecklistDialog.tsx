@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -120,8 +121,8 @@ export function DuplicateChecklistDialog({ open, onOpenChange, checklist, draft 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide sm:max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle>
             {draftMode ? `Schedule "${draft?.title}"` : `Duplicate "${checklist?.title}"`}
           </DialogTitle>
@@ -131,7 +132,8 @@ export function DuplicateChecklistDialog({ open, onOpenChange, checklist, draft 
               : "We'll copy this list — items, days, shifts and who it's for — into a draft. Your crew stays on the current one until the switch happens."}
             {hasExistingDraft && " This replaces the draft you already have waiting."}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-2">
           <Label className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -158,8 +160,8 @@ export function DuplicateChecklistDialog({ open, onOpenChange, checklist, draft 
             {splitWarning}
           </p>
         </div>
-
-        <DialogFooter className="gap-2 sm:gap-2">
+        </AppDialogBody>
+        <AppDialogFooter className="gap-2 sm:gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
@@ -169,8 +171,8 @@ export function DuplicateChecklistDialog({ open, onOpenChange, checklist, draft 
           <Button onClick={handleSchedule} disabled={saving || !choice}>
             {saving ? "Working…" : "Schedule"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

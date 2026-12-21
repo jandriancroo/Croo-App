@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -320,10 +321,11 @@ export function JobListings({ organizationId, orgSlug }: JobListingsProps) {
 
       {/* Create/Edit Dialog */}
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>{editingId ? 'Edit Job Listing' : 'New Job Listing'}</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
@@ -423,23 +425,24 @@ export function JobListings({ organizationId, orgSlug }: JobListingsProps) {
               </div>
             </div>
           </div>
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="outline" onClick={closeDialog}>Cancel</Button>
             <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
               {saveMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {editingId ? 'Save Changes' : 'Create Listing'}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Feed URLs Dialog */}
       <Dialog open={showFeedDialog} onOpenChange={setShowFeedDialog}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-lg">
+          <AppDialogHeader>
             <DialogTitle>Job Feed URLs</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
               Submit these feed URLs to job boards for automatic syndication. Active listings with syndication enabled will appear in these feeds.
@@ -484,7 +487,8 @@ export function JobListings({ organizationId, orgSlug }: JobListingsProps) {
               </ul>
             </div>
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </div>
   );

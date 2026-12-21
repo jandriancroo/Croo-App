@@ -1,6 +1,7 @@
 import { startBuildLawCheck, stateFromAddress } from '@/lib/laborRules/lawCheck';
 import { useState, useEffect, useCallback } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -447,24 +448,35 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
         console.error('Inventory auto-deploy error:', invDeployErr);
       }
 
-      // 7. Auto-seed default logbook categories (Waste Log)
+      // 7. Auto-seed default logbook categories (Waste Log).
+      // New stores now get Waste Log from the server-side logbook template (0153), so skip if it already exists.
       try {
-        const { data: wasteCategory } = await supabase.from('logbook_categories').insert({
-          name: 'Waste Log',
-          location_id: locationId,
-          display_order: 99,
-          is_active: true,
-          alert_enabled: true,
-        }).select('id').single();
+        const { data: existingWaste, error: existingWasteError } = await supabase
+          .from('logbook_categories')
+          .select('id')
+          .eq('location_id', locationId)
+          .ilike('name', 'Waste Log')
+          .limit(1);
+        if (existingWasteError) throw existingWasteError;
+        // Already there (template): do not add a second Waste Log.
+        if (!existingWaste || existingWaste.length === 0) {
+          const { data: wasteCategory } = await supabase.from('logbook_categories').insert({
+            name: 'Waste Log',
+            location_id: locationId,
+            display_order: 99,
+            is_active: true,
+            alert_enabled: true,
+          }).select('id').single();
 
-        if (wasteCategory) {
-          await supabase.from('logbook_fields').insert({
-            category_id: wasteCategory.id,
-            field_name: 'Details',
-            field_type: 'text',
-            is_required: false,
-            display_order: 1,
-          });
+          if (wasteCategory) {
+            await supabase.from('logbook_fields').insert({
+              category_id: wasteCategory.id,
+              field_name: 'Details',
+              field_type: 'text',
+              is_required: false,
+              display_order: 1,
+            });
+          }
         }
       } catch (e) {
         console.error('Auto-seed Waste Log category error:', e);
@@ -532,8 +544,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-lg">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Rocket className="h-5 w-5 text-primary" />
             Deploy New Location
@@ -541,7 +553,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
           <DialogDescription>
             Set up everything your new location needs to go live
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {/* Step indicator */}
         {!deployComplete && (
@@ -767,7 +780,7 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
                   {hours.map((h, i) => (
                     <div key={h.day_of_week} className="flex items-center gap-2">
                       <div className="w-12 text-sm font-medium">{DAYS_OF_WEEK[i].short}</div>
-                      <Switch
+                      <Switch variant="regular"
                         checked={!h.is_closed}
                         onCheckedChange={checked => updateDayHours(i, 'is_closed', !checked)}
                       />
@@ -918,7 +931,7 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
 
         {/* Footer */}
         {!deployComplete && (
-          <DialogFooter className="flex-row justify-between sm:justify-between">
+          <DialogFooter className={"flex-row justify-between sm:justify-between " + APP_DIALOG_STICKY_FOOTER_CLASSES}>
             <Button variant="outline" onClick={() => step === 0 ? handleClose() : setStep(s => s - 1)}>
               {step === 0 ? 'Cancel' : 'Back'}
             </Button>
@@ -934,7 +947,8 @@ export function DeployLocationWizard({ open, onOpenChange, onSuccess }: DeployLo
             )}
           </DialogFooter>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
       {seededLocationId && (
         <LaborRulesWizard locationId={seededLocationId} open={rulesWizardOpen} onOpenChange={setRulesWizardOpen} />
       )}

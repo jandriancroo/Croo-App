@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { setUserRole } from '../../../supabase/functions/_shared/userRoleWrite';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -101,7 +103,6 @@ const parseDateOnlyToLocalDate = (dateStr: string): Date => {
   return new Date(y, (m || 1) - 1, d || 1);
 };
 
-const RESERVED_MASTER_PIN = '0223';
 
 const getRoleIcon = (role: AppRole) => {
   switch (role) {
@@ -180,7 +181,6 @@ export function EmployeeProfileDialog({
   const [nickname, setNickname] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [birthday, setBirthday] = useState<Date | undefined>();
-  const [employeePin, setEmployeePin] = useState('');
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   // Stores whose labor comes from Toast: Toast owns pay rates, so the wage is read-only here.
   const [wageFromToast, setWageFromToast] = useState(false);
@@ -343,11 +343,8 @@ export function EmployeeProfileDialog({
       setNickname((user as any).nickname || '');
       setPhoneNumber(user.phone_number || '');
       setBirthday(user.birthday ? parseDateOnlyToLocalDate(user.birthday) : undefined);
-      // Legacy 4-digit PIN is not readable from `profiles` — admin-only RPC.
-      setEmployeePin('');
-      supabase
-        .rpc('admin_get_employee_pin', { _user_id: user.id })
-        .then(({ data }) => setEmployeePin((data as string) || ''));
+      // 0169 cutover: the old 4-digit PIN is no longer shown or edited here, and saving
+      // never writes profiles.employee_pin (kept in the database only for rollback).
       setProfilePhotoUrl(user.profile_photo_url);
       setRole(user.role || 'team_member');
       setAppearsOnSchedule(user.appears_on_schedule);
@@ -468,9 +465,8 @@ export function EmployeeProfileDialog({
     if (!user) return;
 
     try {
-      await supabase.from('user_roles').delete().eq('user_id', user.id);
-      const { error } = await supabase.from('user_roles').insert({ user_id: user.id, role: newRole });
-      if (error) throw error;
+      // One safe write (update in place; throws if nothing saved). Was delete-all + insert with the delete unchecked.
+      await setUserRole(supabase, user.id, newRole);
 
       setRole(newRole);
       toast({ title: 'Role updated' });
@@ -569,11 +565,6 @@ export function EmployeeProfileDialog({
       return;
     }
 
-    if (employeePin.trim() === RESERVED_MASTER_PIN) {
-      toast({ title: 'Error', description: 'This PIN is reserved', variant: 'destructive' });
-      return;
-    }
-
     if (!accessReady || loadedAccess.current?.userId !== user.id) {
       toast({ title: 'Error', description: 'Location Access has not loaded. Reopen the profile and try again.', variant: 'destructive' });
       return;
@@ -617,7 +608,6 @@ export function EmployeeProfileDialog({
           profile_photo_url: profilePhotoUrl,
           phone_number: phoneNumber.trim() || null,
           birthday: birthday ? format(birthday, 'yyyy-MM-dd') : null,
-          employee_pin: employeePin.trim() || null,
           ...mirrorFlagUpdate(showAllLocations && !scopeLoading && scopeLocations.length > 0, loadedAccess.current.flag, allLocationsChecked),
         })
         .eq('id', user.id);
@@ -949,25 +939,8 @@ export function EmployeeProfileDialog({
                     )}
                   </div>
                   <div className="rounded-lg border border-border p-3 space-y-3">
-                    <p className="text-sm font-semibold text-foreground">Punch Clock PINs</p>
+                    <p className="text-sm font-semibold text-foreground">Punch Clock PIN</p>
                     <EmployeeNewPinField userId={user.id} canManage={isAdmin && currentUser?.id !== user.id} fullName={fullName || user.full_name || user.email} open={open} />
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium text-foreground">4-digit (legacy)</Label>
-                  <Input
-                    type="text"
-                    maxLength={4}
-                    value={employeePin}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, '');
-                      setEmployeePin(value);
-                      setHasChanges(true);
-                    }}
-                    disabled={!canEdit}
-                    placeholder="0000"
-                    className="text-center tracking-widest font-mono bg-background"
-                  />
-                      <p className="text-xs text-muted-foreground">4-digit PIN for punch clock</p>
-                    </div>
                   </div>
                 </div>
               {/* Hours Info (Read-only) */}
@@ -1272,9 +1245,10 @@ export function EmployeeProfileDialog({
         </DialogContent>
       </Dialog>
       <Dialog open={nameDialogOpen} onOpenChange={(next) => { if (!nameSaving) setNameDialogOpen(next); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Edit name</DialogTitle></DialogHeader>
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveNameDialog(); }}>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader><DialogTitle>Edit name</DialogTitle></AppDialogHeader>
+          <AppDialogBody>
+          <form id="employee-profile-dialog-form" className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveNameDialog(); }}>
             <div className="space-y-2">
               <Label htmlFor="edit-full-name">Full name</Label>
               <Input id="edit-full-name" autoFocus value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} className="bg-background" />
@@ -1304,12 +1278,15 @@ export function EmployeeProfileDialog({
                 </Select>
               </div>
             )}
+          </form>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setNameDialogOpen(false)} disabled={nameSaving}>Cancel</Button>
-              <Button type="submit" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+              <Button type="submit" form="employee-profile-dialog-form" disabled={nameSaving || !nameDraft.trim()}>{nameSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
             </div>
-          </form>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
       <ImageCropDialog
         open={cropDialogOpen}

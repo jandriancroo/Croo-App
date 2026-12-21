@@ -8,7 +8,7 @@ afterEach(cleanup);
 const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('EmployeeHoursPopover', () => {
-  it('shows min, max, scheduled, the range bar and View profile when set', () => {
+  it('shows the status pill, the range bar and View profile when set, without the min/max/scheduled stat row', () => {
     const onViewProfile = vi.fn();
     wrap(
       <EmployeeHoursPopover
@@ -23,10 +23,10 @@ describe('EmployeeHoursPopover', () => {
       />,
     );
     expect(screen.getByText('Within range')).toBeInTheDocument();
-    expect(screen.getByText('Min / week')).toBeInTheDocument();
-    expect(screen.getByText('Max / week')).toBeInTheDocument();
+    expect(screen.queryByText('Min / week')).not.toBeInTheDocument();
+    expect(screen.queryByText('Max / week')).not.toBeInTheDocument();
     expect(screen.getByTestId('hours-range-bar')).toBeInTheDocument();
-    expect(screen.getByText('7.5 hrs above min · 2.5 hrs under max')).toBeInTheDocument();
+    expect(screen.queryByText(/hrs above min|hrs under max/)).not.toBeInTheDocument();
     expect(screen.queryByTestId('set-min-max-link')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('view-profile-link'));
     expect(onViewProfile).toHaveBeenCalledTimes(1);
@@ -65,6 +65,36 @@ describe('EmployeeHoursPopover', () => {
       <EmployeeHoursPopover profileId="u1" name="X" scheduled={10} min={20} max={null} canSetMinMax canViewProfile onViewProfile={() => {}} />,
     );
     expect(screen.getByText('Under min')).toBeInTheDocument();
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('Min 20')).toBeInTheDocument();
+    expect(screen.queryByText(/^Max /)).not.toBeInTheDocument();
+  });
+});
+
+describe('EmployeeHoursPopover RC-165 mobile picker props', () => {
+  const rows = [
+    { name: 'Mullica Hill', kind: 'this' as const, hours: 16, pending: true },
+    { name: 'Sewell', kind: 'other' as const, hours: 16, pending: true },
+  ];
+  const base = { profileId: 'u1', name: 'Aidan C.', scheduled: 32, min: 40, max: 50, canSetMinMax: true, canViewProfile: true, onViewProfile: () => {} };
+
+  it('desktop default: keeps both rows and the this/other store tags, no heading', () => {
+    wrap(<EmployeeHoursPopover {...base} storeTotals={rows} />);
+    expect(screen.getAllByTestId('store-total-row')).toHaveLength(2);
+    expect(screen.getByText(/this store/)).toBeInTheDocument();
+    expect(screen.getByText(/other store/)).toBeInTheDocument();
+    expect(screen.queryByTestId('also-scheduled-at-heading')).not.toBeInTheDocument();
+  });
+
+  it('mobile picker: hides the current store row and the tags, shows the Also scheduled at heading', () => {
+    wrap(<EmployeeHoursPopover {...base} storeTotals={rows} hideCurrentStore hideKindTag />);
+    const list = screen.getAllByTestId('store-total-row');
+    expect(list).toHaveLength(1);
+    expect(list[0]).toHaveAttribute('data-kind', 'other');
+    expect(screen.getByText('Sewell')).toBeInTheDocument();
+    expect(screen.queryByText('Mullica Hill')).not.toBeInTheDocument();
+    expect(screen.queryByText(/other store/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('also-scheduled-at-heading')).toHaveTextContent('Also scheduled at');
+    expect(screen.getByText('Scheduled 32.0')).toBeInTheDocument();
+    expect(screen.getByTestId('store-total-pending')).toBeInTheDocument();
   });
 });

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import React from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { highestRoleByUser } from '../../supabase/functions/_shared/appRoles';
+import { setUserRole } from '../../supabase/functions/_shared/userRoleWrite';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { useUserRole, type AppRole } from '@/hooks/useUserRole';
@@ -196,9 +198,10 @@ export const useUserManagementData = () => {
 
       const certificationMap = new Map(certificationsResult.data?.map(cert => [cert.user_id, true]) || []);
 
+      const roleByUser = highestRoleByUser(rolesResult.data);
       const usersWithRoles = ((profilesResult.data || []) as any[]).map((profile) => ({
         ...profile,
-        role: rolesResult.data.find((r) => r.user_id === profile.id)?.role as AppRole || 'team_member',
+        role: (roleByUser.get(profile.id) as AppRole) || 'team_member',
         paid_hours: hoursByUser[profile.id]?.paid || 0,
         unpaid_hours: hoursByUser[profile.id]?.unpaid || 0,
         hourly_wage: wageMap.get(profile.id) ?? 15.00,
@@ -316,9 +319,8 @@ export const useUserManagementData = () => {
 
   const handleRoleChange = async (userId: string, newRole: AppRole) => {
     try {
-      await supabase.from('user_roles').delete().eq('user_id', userId);
-      const { error } = await supabase.from('user_roles').insert({ user_id: userId, role: newRole });
-      if (error) throw error;
+      // One safe write (update in place; throws if nothing saved). Was delete-all + insert with the delete unchecked.
+      await setUserRole(supabase, userId, newRole);
       toast({ title: 'Success', description: 'User role updated successfully' });
       fetchUsers();
     } catch (error) {

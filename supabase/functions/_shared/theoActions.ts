@@ -1,15 +1,8 @@
 // THE ONE PLACE that decides a person's role for Theo and which Theo actions they get at a store.
 // ai-assistant and theo-voice both call this; the voice screen only reads the answer theo-voice returns.
-import { APP_ROLE_ORDER } from "./appRoles.ts";
-
-// Highest role by the app's role order (highest -> lowest). Roles not in the app's list rank last.
-// No rows -> null.
-export function highestRole(roles: (string | null | undefined)[]): string | null {
-  const list = roles.filter((r): r is string => typeof r === "string" && r.length > 0);
-  if (!list.length) return null;
-  const rank = (r: string) => { const i = APP_ROLE_ORDER.indexOf(r); return i === -1 ? APP_ROLE_ORDER.length : i; };
-  return [...list].sort((a, b) => rank(a) - rank(b))[0];
-}
+import { highestRole } from "./appRoles.ts";
+// highestRole lives in appRoles.ts (shared with the app, send-push-notification and schedule-service).
+export { highestRole };
 
 // Every role row for the user (people can hold more than one), reduced to the highest.
 export async function roleForUser(admin: any, userId: string): Promise<{ role: string | null; roles: string[] }> {

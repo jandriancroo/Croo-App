@@ -17,6 +17,7 @@ import { sumServerHours } from '@/lib/timeTracking/serverHours';
 import { chipsFor, type ShiftFlagRow } from '@/lib/timeTracking/shiftFlags';
 import { TheoDayLine, useTheoDayInsights } from './TheoDayLine';
 import { editedFlagFor } from './editedFlag';
+import { showPtoTag } from '@/lib/timeTracking/ptoTag';
 
 interface DayByDayViewProps {
   filteredCards: any[];
@@ -62,6 +63,7 @@ export function DayByDayView({
     hasOpenShift: boolean;
     flagRows: ShiftFlagRow[];
     scheduledShift: any;
+    ptoTag: boolean;
   }[]> = new Map();
 
   filteredCards.forEach((card) => {
@@ -114,6 +116,7 @@ export function DayByDayView({
         hasOpenShift,
         flagRows: flags.flags,
         scheduledShift,
+        ptoTag: showPtoTag(card, day),
       });
     });
   });
@@ -207,7 +210,7 @@ export function DayByDayView({
                   scheduledStart={entry.scheduledShift && !entry.scheduledShift.is_time_off && !entry.scheduledShift.is_phantom ? formatScheduledTime(entry.scheduledShift.start_time) : null}
                   scheduledEnd={entry.scheduledShift && !entry.scheduledShift.is_time_off && !entry.scheduledShift.is_phantom ? formatScheduledTime(entry.scheduledShift.end_time) : null}
                   scheduledExtra={(entry.scheduledShift?.all ?? []).slice(1).map((x: any) => ({ start: formatScheduledTime(x.start_time), end: formatScheduledTime(x.end_time) }))}
-                  scheduledIsTimeOff={!!entry.scheduledShift?.is_time_off}
+                  scheduledIsTimeOff={entry.ptoTag}
                   scheduledIsUnscheduled={!entry.scheduledShift || !!entry.scheduledShift?.is_phantom}
                   shifts={entry.shifts.map((s) => ({
                     clockIn: s.clockIn ? formatTimeDisplay(s.clockIn.punch_time, timezone) : null,

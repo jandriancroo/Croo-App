@@ -9,7 +9,8 @@ import { TemporaryTaskCard } from "./TemporaryTaskCard";
 import { TemporaryTaskDetailsDialog } from "@/components/tasks/TemporaryTaskDetailsDialog";
 import { ClipboardList, Check, CircleCheck, ChefHat, CalendarCheck, CalendarDays } from "lucide-react";
 import * as Icons from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
@@ -510,10 +511,11 @@ export function AssignedTemporaryTasks({
           )}
           {selectedOrder && (
             <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
+              <AppDialogContent className="max-w-md">
+                <AppDialogHeader>
                   <DialogTitle className="flex items-center gap-2"><ChefHat className="h-5 w-5" />{selectedOrder.order_number ? `Order #${selectedOrder.order_number}` : "Catering Order"}</DialogTitle>
-                </DialogHeader>
+                </AppDialogHeader>
+                <AppDialogBody>
                 <div className="space-y-4">
                   <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Customer</span><span className="font-medium">{selectedOrder.customer_name}</span></div>
                   <div className="flex items-center justify-between"><span className="text-sm text-muted-foreground">Pickup</span><span className="text-primary font-medium">Today at {formatTime(selectedOrder.pickup_time)}</span></div>
@@ -521,7 +523,8 @@ export function AssignedTemporaryTasks({
                     <Button className="w-full" size="lg" onClick={() => handleCateringComplete(selectedOrder)}><Check className="h-5 w-5 mr-2" />Mark Complete</Button>
                   )}
                 </div>
-              </DialogContent>
+                </AppDialogBody>
+              </AppDialogContent>
             </Dialog>
           )}
         </>
@@ -577,13 +580,14 @@ export function AssignedTemporaryTasks({
 
         {/* Catering Order Details Dialog */}
         <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <ChefHat className="h-5 w-5" />
                 Catering Order
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {selectedOrder && (
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -604,7 +608,8 @@ export function AssignedTemporaryTasks({
                 )}
               </div>
             )}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>
       </>
     );
@@ -735,13 +740,14 @@ export function AssignedTemporaryTasks({
 
       {/* Catering Order Details Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ChefHat className="h-5 w-5" />
               Catering Order
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {selectedOrder && (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -805,7 +811,8 @@ export function AssignedTemporaryTasks({
               )}
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

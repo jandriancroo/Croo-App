@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { QRCodeSVG } from 'qrcode.react';
 import { Download, Copy, Check, Printer, ExternalLink } from 'lucide-react';
@@ -151,10 +152,11 @@ export function QRTaskCodeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-popup max-w-sm">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-sm">
+        <AppDialogHeader>
           <DialogTitle>QR Code Ready</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="flex flex-col items-center py-4 space-y-4">
           <div 
@@ -199,8 +201,8 @@ export function QRTaskCodeDialog({
             </Button>
           </div>
         </div>
-
-        <DialogFooter className="flex-row gap-2">
+        </AppDialogBody>
+        <AppDialogFooter className="flex-row gap-2">
           <Button 
             variant="outline" 
             className="flex-1 gap-2"
@@ -217,8 +219,8 @@ export function QRTaskCodeDialog({
             <Download className="h-4 w-4" />
             Download
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

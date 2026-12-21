@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { useRef, useState } from "react";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +23,7 @@ import {
   METRIC_GROUPS,
 } from "./DashboardWidget";
 import { THEME_COLORS, ThemeColorKey, getThemeColorClass } from "@/utils/themeColors";
+import { DataTileBuilder } from "./DataTileBuilder";
 import { useCanAddDashboardCube } from "@/hooks/useCanAddDashboardCube";
 
 export interface New3DCubeConfig {
@@ -54,6 +56,7 @@ export function Add3DCubeDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingKioskMetric, setPendingKioskMetric] = useState<MetricType | null>(null);
   const [kioskConfirmed, setKioskConfirmed] = useState(false);
+  const pendingApply = useRef<(() => void) | null>(null);
 
   const resetDialog = () => {
     setNumFaces(2);
@@ -140,151 +143,35 @@ export function Add3DCubeDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Box className="h-5 w-5" />
             Add 3D Data Cube
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-5 py-2">
-          {/* Number of Faces */}
-          <div className="space-y-2">
-            <Label>Number of Faces</Label>
-            <div className="flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setNumFaces(Math.max(1, numFaces - 1))}
-                disabled={numFaces <= 1}
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4].map(n => (
-                  <div
-                    key={n}
-                    className={`w-3 h-1 rounded-full transition-all ${
-                      n <= numFaces ? 'bg-primary' : 'bg-muted'
-                    }`}
-                    style={{ transform: 'rotate(-15deg)' }}
-                  />
-                ))}
-              </div>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={() => setNumFaces(Math.min(4, numFaces + 1))}
-                disabled={numFaces >= 4}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-              <span className="text-sm text-muted-foreground ml-2">
-                {numFaces === 1 ? 'No rotation' : `${numFaces} faces`}
-              </span>
-            </div>
-          </div>
-
-          {/* Face Tabs */}
-          <div className="space-y-2">
-            <Label>Configure Faces</Label>
-            <Tabs value={String(activeFace)} onValueChange={(v) => setActiveFace(Number(v))}>
-              <TabsList className="grid w-full" style={{ gridTemplateColumns: `repeat(${numFaces}, 1fr)` }}>
-                {Array.from({ length: numFaces }).map((_, idx) => (
-                  <TabsTrigger key={idx} value={String(idx)} className="text-xs">
-                    Face {idx + 1}
-                    {faceMetrics[idx].length > 0 && (
-                      <span className="ml-1 text-[10px] opacity-70">
-                        ({faceMetrics[idx].length})
-                      </span>
-                    )}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              
-              {Array.from({ length: numFaces }).map((_, idx) => (
-                <TabsContent key={idx} value={String(idx)} className="mt-3">
-                  <div className="space-y-3">
-                    {/* Per-face title */}
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Face {idx + 1} Title</Label>
-                      <Input
-                        placeholder={`e.g., ${idx === 0 ? 'Daily' : idx === 1 ? 'Weekly' : idx === 2 ? 'Monthly' : 'Overview'}`}
-                        value={faceTitles[idx]}
-                        onChange={(e) => {
-                          const updated = [...faceTitles];
-                          updated[idx] = e.target.value;
-                          setFaceTitles(updated);
-                        }}
-                        className="h-8 text-sm"
-                      />
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground">
-                        Select up to 5 metrics (4 corners + 1 center)
-                      </span>
-                      <span className="text-xs font-medium">
-                        {faceMetrics[idx].length}/5
-                      </span>
-                    </div>
-                    
-                    {METRIC_GROUPS.map(group => (
-                      <div key={group.label} className="space-y-1">
-                        <p className="text-xs text-muted-foreground">{group.label}</p>
-                        <div className="flex flex-wrap gap-1">
-                          {group.metrics.map(metric => {
-                            const isSelected = faceMetrics[idx].includes(metric);
-                            const usedElsewhere = isMetricUsedElsewhere(metric);
-                            const conf = METRIC_CONFIGS[metric];
-                            return (
-                              <Badge
-                                key={metric}
-                                variant={isSelected ? "default" : "outline"}
-                                className={`cursor-pointer text-xs transition-all ${
-                                  isSelected 
-                                    ? 'bg-primary' 
-                                    : usedElsewhere
-                                      ? 'opacity-40'
-                                      : 'hover:bg-accent'
-                                }`}
-                                onClick={() => toggleMetric(metric)}
-                              >
-                                {isSelected && <Check className="h-3 w-3 mr-1" />}
-                                {conf.shortLabel}
-                              </Badge>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </TabsContent>
-              ))}
-            </Tabs>
-          </div>
-
-          {/* Color Selection */}
-          <div className="space-y-2">
-            <Label>Accent Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {THEME_COLORS.map(color => (
-                <button
-                  key={color.key}
-                  className={`w-7 h-7 rounded-full border-2 transition-all ${getThemeColorClass(color.key)} ${
-                    accentColor === color.key 
-                      ? 'border-foreground scale-110 ring-2 ring-offset-2 ring-primary' 
-                      : 'border-transparent hover:scale-105'
-                  }`}
-                  onClick={() => setAccentColor(color.key)}
-                  title={color.label}
-                />
-              ))}
-            </div>
-          </div>
+          {/* Build the cube on the tile itself */}
+          <DataTileBuilder
+            faceMetrics={faceMetrics}
+            setFaceMetrics={setFaceMetrics}
+            faceTitles={faceTitles}
+            setFaceTitles={setFaceTitles}
+            numFaces={numFaces}
+            setNumFaces={setNumFaces}
+            activeFace={activeFace}
+            setActiveFace={setActiveFace}
+            accentColor={accentColor}
+            onAccentColor={setAccentColor}
+            confirmMetric={(m, apply) => {
+              if (isKioskMetric(m) && !kioskConfirmed) {
+                setPendingKioskMetric(m);
+                pendingApply.current = apply;
+              } else apply();
+            }}
+          />
 
           {/* Preview indicator */}
           <div className="flex items-center justify-center gap-2 py-2">
@@ -301,16 +188,16 @@ export function Add3DCubeDialog({
             </div>
           </div>
         </div>
-
-        <DialogFooter>
+        </AppDialogBody>
+        <AppDialogFooter>
           <Button
             onClick={handleAddCube}
             disabled={!hasAnyMetrics || isSubmitting}
           >
             {isSubmitting ? 'Adding...' : 'Add 3D Cube'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
 
       <AlertDialog open={!!pendingKioskMetric} onOpenChange={(o) => !o && setPendingKioskMetric(null)}>
         <AlertDialogContent>
@@ -327,7 +214,8 @@ export function Add3DCubeDialog({
               onClick={() => {
                 if (pendingKioskMetric) {
                   setKioskConfirmed(true);
-                  applyToggle(pendingKioskMetric);
+                  pendingApply.current?.();
+                  pendingApply.current = null;
                   setPendingKioskMetric(null);
                 }
               }}

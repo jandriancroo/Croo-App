@@ -1,3 +1,4 @@
+import { useDuo } from '@/hooks/useDuo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
@@ -146,6 +147,7 @@ export function PromoTrackerEditor({ open, onOpenChange }: { open: boolean; onOp
   });
 
   const [form, setForm] = useState<FormState | null>(null);
+  const duo = useDuo();
   const [saving, setSaving] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -284,6 +286,7 @@ export function PromoTrackerEditor({ open, onOpenChange }: { open: boolean; onOp
                     border={form.config.tracker_border}
                     borderWinner={!!form.config.tracker_border_winner}
                     borderClosing={!!form.config.tracker_border_closing && !form.config.tracker_border_winner}
+                    variant={duo.isDuo ? 'classic' : 'modern'}
                   />
                   </div>
 

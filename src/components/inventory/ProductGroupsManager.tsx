@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Plus, Pencil, Trash2, GripVertical, Layers, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 
@@ -337,10 +338,11 @@ const ProductGroupsManager = ({ locationId }: ProductGroupsManagerProps) => {
       </Card>
 
       <Dialog open={showDialog} onOpenChange={(open) => !open && closeDialog()}>
-        <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-sm">
+          <AppDialogHeader>
             <DialogTitle>{editingGroup ? "Edit POS Mapping" : "Add POS Mapping"}</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-4">
             {/* Recipe Link */}
             <div className="space-y-2">
@@ -498,6 +500,9 @@ const ProductGroupsManager = ({ locationId }: ProductGroupsManagerProps) => {
               )}
             </div>
 
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={closeDialog}>
                 Cancel
@@ -510,8 +515,8 @@ const ProductGroupsManager = ({ locationId }: ProductGroupsManagerProps) => {
                 {editingGroup ? "Update" : "Add"}
               </Button>
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

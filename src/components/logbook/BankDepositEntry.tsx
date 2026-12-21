@@ -3,11 +3,13 @@ import { format } from "date-fns";
 import { Building2, Eye, Image as ImageIcon, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { getBankVerificationUrl } from "./BankVerificationPhoto";
 
 export type { BankDepositData } from "./BankDepositForm";
 import type { BankDepositData, BankDepositDayAudit } from "./BankDepositForm";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 function VerificationPhotoLink({ path, label }: { path: string; label: string }) {
   const [open, setOpen] = useState(false);
@@ -25,12 +27,14 @@ function VerificationPhotoLink({ path, label }: { path: string; label: string })
           <ImageIcon className="h-3.5 w-3.5 text-teal-600" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <AppDialogContent className="max-w-lg">
+        <AppDialogHeader>
           <DialogTitle>{label}</DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         {url ? <img src={url} alt={label} className="w-full rounded-lg" /> : null}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }
@@ -61,9 +65,11 @@ interface BankDepositEntryProps {
   mode?: 'card' | 'inline' | 'tags';
   data: BankDepositData;
   createdAt: string;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
-export function BankDepositEntry({ data, createdAt, mode = 'card' }: BankDepositEntryProps) {
+export function BankDepositEntry({ data, createdAt, mode = 'card', timezone }: BankDepositEntryProps) {
   const [open, setOpen] = useState(false);
 
   // Prefer day-level data (slip + audit apply once per day). Fall back to the
@@ -97,7 +103,7 @@ export function BankDepositEntry({ data, createdAt, mode = 'card' }: BankDeposit
             
             <div className="space-y-4">
               <div className="text-sm text-muted-foreground">
-                Entered at {format(new Date(createdAt), 'h:mm a')} on {format(new Date(createdAt), 'MMM d, yyyy')}
+                Entered at {formatInStoreTimezone(createdAt, 'h:mm a', timezone)} on {formatInStoreTimezone(createdAt, 'MMM d, yyyy', timezone)}
               </div>
               
               {/* Date range */}
@@ -205,15 +211,17 @@ export function BankDepositEntry({ data, createdAt, mode = 'card' }: BankDeposit
               Details
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
+          <AppDialogContent className="max-w-md">
+            <AppDialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Building2 className="h-5 w-5 text-teal-500" />
                 Bank Deposit Details
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             {details}
-          </DialogContent>
+            </AppDialogBody>
+          </AppDialogContent>
         </Dialog>}
       </div>
     </div>

@@ -18,6 +18,7 @@ import { findShiftStartClockIns } from '@/utils/payrollDayBucketing';
 import { buildBreaksFromPunches } from '@/lib/timeTracking/punchBreaks';
 import { sumServerHours } from '@/lib/timeTracking/serverHours';
 import { editedFlagFor } from './editedFlag';
+import { showPtoTag } from '@/lib/timeTracking/ptoTag';
 
 interface DesktopTimeTrackingTableProps {
   filteredCards: any[];
@@ -187,7 +188,7 @@ export function DesktopTimeTrackingTable({
                       scheduledStart={scheduledShift && !scheduledShift.is_time_off && !scheduledShift.is_phantom ? formatScheduledTime(scheduledShift.start_time) : null}
                       scheduledEnd={scheduledShift && !scheduledShift.is_time_off && !scheduledShift.is_phantom ? formatScheduledTime(scheduledShift.end_time) : null}
                       scheduledExtra={(scheduledShift?.all ?? []).slice(1).map((x: any) => ({ start: formatScheduledTime(x.start_time), end: formatScheduledTime(x.end_time) }))}
-                  scheduledIsTimeOff={!!scheduledShift?.is_time_off}
+                  scheduledIsTimeOff={showPtoTag(card, day)}
                       scheduledIsUnscheduled={!scheduledShift || !!scheduledShift?.is_phantom}
                       shifts={shifts.map((s) => ({
                         clockIn: s.clockIn ? formatTimeDisplay(s.clockIn.punch_time, timezone) : null,

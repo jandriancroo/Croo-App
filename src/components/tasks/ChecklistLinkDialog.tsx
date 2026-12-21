@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -79,11 +80,12 @@ function LogLinkDialog({ linkRef, onClose, locationId, timezone }: Props & { lin
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="duo-popup max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">{linkRef.label}</DialogTitle>
           <DialogDescription>Today's log — {today}</DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {isLoading ? (
           <div className="space-y-2">
@@ -144,7 +146,8 @@ function LogLinkDialog({ linkRef, onClose, locationId, timezone }: Props & { lin
             </Button>
           </div>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }
@@ -195,8 +198,8 @@ function PersonLinkDialog({ linkRef, onClose, locationId }: Props & { linkRef: C
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="duo-popup max-w-sm">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup max-w-sm">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {linkRef.type === 'role' ? <Shield className="h-4 w-4" /> : <User className="h-4 w-4" />}
             {linkRef.label}
@@ -206,7 +209,8 @@ function PersonLinkDialog({ linkRef, onClose, locationId }: Props & { linkRef: C
               ? 'Anyone with this role at your location can sign this step off with you.'
               : 'Tagged for this training step.'}
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {isLoading ? (
           <Skeleton className="h-12 rounded-md" />
@@ -225,7 +229,8 @@ function PersonLinkDialog({ linkRef, onClose, locationId }: Props & { linkRef: C
             ))}
           </div>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

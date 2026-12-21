@@ -1,6 +1,7 @@
 import { CalendarDays, FileText, GraduationCap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 interface Props {
   open: boolean;
@@ -27,11 +28,12 @@ export function ChecklistTypeDialog({ open, onOpenChange }: Props) {
   const navigate = useNavigate();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-popup max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <AppDialogContent className="duo-popup sm:max-w-lg">
+        <AppDialogHeader>
           <DialogTitle>What kind of checklist?</DialogTitle>
           <DialogDescription className="sr-only">Pick the type of checklist to create.</DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
         <div className="space-y-3 pt-1">
           {OPTIONS.map(({ key, Icon, name, desc, to }) => (
             <button
@@ -49,7 +51,8 @@ export function ChecklistTypeDialog({ open, onOpenChange }: Props) {
           ))}
           <p className="px-1 text-sm text-muted-foreground">You can't change the type after you create it.</p>
         </div>
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

@@ -7,7 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent } from "@/components/ui/app-dialog";
 
 import { Loader2, Building2, DollarSign, CalendarIcon, AlertCircle, CheckCircle2, Camera, ShieldCheck } from "lucide-react";
 import { BankVerificationPhoto } from "./BankVerificationPhoto";
@@ -18,6 +19,7 @@ import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useToast } from "@/hooks/use-toast";
 import { format, eachDayOfInterval, isBefore, startOfDay, isAfter, parse, isSameDay, isWithinInterval } from "date-fns";
 import { cn } from "@/lib/utils";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 export interface BankDepositDayAudit {
   countedAmount: number;
@@ -902,7 +904,8 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
       )}
 
       <Dialog open={!!auditInfoTarget} onOpenChange={(o) => !o && setAuditInfoTarget(null)}>
-        <DialogContent className="max-w-sm">
+        <AppDialogContent className="max-w-sm">
+          <AppDialogBody>
           {auditInfoTarget && audits[auditInfoTarget] && (
             <>
               <DialogHeader>
@@ -941,7 +944,7 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
                 )}
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Time</span>
-                  <span>{format(new Date(audits[auditInfoTarget].auditedAt), 'MMM d, h:mm a')}</span>
+                  <span>{formatInStoreTimezone(audits[auditInfoTarget].auditedAt, 'MMM d, h:mm a', timezone)}</span>
                 </div>
               </div>
               <Button
@@ -957,7 +960,8 @@ export function BankDepositForm({ onSave, isSaving, timezone = "America/Los_Ange
               </Button>
             </>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </div>
 

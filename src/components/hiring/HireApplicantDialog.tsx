@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { APP_DIALOG_STICKY_FOOTER_CLASSES, AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -128,8 +129,8 @@ export function HireApplicantDialog({ open, onOpenChange, applicant, onSuccess }
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="sm:max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="h-5 w-5" />
             Hire {applicant.full_name}
@@ -137,7 +138,8 @@ export function HireApplicantDialog({ open, onOpenChange, applicant, onSuccess }
           <DialogDescription>
             Create an account for this new team member
           </DialogDescription>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {inviteLink ? (
           <div className="space-y-4">
@@ -257,7 +259,7 @@ export function HireApplicantDialog({ open, onOpenChange, applicant, onSuccess }
               </div>
             </div>
 
-            <DialogFooter>
+            <DialogFooter className={APP_DIALOG_STICKY_FOOTER_CLASSES}>
               <Button type="button" variant="outline" onClick={handleClose}>
                 Cancel
               </Button>
@@ -268,7 +270,8 @@ export function HireApplicantDialog({ open, onOpenChange, applicant, onSuccess }
             </DialogFooter>
           </form>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

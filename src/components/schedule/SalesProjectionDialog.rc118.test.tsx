@@ -41,15 +41,18 @@ describe('SalesProjectionDialog scroll (RC-118)', () => {
     renderDialog();
     const dialog = screen.getByRole('dialog');
     expect(dialog.className).toContain('max-h-[90dvh]');
-    expect(dialog.className).toContain('overflow-y-auto');
+    // RC-168: AppDialog template. Header/footer pinned, the body is the scroller.
+    expect(dialog.className).toContain('app-dialog');
+    expect(dialog.querySelector('[data-app-dialog-body]')!.className).toContain('overflow-y-auto');
   });
 
-  it('on Duo it becomes a scrollable full-height slide-over', () => {
+  it('on Duo it is the centered popup with a scrolling body (RC-168; was a slide-over in RC-118)', () => {
     document.documentElement.classList.add('duo');
     renderDialog();
     const dialog = screen.getByRole('dialog');
-    expect(dialog.className).toContain('duo-slide');
-    expect(dialog.className).toContain('overflow-y-auto');
+    expect(dialog.className).toContain('duo-popup');
+    expect(dialog.className).not.toContain('duo-slide');
+    expect(dialog.querySelector('[data-app-dialog-body]')!.className).toContain('overflow-y-auto');
     expect(duoOverlayClass('sm:max-w-md max-h-[90dvh] overflow-y-auto', 'dialog')).toBe('duo-slide');
     const css = fs.readFileSync(path.resolve(__dirname, '../duo/duo-dash.css'), 'utf8');
     expect(css).toContain('html.duo .duo-slide.overflow-y-auto{overflow-y:auto!important}');

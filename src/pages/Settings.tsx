@@ -16,6 +16,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { FEATURE_FLAGS } from '@/config/featureFlags';
 import { TOUR_ENABLED } from '@/components/onboarding/tourConfig';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
+import { DEMO_DISABLED_LABEL, isDemoDisabledSection } from '@/lib/demoOrg';
 import { Thermometer, Wrench, Building2, Tag, FlaskConical, ChevronDown, Palette, Bell, Package, Sparkles, ShieldCheck, ChevronRight, CreditCard, Copy, Monitor, Radio, Loader2, FileText, GraduationCap } from 'lucide-react';
 import { openDiagnosticMode } from '@/components/DiagnosticMode';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -27,7 +28,8 @@ import { NudgeTemplatesSection } from '@/components/settings/NudgeTemplatesSecti
 import { TheoVoiceSection } from '@/components/settings/TheoVoiceSection';
 import { syncChromeColor } from '@/utils/syncChrome';
 import { useDuo } from '@/hooks/useDuo';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 // Lazy-load heavy sub-panels — only fetched when their section is opened.
 // Prior to this, all panels (~5,000+ lines combined) shipped in the Settings chunk.
@@ -130,7 +132,7 @@ export default function Settings() {
   const [duoSel, setDuoSel] = useState<string | null>(null);
   const { isAdmin, isSuperAdmin, isOrgAdmin, isBrandAdmin, isShiftManager, isManager, role } = useUserRole();
   const { hasPermission } = useRolePermissions();
-  const { isChecklistOnlyLocation, currentLocation, organizationId } = useAppLocation();
+  const { isChecklistOnlyLocation, currentLocation, organizationId, isDemoOrg } = useAppLocation();
   const { counts: chatCounts } = useChatUnreadCounts(isSuperAdmin ? currentLocation?.id || null : null);
   const supportUnread = isSuperAdmin ? chatCounts.support ?? 0 : 0;
   const [supportInboxOpen, setSupportInboxOpen] = useState(false);
@@ -582,12 +584,13 @@ export default function Settings() {
   }, [duo.isDuo]);
 
   if (duo.isDuo) {
-    const Row = ({ icon, title, onClick, selected, badge, chevron = true }: { icon: React.ReactNode; title: string; onClick: () => void; selected?: boolean; badge?: number; chevron?: boolean }) => (
-      <button type="button" onClick={onClick} className={`duo-set-row${selected ? ' duo-row-sel' : ''}`}>
+    const Row = ({ icon, title, onClick, selected, badge, chevron = true, disabled = false, disabledLabel }: { icon: React.ReactNode; title: string; onClick: () => void; selected?: boolean; badge?: number; chevron?: boolean; disabled?: boolean; disabledLabel?: string }) => (
+      <button type="button" disabled={disabled} aria-disabled={disabled || undefined} onClick={disabled ? undefined : onClick} className={`duo-set-row${selected ? ' duo-row-sel' : ''}${disabled ? ' opacity-55 cursor-not-allowed' : ''}`}>
         <span className="duo-set-ico">{icon}</span>
         <span className="duo-set-title">{title}</span>
-        {!!badge && badge > 0 && <b className="duo-set-badge">{badge > 99 ? '99+' : badge}</b>}
-        {chevron && <ChevronRight className="h-4 w-4 opacity-50 shrink-0" />}
+        {disabled && disabledLabel && <span className="ml-auto rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">{disabledLabel}</span>}
+        {!disabled && !!badge && badge > 0 && <b className="duo-set-badge">{badge > 99 ? '99+' : badge}</b>}
+        {!disabled && chevron && <ChevronRight className="h-4 w-4 opacity-50 shrink-0" />}
       </button>
     );
     const panel = (id: string) => (
@@ -618,7 +621,10 @@ export default function Settings() {
               const info = SECTION_TITLES[id];
               if (!info) return null;
               if (id === 'support-chats') return <Row key={id} icon={info.icon} title={info.title} badge={supportUnread} selected={supportDock} onClick={() => (duo.isOpen ? setDuoSel('support-chats') : setSupportInboxOpen(true))} />;
-              if (duoNavLinks[id]) return <Row key={id} icon={info.icon} title={info.title} onClick={duoNavLinks[id]} />;
+              if (duoNavLinks[id]) {
+                const demoBlocked = isDemoDisabledSection(id, isDemoOrg);
+                return <Row key={id} icon={info.icon} title={info.title} onClick={duoNavLinks[id]} disabled={demoBlocked} disabledLabel={DEMO_DISABLED_LABEL} />;
+              }
               if (!isSectionAvailable(id)) return null;
               return <Row key={id} icon={info.icon} title={info.title} selected={duoDockId === id} onClick={() => setDuoSel(id)} />;
             })}
@@ -636,10 +642,12 @@ export default function Settings() {
             </aside>
           )}
           <Dialog open={!!duoSlideId} onOpenChange={(o) => !o && setDuoSel(null)}>
-            <DialogContent className="duo-slide overflow-y-auto">
-              <DialogHeader><DialogTitle>{duoSlideId ? SECTION_TITLES[duoSlideId]?.title : ''}</DialogTitle></DialogHeader>
+            <AppDialogContent>
+              <AppDialogHeader><DialogTitle>{duoSlideId ? SECTION_TITLES[duoSlideId]?.title : ''}</DialogTitle></AppDialogHeader>
+              <AppDialogBody>
               {duoSlideId && panel(duoSlideId)}
-            </DialogContent>
+              </AppDialogBody>
+            </AppDialogContent>
           </Dialog>
         </div>
       </Layout>
@@ -706,6 +714,26 @@ export default function Settings() {
             }
 
             if (navLinks[sectionId]) {
+              const demoBlocked = isDemoDisabledSection(sectionId, isDemoOrg);
+              if (demoBlocked) {
+                return (
+                  <button
+                    key={sectionId}
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    className="w-full flex items-center justify-between px-4 py-4 rounded-xl bg-muted text-muted-foreground opacity-60 cursor-not-allowed border border-border/60"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="opacity-70">{sectionInfo.icon}</span>
+                      <span className="font-semibold text-base">{sectionInfo.title}</span>
+                    </div>
+                    <span className="rounded-full bg-background/80 border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      {DEMO_DISABLED_LABEL}
+                    </span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={sectionId}

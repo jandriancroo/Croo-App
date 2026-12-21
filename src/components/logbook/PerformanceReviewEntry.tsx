@@ -12,6 +12,7 @@ import { ChevronDown, ChevronRight, ClipboardCheck, CheckCircle2, Clock, MoreVer
 import { format } from "date-fns";
 import { useUserRole } from "@/hooks/useUserRole";
 import { toast } from "sonner";
+import { formatInStoreTimezone } from "@/utils/timezoneUtils";
 
 interface PerformanceReviewEntryProps {
   reviewId: string;
@@ -22,6 +23,8 @@ interface PerformanceReviewEntryProps {
   isSigned: boolean;
   signedAt?: string | null;
   onDeleted?: () => void;
+  /** Store timezone (location_settings.timezone). Missing → viewer's zone. */
+  timezone?: string | null;
 }
 
 export function PerformanceReviewEntry({
@@ -33,6 +36,7 @@ export function PerformanceReviewEntry({
   isSigned,
   signedAt,
   onDeleted,
+  timezone,
 }: PerformanceReviewEntryProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -152,7 +156,7 @@ export function PerformanceReviewEntry({
                     <span className="text-sm font-medium">{employeeName}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                    <span>{format(new Date(createdAt), "MMM d, yyyy")}</span>
+                    <span>{formatInStoreTimezone(createdAt, "MMM d, yyyy", timezone)}</span>
                     {createdByName && (
                       <>
                         <span>•</span>
@@ -162,7 +166,7 @@ export function PerformanceReviewEntry({
                     {signedAt && (
                       <>
                         <span>•</span>
-                        <span>signed {format(new Date(signedAt), "MMM d")}</span>
+                        <span>signed {formatInStoreTimezone(signedAt, "MMM d", timezone)}</span>
                       </>
                     )}
                   </div>

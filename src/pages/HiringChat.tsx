@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { Send, MessageCircle, Loader2, Bell, BellOff } from 'lucide-react';
-import { format } from 'date-fns';
 import { AddToHomeScreenButton } from '@/components/AddToHomeScreenButton';
 import { toast } from 'sonner';
 import crooLogo from '@/assets/croo-logo.webp';
@@ -39,6 +38,7 @@ interface ConversationData {
 // VAPID key is served by the backend so it can never drift from the key the
 // push sender signs with. See src/utils/pushVapid.ts.
 import { getVapidPublicKey, ensureSubscriptionForKey } from '@/utils/pushVapid';
+import { formatInViewerTimezone } from '@/utils/timezoneUtils'; // personal item: viewer's own zone (intentional)
 
 
 
@@ -508,7 +508,7 @@ export default function HiringChat() {
                         ? 'text-primary-foreground/60' 
                         : 'text-muted-foreground'
                     }`}>
-                      {format(new Date(message.created_at), 'h:mm a')}
+                      {formatInViewerTimezone(message.created_at, 'h:mm a')}
                     </p>
                   </div>
                 </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from "@/components/ui/switch";
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
@@ -284,7 +284,7 @@ export const UnifiedNotificationSettings = () => {
     const locked = isLocked(key);
     return (
       <div className="w-10 flex justify-center">
-        <Checkbox
+        <Switch variant="compact"
           aria-label="From home"
           checked={!dndLocked(key) && (locked || fromHomeValue(key, setting))}
           disabled={locked || needsPermission || dndLocked(key)}
@@ -452,7 +452,7 @@ export const UnifiedNotificationSettings = () => {
                       {nt.key === 'schedule_updates' && <p className="text-[11px] text-muted-foreground">Your weekly schedule is always emailed when it's published.</p>}
                     </div>
                     <div className="w-10 flex justify-center">
-                      <Checkbox
+                      <Switch variant="compact"
                         checked={isLocked(nt.key) || (setting?.alert_enabled ?? true)}
                         disabled={isLocked(nt.key)}
                         onCheckedChange={(checked) =>
@@ -461,7 +461,7 @@ export const UnifiedNotificationSettings = () => {
                       />
                     </div>
                     <div className="w-10 flex justify-center">
-                      <Checkbox
+                      <Switch variant="compact"
                         checked={isLocked(nt.key) || (setting?.push_enabled ?? true)}
                         onCheckedChange={(checked) =>
                           updateSetting(nt.key, selectedLocationId, 'push_enabled', !!checked)
@@ -471,7 +471,7 @@ export const UnifiedNotificationSettings = () => {
                     </div>
                     {fromHomeCell(nt.key)}
                     <div className="w-10 flex flex-col items-center justify-center gap-1">
-                      <Checkbox
+                      <Switch variant="compact"
                         checked={setting?.email_enabled ?? false}
                         aria-label={nt.key === 'overdue_checklists' ? 'Email daily digest' : undefined}
                         title={nt.key === 'overdue_checklists' ? 'daily digest' : undefined}
@@ -515,7 +515,7 @@ export const UnifiedNotificationSettings = () => {
                       {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.alert_enabled ?? true)}
                         disabled={isLocked(nt.key)}
                               onCheckedChange={(checked) =>
@@ -524,7 +524,7 @@ export const UnifiedNotificationSettings = () => {
                             />
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.push_enabled ?? true)}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'push_enabled', !!checked)
@@ -534,7 +534,7 @@ export const UnifiedNotificationSettings = () => {
                           </div>
                           {fromHomeCell(nt.key)}
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={setting?.email_enabled ?? false}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'email_enabled', !!checked)
@@ -583,7 +583,7 @@ export const UnifiedNotificationSettings = () => {
                       {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                         </div>
                         <div className="w-10 flex justify-center">
-                          <Checkbox
+                          <Switch variant="compact"
                             checked={isLocked(nt.key) || (setting?.alert_enabled ?? true)}
                         disabled={isLocked(nt.key)}
                             onCheckedChange={(checked) =>
@@ -592,7 +592,7 @@ export const UnifiedNotificationSettings = () => {
                           />
                         </div>
                         <div className="w-10 flex justify-center">
-                          <Checkbox
+                          <Switch variant="compact"
                             checked={isLocked(nt.key) || (setting?.push_enabled ?? true)}
                             onCheckedChange={(checked) =>
                               updateSetting(nt.key, selectedLocationId, 'push_enabled', !!checked)
@@ -602,7 +602,7 @@ export const UnifiedNotificationSettings = () => {
                         </div>
                         {fromHomeCell(nt.key)}
                         <div className="w-10 flex justify-center">
-                          <Checkbox
+                          <Switch variant="compact"
                             checked={setting?.email_enabled ?? true}
                             onCheckedChange={(checked) =>
                               updateSetting(nt.key, selectedLocationId, 'email_enabled', !!checked)
@@ -632,7 +632,7 @@ export const UnifiedNotificationSettings = () => {
                       {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.alert_enabled ?? true)}
                         disabled={isLocked(nt.key)}
                               onCheckedChange={(checked) =>
@@ -641,7 +641,7 @@ export const UnifiedNotificationSettings = () => {
                             />
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.push_enabled ?? true)}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'push_enabled', !!checked)
@@ -651,7 +651,7 @@ export const UnifiedNotificationSettings = () => {
                           </div>
                           {fromHomeCell(nt.key)}
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={setting?.email_enabled ?? true}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'email_enabled', !!checked)
@@ -685,7 +685,7 @@ export const UnifiedNotificationSettings = () => {
                       {dndLocked(nt.key) && <p className="text-[11px] text-muted-foreground">Set by your organization: held while you're off the clock</p>}
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.alert_enabled ?? true)}
                         disabled={isLocked(nt.key)}
                               onCheckedChange={(checked) =>
@@ -694,7 +694,7 @@ export const UnifiedNotificationSettings = () => {
                             />
                           </div>
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={isLocked(nt.key) || (setting?.push_enabled ?? true)}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'push_enabled', !!checked)
@@ -704,7 +704,7 @@ export const UnifiedNotificationSettings = () => {
                           </div>
                           {fromHomeCell(nt.key)}
                           <div className="w-10 flex justify-center">
-                            <Checkbox
+                            <Switch variant="compact"
                               checked={setting?.email_enabled ?? true}
                               onCheckedChange={(checked) =>
                                 updateSetting(nt.key, selectedLocationId, 'email_enabled', !!checked)

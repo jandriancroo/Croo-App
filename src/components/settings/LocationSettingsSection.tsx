@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useLocation } from "@/hooks/useLocation";
 import { CalendarIcon, X } from "lucide-react";
 import { format } from 'date-fns';
+import { parseDateOnly, formatDateOnly } from '@/utils/timezoneUtils';
 import { getCutoffExample } from '@/utils/timeOffCutoff';
 
 const TIMEZONES = [
@@ -88,7 +89,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
         setSettingsId(data.id);
         setTimezone(data.timezone || "America/Los_Angeles");
         setBlackoutDates(
-          data.blackout_dates ? data.blackout_dates.map((d: string) => new Date(d)) : []
+          data.blackout_dates ? data.blackout_dates.map((d: string) => parseDateOnly(d)) : []
         );
         setCutoffEnabled(!!(data as any).time_off_cutoff_enabled);
         if (typeof (data as any).time_off_cutoff_days_before === "number") setCutoffDaysBefore((data as any).time_off_cutoff_days_before);
@@ -167,7 +168,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
       // Save general settings
       const settingsData = {
         timezone: timezone,
-        blackout_dates: blackoutDates.map(d => format(d, "yyyy-MM-dd")),
+        blackout_dates: blackoutDates.map(d => formatDateOnly(d)),
         time_off_cutoff_enabled: cutoffEnabled,
         time_off_cutoff_days_before: cutoffDaysBefore,
         time_off_cutoff_time: cutoffTime,
@@ -277,7 +278,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
               return (
                 <div key={day.value} className="flex items-center gap-2 p-2 rounded-lg bg-muted/30">
                   <span className="w-9 shrink-0 text-sm font-medium">{day.short}</span>
-                  <Switch
+                  <Switch variant="regular"
                     checked={!dayHours?.is_closed}
                     onCheckedChange={(checked) => updateDayHours(day.value, 'is_closed', !checked)}
                   />
@@ -357,7 +358,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
                 Auto-deny time-off requests submitted too close to the start of the requested week (Monday). Managers can still approve denied requests in Availability.
               </p>
             </div>
-            <Switch checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
+            <Switch variant="regular" checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
           </div>
 
           {cutoffEnabled && (

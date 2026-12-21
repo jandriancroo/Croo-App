@@ -372,7 +372,7 @@ export function ManageReviewItemsDialog({ open, onOpenChange }: ManageReviewItem
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-hidden flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] max-w-lg overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle>Manage Rating Categories</DialogTitle>
           <DialogDescription>

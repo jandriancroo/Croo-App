@@ -16,6 +16,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
 import { useUserRole } from '@/hooks/useUserRole';
 import { DuoPage } from '@/components/duo/DuoPage';
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 // Super Admin only. Rows come from get_temperature_validation_entries (server
 // filters by store / store-local day / status, gated by is_super_admin).
@@ -149,6 +150,7 @@ function originalScan(e: Entry): number | null {
 }
 
 export default function TemperatureValidation() {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const { isSuperAdmin, loading: roleLoading } = useUserRole();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [total, setTotal] = useState(0);
@@ -472,7 +474,7 @@ export default function TemperatureValidation() {
                             {e.equipment_type ? ` · ${e.equipment_type.replace(/_/g, ' ')}` : ''}
                           </p>
                           <p className="text-muted-foreground text-xs">
-                            {format(new Date(e.created_at), 'MMM d, yyyy h:mm a')} · by {e.completer_name || 'Unknown'}
+                            {formatStore(e.created_at, 'MMM d, yyyy h:mm a')} · by {e.completer_name || 'Unknown'}
                           </p>
                         </div>
 
@@ -492,7 +494,7 @@ export default function TemperatureValidation() {
                                 <div key={i} className="mt-1 leading-tight">
                                   {line.numbers && <p className="font-semibold">{line.numbers}</p>}
                                   <p className={`text-[11px] ${line.tone === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}>
-                                    {line.label}{a.at ? ` · ${format(new Date(a.at), 'h:mm a')}` : ''}
+                                    {line.label}{a.at ? ` · ${formatStore(a.at, 'h:mm a')}` : ''}
                                   </p>
                                 </div>
                               );
@@ -515,7 +517,7 @@ export default function TemperatureValidation() {
                             <span className="font-medium">{e.is_override ? 'Overridden by ' : 'Confirmed by '}</span>
                             {e.editor_name || e.editor_email || 'Unknown user'}
                             {e.editor_name && e.editor_email ? <span className="text-muted-foreground"> ({e.editor_email})</span> : null}
-                            {e.edited_at ? <span className="text-muted-foreground"> · {format(new Date(e.edited_at), 'MMM d h:mm a')}</span> : null}
+                            {e.edited_at ? <span className="text-muted-foreground"> · {formatStore(e.edited_at, 'MMM d h:mm a')}</span> : null}
                             {e.is_override && (
                               <span className="text-muted-foreground"> · {e.ai_saved_known && e.ai_saved_value === null ? 'AI saved no number' : fmtT(e.ai_saved_value)} → {fmtT(e.extracted_temperature)}</span>
                             )}

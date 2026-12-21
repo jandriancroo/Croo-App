@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
@@ -10,11 +11,12 @@ import { useAuth } from "@/lib/auth";
 import { useIsIOS } from "@/hooks/useIsIOS";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { compressImage, uploadWithRetry } from "@/utils/imageCompression";
 import { WriteUpSignatureView } from "@/components/logbook/WriteUpSignatureView";
 import { getAlarmIntervalKey, DEFAULT_TIMEZONE } from "@/utils/timezoneUtils";
 import { PhotoPickerButton } from "@/components/PhotoPickerButton";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface TemporaryTaskDetailsDialogProps {
   open: boolean;
@@ -40,6 +42,7 @@ export function TemporaryTaskDetailsDialog({
   task,
   onComplete 
 }: TemporaryTaskDetailsDialogProps) {
+  const { formatStore } = useLocationTimezone(); // store-time display
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const isIOS = useIsIOS();
@@ -379,13 +382,14 @@ export function TemporaryTaskDetailsDialog({
     const showError = writeUpError && !writeUpFetching;
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="duo-slide max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" />
               Corrective Action
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           {showError ? (
             <div className="space-y-4 py-2">
               <p className="text-sm text-muted-foreground">
@@ -409,7 +413,8 @@ export function TemporaryTaskDetailsDialog({
               </Button>
             </div>
           )}
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     );
   }
@@ -417,8 +422,8 @@ export function TemporaryTaskDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="duo-slide max-w-md">
-        <DialogHeader>
+      <AppDialogContent className="max-w-md">
+        <AppDialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {task?.icon_name === "opus_logo" ? (
               <img src={opusLogo} alt="OPUS" className="h-5 w-auto" />
@@ -430,7 +435,8 @@ export function TemporaryTaskDetailsDialog({
             )}
             {task?.title}
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         {/* Camera input handled per-subtask via PhotoPickerButton below */}
 
@@ -514,7 +520,7 @@ export function TemporaryTaskDetailsDialog({
                               </Button>
                               {subtask.completed_by_profile && (
                                 <p className="text-xs text-muted-foreground mt-1">
-                                  by {subtask.completed_by_profile.full_name} · {format(new Date(subtask.completed_at), "h:mm a")}
+                                  by {subtask.completed_by_profile.full_name} · {formatStore(subtask.completed_at, "h:mm a")}
                                 </p>
                               )}
                             </div>
@@ -559,7 +565,7 @@ export function TemporaryTaskDetailsDialog({
                             </p>
                             {subtask.completed_at && subtask.completed_by_profile && (
                               <p className="text-xs text-muted-foreground">
-                                by {subtask.completed_by_profile.full_name} · {format(new Date(subtask.completed_at), "h:mm a")}
+                                by {subtask.completed_by_profile.full_name} · {formatStore(subtask.completed_at, "h:mm a")}
                               </p>
                             )}
                           </div>
@@ -594,7 +600,8 @@ export function TemporaryTaskDetailsDialog({
             {isCompleting ? "Completing..." : "Complete Task"}
           </Button>
         )}
-      </DialogContent>
+        </AppDialogBody>
+      </AppDialogContent>
     </Dialog>
   );
 }

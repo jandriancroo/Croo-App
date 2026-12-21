@@ -90,22 +90,78 @@ export function whenInviteAllowed(show: () => void): () => void {
   return () => { done = true; waiters.delete(check); if (timer) clearTimeout(timer); };
 }
 
-/** Safety net: if no dialog is open, a leftover body pointer-events:none is cleared. */
-export function installStrayPointerLockGuard(): () => void {
-  if (typeof MutationObserver === 'undefined') return () => {};
-  let raf = 0;
-  const fix = () => {
-    raf = 0;
-    if (document.body.style.pointerEvents === 'none' && !anyDialogOpen()) {
-      document.body.style.pointerEvents = '';
+/**
+ * Anything that legitimately holds a Radix body pointer lock: an open dialog / alert dialog / sheet /
+ * drawer, or an open menu / select list. Only when none of these is open is a body
+ * pointer-events:none a leftover (the "screen frozen, taps do nothing" bug).
+ */
+function anyModalLayerOpen() {
+  return !!document.querySelector(
+    '[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"],[role="menu"][data-state="open"],[role="listbox"][data-state="open"]',
+  );
+}
+
+export type StrayPointerTrigger = 'mutation' | 'route' | 'visible' | 'pageshow' | 'manual';
+
+/**
+ * Clear a leftover body pointer-events:none when nothing modal is open.
+ * Returns true when it actually cleared one.
+ */
+export function clearStrayPointerLock(): boolean {
+  if (typeof document === 'undefined' || !document.body) return false;
+  if (document.body.style.pointerEvents === 'none' && !anyModalLayerOpen()) {
+    document.body.style.pointerEvents = '';
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Safety net: if nothing modal is open, a leftover body pointer-events:none is cleared.
+ * Checks after body style / child changes (a beat later, Radix sets the lock before its content
+ * mounts), when the app comes back to the foreground, and on demand (route changes call
+ * clearStrayPointerLockSoon). onCleared hears about every real clear (for logging).
+ */
+let guardCleared: ((trigger: StrayPointerTrigger) => void) | null = null;
+
+export function installStrayPointerLockGuard(
+  opts: { onCleared?: (trigger: StrayPointerTrigger) => void } = {},
+): () => void {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => {};
+  guardCleared = opts.onCleared ?? null;
+  let timer = 0;
+  const check = (trigger: StrayPointerTrigger) => {
+    if (clearStrayPointerLock()) {
+      try { opts.onCleared?.(trigger); } catch { /* never let logging break the guard */ }
     }
   };
   const mo = new MutationObserver(() => {
-    // Radix sets the lock before its content mounts; check a frame + a beat later.
-    if (!raf) raf = window.setTimeout(fix, 300) as unknown as number;
+    if (!timer) timer = window.setTimeout(() => { timer = 0; check('mutation'); }, 300) as unknown as number;
   });
   mo.observe(document.body, { attributes: true, attributeFilter: ['style'], childList: true });
-  return () => { mo.disconnect(); if (raf) clearTimeout(raf); };
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') window.setTimeout(() => check('visible'), 300);
+  };
+  const onPageShow = () => window.setTimeout(() => check('pageshow'), 300);
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('pageshow', onPageShow);
+  return () => {
+    mo.disconnect();
+    if (timer) clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pageshow', onPageShow);
+    if (guardCleared === opts.onCleared) guardCleared = null;
+  };
+}
+
+/** Route changed: re-check a beat later (a dialog that unmounted mid-navigation can leave the lock). */
+export function clearStrayPointerLockSoon(trigger: StrayPointerTrigger = 'route', delayMs = 300): () => void {
+  const id = window.setTimeout(() => {
+    if (clearStrayPointerLock()) {
+      try { guardCleared?.(trigger); } catch { /* ignore */ }
+    }
+  }, delayMs);
+  return () => clearTimeout(id);
 }
 
 /** Test-only reset. */

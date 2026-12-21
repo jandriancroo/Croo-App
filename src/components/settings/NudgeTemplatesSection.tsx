@@ -184,7 +184,7 @@ function Editor({ draft, setDraft, onSave, saving, sample, canUnsetDefault }: {
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Switch id="nudge-tpl-default" checked={draft.is_default} disabled={!canUnsetDefault && draft.is_default} onCheckedChange={(v) => setDraft({ ...draft, is_default: v })} />
+        <Switch variant="regular" id="nudge-tpl-default" checked={draft.is_default} disabled={!canUnsetDefault && draft.is_default} onCheckedChange={(v) => setDraft({ ...draft, is_default: v })} />
         <Label htmlFor="nudge-tpl-default">Make default</Label>
       </div>
       <div className="flex justify-end gap-2">

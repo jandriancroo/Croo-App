@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { hasOpenClockIn, OPEN_SHIFT_APPROVE_REASON } from '@/lib/timeTracking/punchBreaks';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePunchViewsRefresh, invalidatePunchViews } from '@/lib/punchEditGuard';
 import { useShiftFlags, invalidateShiftFlags } from '@/hooks/useShiftFlags';
 import { useLaborShiftHours, invalidateLaborShiftHours, useLaborSource, paddedRange } from '@/hooks/useLaborShiftHours';
@@ -26,9 +26,11 @@ import { buildPayrollCsv, buildPayrollPdfHtml, canSeePayrollPay } from '@/lib/pa
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useTipDistribution } from '@/hooks/useTipDistribution';
+import { fetchTipPoolingEnabled, shouldSyncTipsOnClose } from '@/lib/payroll/tipPooling';
 import { toast } from 'sonner';
 import { displayEmployeeName } from '@/utils/displayName';
 import { buildPayPeriods } from '@/lib/payPeriods/payPeriods';
+import { buildPtoTagDates, PAID_TIME_OFF_TYPES, type PtoTagRequest } from '@/lib/timeTracking/ptoTag';
 
 /** Export-row name map from timeCards profiles (deleted people → "Former employee, <name>"). */
 export function buildPayrollNameById(timeCards: any[] | null | undefined): Record<string, string> {
@@ -81,6 +83,8 @@ export function usePayrollData() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [closingPeriod, setClosingPeriod] = useState(false);
   const [ptoData, setPtoData] = useState<Record<string, number>>({});
+  // RC-166: bumped after a paid request is approved / denied from the close-out card so PTO totals reload.
+  const [ptoRefreshKey, setPtoRefreshKey] = useState(0);
   const payrollHoursQuery = usePayrollHours(currentLocation?.id, selectedPeriod?.startDate, selectedPeriod?.endDate);
   const refetchPayrollHours = payrollHoursQuery.refetch;
   const queryClient = useQueryClient();
@@ -120,6 +124,14 @@ export function usePayrollData() {
   const periodStatusKey = selectedPeriod?.startDate && selectedPeriod?.endDate 
     ? `${selectedPeriod.startDate}_${selectedPeriod.endDate}` 
     : null;
+  // Per-store tip pooling switch (0160). Default on while loading / if unreadable.
+  const tipPoolingQuery = useQuery({
+    queryKey: ['tip-pooling-enabled', currentLocation?.id],
+    queryFn: () => fetchTipPoolingEnabled(currentLocation?.id),
+    enabled: !!currentLocation?.id,
+    staleTime: 60 * 1000,
+  });
+
   const periodClosedForTips = periodStatusKey && periodStatuses[periodStatusKey]?.status === 'closed';
 
   // Tip distribution hook - only fetch when period is closed (for export/summary)
@@ -208,7 +220,7 @@ export function usePayrollData() {
     };
 
     fetchPtoData();
-  }, [selectedPeriod, currentLocation]);
+  }, [selectedPeriod, currentLocation, ptoRefreshKey]);
 
   // ─── Labor Rules ───────────────────────────────────────────────────
   const fetchLaborRules = async () => {
@@ -659,7 +671,7 @@ export function usePayrollData() {
 
     if (!profiles) return;
 
-    const [allPunchesResult, allShiftsResult, wagesResult] = await Promise.all([
+    const [allPunchesResult, allShiftsResult, wagesResult, ptoTagResult] = await Promise.all([
       supabase
         .from('time_punches')
         .select('*')
@@ -675,7 +687,22 @@ export function usePayrollData() {
         .gte('shift_date', selectedPeriod.startDate)
         .lte('shift_date', selectedPeriod.endDate) as any,
       supabase.rpc('get_current_wages_batch', { p_user_ids: allUserIds }),
+      // RC-166: approved PAID requests tied to THIS store, for the PTO tag only (display; hours math unchanged).
+      supabase
+        .from('availability_requests')
+        .select('user_id, location_id, status, request_type, start_date, end_date')
+        .eq('location_id', currentLocation.id)
+        .eq('status', 'approved')
+        .in('request_type', [...PAID_TIME_OFF_TYPES])
+        .in('user_id', allUserIds)
+        .lte('start_date', selectedPeriod.endDate),
     ]);
+    const ptoTagByUser = buildPtoTagDates(
+      ((ptoTagResult as any)?.data || []) as PtoTagRequest[],
+      currentLocation.id,
+      selectedPeriod.startDate,
+      selectedPeriod.endDate,
+    );
 
     const wageByUserId = new Map<string, number>();
     ((wagesResult.data as any[]) || []).forEach((row: any) => {
@@ -767,6 +794,7 @@ export function usePayrollData() {
           punches: punches || [],
           punchesByDay,
           shiftsByDate,
+          ptoTagDates: ptoTagByUser.get(profile.id) ?? new Set<string>(),
         };
       })
       // Roster visibility rules:
@@ -1199,9 +1227,19 @@ export function usePayrollData() {
       hasBeenClosedBefore = (existingPeriods ?? []).some((p) => !!p.closed_at);
     } catch { /* non-blocking */ }
 
-    const shouldSyncTips = opts?.resyncTips === true || !hasBeenClosedBefore;
+    // Per-store tip pooling switch (0160). Off = skip the POS tip sync entirely
+    // (no "Syncing tips" message, no request). Default on = same as before.
+    const tipPoolingEnabled = await fetchTipPoolingEnabled(currentLocation.id);
+    const shouldSyncTips = shouldSyncTipsOnClose({
+      tipPoolingEnabled,
+      resyncTips: opts?.resyncTips,
+      hasBeenClosedBefore,
+    });
+    if (!tipPoolingEnabled) {
+      console.log('[PayrollReview] Tip pooling is off for this store: skipping tip sync');
+    }
 
-    if (!shouldSyncTips) {
+    if (!shouldSyncTips && tipPoolingEnabled) {
       console.log('[PayrollReview] Closed-period guard: skipping tip re-sync (period previously closed)');
     }
 
@@ -1477,6 +1515,7 @@ export function usePayrollData() {
     closingPeriod,
     handleClosePeriod,
     handleReopenPeriod,
+    refreshPto: () => setPtoRefreshKey((n) => n + 1),
 
     // Time cards & punches
     timeCards: timeCardsWithHours,
@@ -1535,6 +1574,7 @@ export function usePayrollData() {
     exportToPDF,
 
     // Tips
+    tipPoolingEnabled: tipPoolingQuery.data ?? true,
     tipsLoading,
     employeeTipShares,
     totalTipPool,

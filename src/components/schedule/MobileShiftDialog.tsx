@@ -344,7 +344,7 @@ export function MobileShiftDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className="max-w-sm max-h-[85vh] p-0 gap-0 flex flex-col overflow-hidden"
+        className="app-dialog duo-popup max-w-sm max-h-[90dvh] p-0 gap-0 flex flex-col overflow-hidden"
       >
         <DialogHeader className="px-5 pt-5 pb-3 shrink-0">
           <DialogTitle className="flex items-center gap-2 text-lg">
@@ -353,7 +353,7 @@ export function MobileShiftDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 px-5 pt-1 pb-4 overflow-y-auto flex-1 min-h-0">
+        <div className="space-y-4 px-5 pt-1 pb-4 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0">
           {/* Employee selector card (merged avatar + dropdown) */}
           {isAdmin ? (
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
@@ -656,7 +656,7 @@ export function MobileShiftDialog({
         </div>
 
 
-        <DialogFooter className="flex-col gap-2 px-5 py-3 border-t shrink-0 bg-background sm:flex-col sm:space-x-0">
+        <DialogFooter className="flex-col gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t shrink-0 bg-background sm:flex-col sm:space-x-0">
           {/* Primary row: Cancel + Save */}
           <div className="grid grid-cols-2 gap-2 w-full">
             <Button variant="outline" onClick={() => onOpenChange(false)}>

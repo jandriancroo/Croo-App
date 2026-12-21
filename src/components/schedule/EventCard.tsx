@@ -3,12 +3,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Check, CalendarCheck, LucideIcon } from "lucide-react";
 import { formatTime12Hour } from "@/lib/utils";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 export interface EventCardProps {
   id: string;
@@ -86,8 +82,8 @@ export function EventCard({
       </Card>
 
       <Dialog open={showNotesDialog} onOpenChange={setShowNotesDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <div
                 className="p-1.5 rounded-md"
@@ -97,7 +93,8 @@ export function EventCard({
               </div>
               {name}
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <span>{formatTime12Hour(time)}</span>
@@ -117,7 +114,8 @@ export function EventCard({
               <p className="text-sm">{notes}</p>
             )}
           </div>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
     </>
   );

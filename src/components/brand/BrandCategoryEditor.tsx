@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { GripVertical, Plus, Trash2, Tag } from "lucide-react";
 import { toast } from "sonner";
 
@@ -108,13 +109,14 @@ export default function BrandCategoryEditor({ brandId, categories, open, onOpenC
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
+      <AppDialogContent className="max-w-sm">
+        <AppDialogHeader>
           <DialogTitle className="text-base flex items-center gap-2">
             <Tag className="h-4 w-4" />
             Category Editor
           </DialogTitle>
-        </DialogHeader>
+        </AppDialogHeader>
+        <AppDialogBody>
 
         <div className="space-y-1 max-h-[400px] overflow-y-auto">
           {items.map((cat, idx) => (
@@ -141,6 +143,8 @@ export default function BrandCategoryEditor({ brandId, categories, open, onOpenC
           ))}
         </div>
 
+        </AppDialogBody>
+        <AppDialogFooter className="sm:flex-col">
         <div className="flex gap-2 pt-2 border-t">
           <Input
             placeholder="New category name"
@@ -161,7 +165,8 @@ export default function BrandCategoryEditor({ brandId, categories, open, onOpenC
             <Plus className="h-3.5 w-3.5" />
           </Button>
         </div>
-      </DialogContent>
+        </AppDialogFooter>
+      </AppDialogContent>
     </Dialog>
   );
 }

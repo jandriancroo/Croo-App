@@ -214,7 +214,7 @@ const RemapItemDialog = ({ open, onOpenChange, item, locationId, bidGuideHeaderI
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md max-h-[85vh] flex flex-col">
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden max-w-md flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-base flex items-center gap-2">
             <ArrowRightLeft className="h-4 w-4" />
@@ -223,7 +223,7 @@ const RemapItemDialog = ({ open, onOpenChange, item, locationId, bidGuideHeaderI
         </DialogHeader>
 
         {item && (
-          <div className="flex flex-col gap-3 overflow-hidden">
+          <div className="-mx-2 flex min-h-0 flex-col gap-3 overflow-hidden px-2 py-1">
             {/* Current item info */}
             <div className="bg-destructive/10 border border-destructive/20 rounded-md p-3">
               <p className="text-xs font-medium text-destructive mb-1">Current Item (needs remap)</p>

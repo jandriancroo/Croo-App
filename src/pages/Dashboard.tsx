@@ -687,7 +687,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-5">
+            <div className="dash-stack space-y-5">
               <WhileYouWereGoneCard />
               {quickTasksContent}
               {dashboardContent}
@@ -695,7 +695,7 @@ export default function Dashboard() {
                 <Button
                   onClick={() => setShowEditDashboard(true)}
                   variant="outline"
-                  className="h-11 w-full rounded-lg bg-muted gap-2"
+                  className="dash-edit-btn h-11 w-full rounded-lg bg-muted gap-2"
                 >
                   <SlidersHorizontal className="h-4 w-4" />
                   Edit layout

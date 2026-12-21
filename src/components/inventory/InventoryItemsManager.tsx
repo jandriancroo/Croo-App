@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -1696,10 +1697,11 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
 
       {/* Edit Item Dialog */}
       <Dialog open={!!editingItem} onOpenChange={(open) => !open && setEditingItem(null)}>
-        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
-           <DialogHeader>
+        <AppDialogContent className="max-w-sm overflow-x-hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
+           <AppDialogHeader>
              <DialogTitle className="sr-only">Edit Item</DialogTitle>
-           </DialogHeader>
+           </AppDialogHeader>
+           <AppDialogBody>
             {editingItem && (() => {
               const rawItem = (items || []).find((i: any) => i.id === editingItem.id) || editingItem;
               const categoryLocked = !canEditCategories || !!editingItem.brand_item_id;
@@ -1877,7 +1879,8 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
               </div>
               );
             })()}
-        </DialogContent>
+           </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* Recipe Builder Dialog — moved to RecipeCatalog/PrepRecipesSection */}
@@ -1895,13 +1898,14 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
 
       {/* Bulk Category Dialog */}
       <Dialog open={showBulkCategoryDialog} onOpenChange={setShowBulkCategoryDialog}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
+        <AppDialogContent className="max-w-xs">
+          <AppDialogHeader>
             <DialogTitle className="text-base flex items-center gap-2">
               <Tag className="h-4 w-4" />
               Assign Category
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <p className="text-xs text-muted-foreground -mt-2">
             {selectedItemIds.size} item{selectedItemIds.size !== 1 ? 's' : ''} will be categorized
           </p>
@@ -1946,18 +1950,20 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
             {isBulkUpdating ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Tag className="h-4 w-4 mr-1" />}
             Assign Category
           </Button>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* Create Shortcut Dialog */}
       <Dialog open={showShortcutDialog} onOpenChange={(open) => { setShowShortcutDialog(open); if (!open) setShortcutCountBy('inherit'); }}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
+        <AppDialogContent className="max-w-xs">
+          <AppDialogHeader>
             <DialogTitle className="text-base flex items-center gap-2">
               <Link2 className="h-4 w-4" />
               Create Shortcut
             </DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <p className="text-xs text-muted-foreground -mt-2">
             {selectedItemIds.size} item{selectedItemIds.size !== 1 ? 's' : ''} will appear in the selected location during counting
           </p>
@@ -2027,7 +2033,8 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
             {isBulkUpdating ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Link2 className="h-4 w-4 mr-1" />}
             Create Shortcut
           </Button>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* Shortcut Config Sheet */}
@@ -2077,10 +2084,11 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
 
       {/* Bulk Assign Locations Dialog */}
       <Dialog open={showBulkMoveDialog} onOpenChange={setShowBulkMoveDialog}>
-        <DialogContent className="max-w-xs">
-          <DialogHeader>
+        <AppDialogContent className="max-w-xs">
+          <AppDialogHeader>
             <DialogTitle className="text-base">Move {selectedItemIds.size} items</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <p className="text-xs text-muted-foreground -mt-2">Select destination location</p>
           <div className="space-y-1 max-h-60 overflow-y-auto">
             {storageLocations?.filter(loc => loc.id !== activeSelectGroup).map(loc => (
@@ -2138,7 +2146,8 @@ const InventoryItemsManager = ({ locationId, mode = "setup" }: InventoryItemsMan
             {isBulkUpdating ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
             Move Items
           </Button>
-        </DialogContent>
+          </AppDialogBody>
+        </AppDialogContent>
       </Dialog>
 
       {/* Floating Bulk Action Bar — scoped to active location group */}

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useDuo } from '@/hooks/useDuo';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -28,6 +28,7 @@ import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useAuth } from '@/lib/auth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { format } from 'date-fns';
+import { parseDateOnly, formatDateOnly } from '@/utils/timezoneUtils';
 import { getCutoffExample } from '@/utils/timeOffCutoff';
 
 
@@ -139,8 +140,17 @@ export default function LocationProfile() {
     }
   };
 
+  // Tracks the store currently on screen so a slow settings reply for a
+  // store the user already switched away from is ignored.
+  const currentLocationIdRef = useRef(locationId);
+  currentLocationIdRef.current = locationId;
+
   const fetchLocationSettings = async () => {
     if (!locationId) return;
+    const requestedLocationId = locationId;
+    // Don't show (or let Save write) the previous store's dates while this store loads.
+    setSettingsId(null);
+    setBlackoutDates([]);
     try {
       const { data, error } = await supabase
         .from("location_settings")
@@ -149,12 +159,13 @@ export default function LocationProfile() {
         .maybeSingle();
 
       if (error) throw error;
+      if (currentLocationIdRef.current !== requestedLocationId) return;
 
       if (data) {
         setSettingsId(data.id);
         setTimezone(data.timezone || "America/Los_Angeles");
         setBlackoutDates(
-          data.blackout_dates ? data.blackout_dates.map((d: string) => new Date(d)) : []
+          data.blackout_dates ? data.blackout_dates.map((d: string) => parseDateOnly(d)) : []
         );
         setCutoffEnabled(!!(data as any).time_off_cutoff_enabled);
         if (typeof (data as any).time_off_cutoff_days_before === "number") setCutoffDaysBefore((data as any).time_off_cutoff_days_before);
@@ -323,7 +334,7 @@ export default function LocationProfile() {
         // 2. Save location settings (timezone, blackout dates)
         const settingsData = {
           timezone,
-          blackout_dates: blackoutDates.map(d => format(d, "yyyy-MM-dd")),
+          blackout_dates: blackoutDates.map(d => formatDateOnly(d)),
           time_off_cutoff_enabled: cutoffEnabled,
           time_off_cutoff_days_before: cutoffDaysBefore,
           time_off_cutoff_time: cutoffTime,
@@ -542,7 +553,7 @@ export default function LocationProfile() {
                         return (
                           <div key={day.value} className="flex items-center gap-2 p-2 rounded-lg bg-muted/30">
                             <span className="w-9 shrink-0 text-sm font-medium">{day.short}</span>
-                            <Switch
+                            <Switch variant="regular"
                               checked={!dayHours?.is_closed}
                               onCheckedChange={(checked) => updateDayHours(day.value, 'is_closed', !checked)}
                             />
@@ -627,7 +638,7 @@ export default function LocationProfile() {
                           Auto-deny time-off requests submitted too close to the start of the requested week (Monday). Managers can still approve denied requests in Availability.
                         </p>
                       </div>
-                      <Switch checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
+                      <Switch variant="regular" checked={cutoffEnabled} onCheckedChange={setCutoffEnabled} />
                     </div>
 
                     {cutoffEnabled && (
@@ -662,7 +673,7 @@ export default function LocationProfile() {
                           Lets you schedule break times within shifts and assign a coverer for each break. Used by daycares and any location with pre-arranged break coverage. When off, no break UI appears on the schedule.
                         </p>
                       </div>
-                      <Switch checked={breakCoverageEnabled} onCheckedChange={setBreakCoverageEnabled} />
+                      <Switch variant="regular" checked={breakCoverageEnabled} onCheckedChange={setBreakCoverageEnabled} />
                     </div>
                   </div>
                 </>
