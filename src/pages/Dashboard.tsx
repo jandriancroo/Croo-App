@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo, lazy, Suspense } from 'react';
+import { keepPreviousDataForSameStore } from '@/lib/locationSwitchCache';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { FEATURE_FLAGS } from '@/config/featureFlags';
@@ -496,7 +497,7 @@ export default function Dashboard() {
   const { data: checklistData, isLoading: checklistsLoading } = useQuery({
     queryKey: ['dashboard-checklists', currentLocation?.id, timezone],
     staleTime: 2 * 60 * 1000, // 2 min cache
-    placeholderData: (prev) => prev, // Keep previous data during refetch to prevent double-spinner
+    placeholderData: keepPreviousDataForSameStore(currentLocation?.id), // Keep previous data during same-store refetch; never show the previous store's lists
     queryFn: async () => {
       if (!currentLocation?.id) return { checklists: [] };
       

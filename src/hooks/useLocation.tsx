@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { getPairing } from '@/lib/punchDevicePairing';
 import { getTabletSession } from '@/lib/tabletSession';
 import { isDemoOrganization } from '@/lib/demoOrg';
+import { flushStoreScopedQueries } from '@/lib/locationSwitchCache';
 
 interface Location {
   id: string;
@@ -263,28 +264,9 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
     }
 
 
-    const locationScopedKeys = [
-      'schedule', 'schedule-stable', 'users', 'shifts', 'sales', 'labor',
-      'checklists', 'inventory', 'user-data-cubes', 'sales-cache-today',
-      'sales-cache-wtd', 'location-hours-today', 'org-logo', 'time-tracking',
-      'time-punches', 'shift-flags', 'payroll', 'temporary-tasks', 'logbook', 'catering',
-      'certifications', 'holidays', 'events', 'availability', 'user-checklists',
-      'checklist-submissions', 'labor-cache', 'shift-templates', 'hiring',
-      'completion-history', 'submission-stats', 'completed-temp-tasks',
-      'location-timezone', 'ovation-reviews',
-    ];
-
-    const locationPredicate = (query: { queryKey: readonly unknown[] }) => {
-      const key = query.queryKey;
-      if (previousId && key.some(k => k === previousId)) return true;
-      return locationScopedKeys.some(prefix => key[0] === prefix);
-    };
-
-    // Step 1: Cancel any in-flight requests for the old location
-    queryClient.cancelQueries({ predicate: locationPredicate });
-
-    // Step 2: Remove all old location data from cache
-    queryClient.removeQueries({ predicate: locationPredicate });
+    // Store changed: drop the previous store's cached data (store-scoped queries only;
+    // auth, role, profile and device/tablet state are left alone).
+    flushStoreScopedQueries(queryClient, previousId, enriched.id);
 
     // Navigate to destination (default: dashboard as "front door")
     navigate(destination || '/dashboard');

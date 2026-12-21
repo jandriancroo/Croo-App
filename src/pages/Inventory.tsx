@@ -1,4 +1,5 @@
 import { useState, useMemo, Suspense } from "react";
+import { keepPreviousDataForSameStore } from '@/lib/locationSwitchCache';
 import { lazyWithRetry } from "@/utils/lazyWithRetry";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -145,7 +146,7 @@ const Inventory = () => {
     dataUpdatedAt: countsUpdatedAt,
   } = useQuery({
     queryKey: ["inventory-counts", locationId, conversionMap.size, countsShown],
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(locationId),
     initialData: countsCached?.data,
     initialDataUpdatedAt: countsCached?.savedAt,
     queryFn: async () => {
