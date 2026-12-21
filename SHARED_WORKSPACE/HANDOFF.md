@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-21 · Author: Ryan (Grok Bot), direct edit, Jordan: "Yes do it ans fix both of those counts you mentioned"] Clover cash refunds subtracted from live expected cash — STATUS: MERGED to main; clover-sync edge deploy via Lovable
+- Cause: `clover-sync` `get_live_expected_cash` only read `/payments` and treated negative amounts as refunds, but Clover records refunds in `/refunds`. Cash refunds were never subtracted, so Expected showed gross Cash Sales (Mullica Hill Dec 20: 372.12 instead of 332.12 after a $40.00 cash refund; Sewell Dec 19: 479.75 vs 369.75 counted).
+- Fix: `get_live_expected_cash` now also fetches `/refunds` for the same business-day window (expand `payment,overrideMerchantTender`, falls back to no expand) and subtracts refunds paid back in cash, using the full `refund.amount` (tax included). Tender resolution in new `supabase/functions/_shared/cloverCashRefunds.ts`: overrideMerchantTender / refund tender, expanded payment tender, same-day payments (already expand=tender), else one lookup of `/payments/{id}?expand=tender`. Voided refunds skipped; unresolved refunds logged and not subtracted. Existing negative-payment guard kept.
+- Not changed: sync actions, `aggregatePayments` / `payments_data`, net sales refund math, Qu path, frontend, DB schema, punch clock.
+- Tests: src/lib/cloverCashRefunds.test.ts 7 passed; `deno check` clover-sync clean; tsc clean.
+- Do NOT touch: punch clock / PIN lookup.
+
 ## [2026-12-20 · Author: Ryan (Grok Bot), direct edit, Jordan on call "We need to, let's do the portrait rotate now so it's ready to go"] Punch clock portrait "Rotate to landscape" overlay — STATUS: MERGED to main for ship to croohq.com; frontend only, no DB migration
 - Merged fix/punch-clock-portrait-rotate (93765bc5a) onto main after 0170. See build entry below for details. Landscape layout, PIN logic, punch submission and DB unchanged.
 - 6-digit PIN cutover (0169, feat/six-digit-pin-cutover) NOT included; stays parked for 2:00 AM PT Dec 21.
