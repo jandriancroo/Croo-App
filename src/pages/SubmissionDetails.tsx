@@ -8,10 +8,13 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Calendar } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLocation } from '@/hooks/useLocation';
+import { isWrongStoreRecord } from '@/lib/checklistStoreGuard';
 
 import { DuoPage } from '@/components/duo/DuoPage';
 interface SubmissionDetail {
   id: string;
+  location_id: string | null;
   submitted_at: string;
   notes: string | null;
   checklists: {
@@ -41,6 +44,14 @@ export default function SubmissionDetails() {
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
   const [responses, setResponses] = useState<Response[]>([]);
   const [loading, setLoading] = useState(true);
+  const { currentLocation } = useLocation();
+
+  // Wrong-store guard: a submission saved under one store never opens while a different
+  // store is selected. Submissions with no store are unaffected.
+  const wrongStore = !loading && !!submission && isWrongStoreRecord(submission.location_id, currentLocation?.id);
+  useEffect(() => {
+    if (wrongStore) navigate('/dashboard', { replace: true });
+  }, [wrongStore, navigate]);
 
   useEffect(() => {
     fetchSubmissionDetails();
@@ -101,6 +112,7 @@ export default function SubmissionDetails() {
   }
 
   if (!submission) return null;
+  if (wrongStore) return null;
 
   return (
     <Layout>

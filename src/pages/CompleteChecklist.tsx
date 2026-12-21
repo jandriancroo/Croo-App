@@ -12,6 +12,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useLocation } from '@/hooks/useLocation';
+import { isWrongStoreRecord } from '@/lib/checklistStoreGuard';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useIsIOS } from '@/hooks/useIsIOS';
 import { Layout } from '@/components/Layout';
@@ -171,7 +172,7 @@ export default function CompleteChecklist() {
   const { currentLocation } = useLocation();
 
   // Background temp reads switch for this store (missing row = on).
-  const switchLocationId = currentLocation?.id || checklist?.location_id || null;
+  const switchLocationId = checklist?.location_id || currentLocation?.id || null;
   useEffect(() => {
     let live = true;
     if (!switchLocationId) { setBgEnabled(true); return; }
@@ -206,7 +207,7 @@ export default function CompleteChecklist() {
     loading: locationHoursLoading,
     getBusinessDateInTimezone: getStoreBusinessDate,
     getBusinessDayRangeInTimezone: getStoreBusinessDayRange,
-  } = useLocationTimezone(currentLocation?.id || checklist?.location_id || undefined);
+  } = useLocationTimezone(checklist?.location_id || currentLocation?.id || undefined);
   const storeClockReady = !locationTimezoneLoading && !locationHoursLoading;
   const { position: userPosition, station: userStation, role: userRole } = useUserShiftContext(user?.id, currentLocation?.id);
   const { stations: locationStations, enabled: stationMode } = useScheduleStations(currentLocation?.id);
@@ -416,11 +417,13 @@ export default function CompleteChecklist() {
 
   // Create or get shared submission (daily for daily/weekly, monthly for monthly checklists)
   useEffect(() => {
-    // Get location_id from currentLocation or fall back to checklist's location_id
-    const locationId = currentLocation?.id || checklist?.location_id;
+    // Store-specific checklists always use their OWN store; the selected store is only a fallback.
+    const locationId = checklist?.location_id || currentLocation?.id;
     
     console.log('Submission effect triggered:', { id, userId: user?.id, locationId, checklistLocationId: checklist?.location_id, submissionId, frequency: checklist?.frequency });
     if (!id || !user?.id || !locationId || submissionId || !checklist || !storeClockReady) return;
+    // Wrong-store guard: never look up or create a submission for another store's checklist.
+    if (isWrongStoreRecord(checklist.location_id, currentLocation?.id)) return;
     
     const createDraftSubmission = async () => {
       // One lookup/create at a time: a re-run while this is in flight must not insert a second blank copy.
@@ -791,7 +794,7 @@ export default function CompleteChecklist() {
       console.error('[autosave] Error auto-saving response:', error, { itemId });
       serverDebugLog('autosave_error', {
         userId: user?.id,
-        locationId: currentLocation?.id || checklist?.location_id || null,
+        locationId: checklist?.location_id || currentLocation?.id || null,
         submissionId: submissionId || null,
         itemId,
         payload: {
@@ -908,7 +911,7 @@ export default function CompleteChecklist() {
 
   // Same manager alert for scans and hand-typed readings.
   const alertUnsafeTemperature = async (item: ChecklistItem, extractedTemp: number, tempUnconfirmed: boolean) => {
-    const taskLocationId = currentLocation?.id || checklist?.location_id;
+    const taskLocationId = checklist?.location_id || currentLocation?.id;
     if (!taskLocationId || !user?.id) return;
     const unconfirmedLabel = tempUnconfirmed ? ' (unconfirmed reading)' : '';
     const alertTitle = `🌡️ Unsafe Temp${tempUnconfirmed ? ' (unconfirmed)' : ''}: ${item.question}`;
@@ -1009,7 +1012,7 @@ export default function CompleteChecklist() {
     // Block exact repeat photos: same photo used at this store in the last
     // 7 days on a different checklist submission. Fingerprint the COMPRESSED
     // file. If compression, hashing or the check fails, allow it.
-    const repeatLocationId = currentLocation?.id || checklist?.location_id;
+    const repeatLocationId = checklist?.location_id || currentLocation?.id;
     if (precompressed && repeatLocationId && typeof crypto !== 'undefined' && crypto.subtle) {
       try {
         const digest = await crypto.subtle.digest('SHA-256', await precompressed.arrayBuffer());
@@ -1130,7 +1133,7 @@ export default function CompleteChecklist() {
         });
         serverDebugLog('multi_photo_save', {
           userId: user?.id,
-          locationId: currentLocation?.id || checklist?.location_id || null,
+          locationId: checklist?.location_id || currentLocation?.id || null,
           submissionId: submissionId || null,
           itemId,
           payload: {
@@ -1514,12 +1517,23 @@ export default function CompleteChecklist() {
     setFinishWait({ stage: 'confirm', proceed });
   };
 
+  // Wrong-store guard: a checklist that belongs to one store never opens while a
+  // different store is selected (old tab, back button, notification). Go back to the
+  // dashboard of the selected store, where that store's own checklists are listed.
+  const wrongStore = !loading && !!checklist && isWrongStoreRecord(checklist.location_id, currentLocation?.id);
+  useEffect(() => {
+    if (wrongStore) navigate('/dashboard', { replace: true });
+  }, [wrongStore, navigate]);
+
   if (loading) {
     return <Layout>
         <div className="text-center text-muted-foreground">Loading checklist...</div>
       </Layout>;
   }
   if (!checklist) {
+    return null;
+  }
+  if (wrongStore) {
     return null;
   }
   // Format lock time for display
@@ -1673,7 +1687,7 @@ export default function CompleteChecklist() {
     <PrepListComplete
       itemId={item.id}
       submissionId={submissionId}
-      locationId={currentLocation?.id || checklist?.location_id || null}
+      locationId={checklist?.location_id || currentLocation?.id || null}
       businessDate={businessDateStr}
       userId={user?.id || null}
       onAllFilledChange={(filled) => {
@@ -1794,7 +1808,7 @@ export default function CompleteChecklist() {
 
   return <Layout>
       <div className="-mx-1 md:-mx-3 lg:mx-auto max-w-[1200px]">
-        <EquipmentCheckBanners locationId={currentLocation?.id || checklist?.location_id} />
+        <EquipmentCheckBanners locationId={checklist?.location_id || currentLocation?.id} />
         <ChecklistRunView ctx={runCtx} />
 
         <Dialog open={!!previewImage} onOpenChange={() => setPreviewImage(null)}>
@@ -1866,7 +1880,7 @@ export default function CompleteChecklist() {
         <ChecklistLinkDialog
           linkRef={activeLink}
           onClose={() => setActiveLink(null)}
-          locationId={currentLocation?.id || checklist?.location_id || null}
+          locationId={checklist?.location_id || currentLocation?.id || null}
           timezone={locationTimezone}
         />
       </div>

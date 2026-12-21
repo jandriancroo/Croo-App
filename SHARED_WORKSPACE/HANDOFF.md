@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-21 · Author: Ryan (Grok Bot), direct edit, Jordan on call "roll those together right now"] Wrong-store checklist guard + store-switch cache flush — STATUS: MERGED to main; Publish pending Jordan's go-ahead
+- Why: Krissy opened Temp Check #1 MH (Mullica Hill) while Sewell was selected; CompleteChecklist saved the submission under the selected store. Submission was moved to Mullica Hill earlier today.
+- Fix 1 (commit 1): new src/lib/locationSwitchCache.ts. flushStoreScopedQueries runs from setCurrentLocation only when the active store changes to a different store; cancels + removes store-scoped React Query caches (old list plus dashboard-checklists, dashboard-widgets, checklist-completion, checklist alerts/heatmap, manager dash, assigned tasks; also matches the previous store id inside key objects). keepPreviousDataForSameStore on dashboard checklists, checklist completion, dashboard widgets, tasks/history lists, promo tracker, inventory counts: previous data is kept only for same-store refetches. Does not touch localStorage/sessionStorage (auth, paired device, tablet session, current location keys).
+- Fix 2 (commit 2): new src/lib/checklistStoreGuard.ts (isWrongStoreRecord). src/pages/CompleteChecklist.tsx: once loaded, a checklist whose location_id is non-null and differs from the selected store is not rendered, the draft-submission effect does not look up or create a submission, and the page redirects to /dashboard (replace). Org-wide checklists (location_id null) unchanged. All 10 currentLocation-first fallbacks flipped to checklist location first. Same guard added to src/pages/EditChecklist.tsx and src/pages/SubmissionDetails.tsx.
+- Tests: locationSwitchCache 6, checklistStoreGuard 7, CompleteChecklist.storeGuard 3, SubmissionDetails.storeGuard 3.
+- Still open: Lovable Publish to croohq.com pending Jordan's go-ahead. No DB guard/trigger added (frontend only).
+- Don't touch: punch clock, kiosk, KDS, paired tablets, global/personal pages.
+
 ## [2026-12-21 · Author: Ryan (Grok Bot), direct edit] Clover cash refunds follow-up: tender stubs — STATUS: follow-up fix on top of eb8819277
 - Live check after deploying eb8819277: Mullica Hill Dec 20 still 372.12 and Sewell Dec 19 still 479.75. Clover returns each refund's payment tender as a stub ({ href, id }, no label) unless expand=payment.tender is used; the stub was accepted as "tender found", read as non-cash, and the same-day payments / payment lookup were never tried.
 - Fix: a tender only counts as resolved when it has a label/labelKey; stubs fall through to the same-day payments list, then the payment lookup. Refunds fetched with expand=payment.tender,overrideMerchantTender (Clover accepts it). Refund status field (status, not result) respected; FAIL skipped.
