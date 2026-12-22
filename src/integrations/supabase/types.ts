@@ -20241,6 +20241,7 @@ export type Database = {
         Args: { _chat_id: string; _user_id: string }
         Returns: boolean
       }
+      is_kb_editor: { Args: never; Returns: boolean }
       is_checklist_assignment_approver: {
         Args: {
           _assignment: Omit<

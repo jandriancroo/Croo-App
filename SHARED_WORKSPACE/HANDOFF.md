@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-22 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Yes" then "Fix it" / "Publish"] Knowledge Base editors (Johnny Tellez, Jim Doody) — STATUS: MERGED to main; see DB line; Publish handled separately
+- Why: Jordan wants Johnny Tellez and Jim Doody able to write and edit Knowledge Base articles. No UI toggle; something we can turn on/off.
+- DB: `supabase/migrations/0171_kb_editors.sql` (undo `SHARED_WORKSPACE/undo/0171_kb_editors.down.sql`). New private table `kb_editors(user_id, enabled, note)` with exactly those two users, no grants to authenticated. New `is_kb_editor()` (SECURITY DEFINER, caller only) = super admin OR enabled kb_editors row. Turn off: `UPDATE public.kb_editors SET enabled=false WHERE user_id='<id>'`.
+- Policies changed to `is_kb_editor()`: kb_articles read (drafts), insert, update; kb_tags insert, update; kb_article_categories insert, update; kb_article_tags insert, update; storage kb_images_insert. New `kb_editor_unlink` DELETE policies on kb_article_categories and kb_article_tags only, so editing can remove a category/tag from an article (saveKbArticle deletes link rows).
+- Unchanged, super admin only: every kb_delete policy (articles, categories, tags, link tables), kb_categories insert/update, kb_images_update, kb_images_delete.
+- App: `src/pages/KnowledgeBase.tsx` asks `is_kb_editor` and shows New article / Edit article / editor to editors; Delete article stays `isSuperAdmin` only. Draft labels no longer say "visible only to the super admin". `is_kb_editor` added to types.
+- Tests: kbEditorsMigration 9 (PGlite), KnowledgeBase page 7 (3 new), knowledgeBase.security 8, KbArticleEditor 12, KbArticleBody 20. Typecheck clean.
+- Do NOT touch: punch clock / PIN lookup; kb_delete policies; kb_editors grants.
+
 ## [2026-12-21 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call] Cron schedule stagger — STATUS: MERGED to main; live pg_cron NOT yet changed
 - Why: Dec 20 incident, 491 job startup timeouts from 24-28 cron jobs starting together at :00.
 - DB file (not applied): `supabase/migrations/20261222073100_cron_schedule_stagger.sql`. Idempotent DO block looks up each jobid by jobname and calls `cron.alter_job(job_id, schedule)` for 28 of the 42 active jobs. Only schedules change; commands, active flags, names and nightly UTC hours unchanged. cron.timezone is GMT.
