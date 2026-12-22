@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-22 · Author: Ryan (Grok Bot), direct edit, Jordan said "yes" to edit/delete on event category labels] Schedule Settings event category edit/delete — STATUS: MERGED to main; NOT published
+- Why: the Event Categories card on Schedule Settings only listed categories and offered Copy All; nothing could rename, recolor or delete a saved category.
+- App: the card moved as-is into `src/components/schedule/EventCategoriesCard.tsx` (same title, text, chips, empty state, Copy All + CopyEventCategoriesDialog). Each chip now has a three-dot menu (same pattern as shift template cards) with Edit and Delete.
+- Edit: AppDialog with Name and the same 10 preset colors (`EVENT_COLORS` from `supabase/functions/_shared/eventPlan`, same list as both event forms) plus a chip preview. Refuses a blank name or a name another category at the store already has (case-insensitive).
+- Delete: AlertDialog asks first and shows how many schedule events use the category. `schedule_events.category_id` is `ON DELETE SET NULL`, so those events stay on the schedule and only lose the category label/color; no schedule_events rows are deleted or changed by the app.
+- `src/lib/scheduleEvents.ts`: new `updateEventCategory` and `countEventsInCategory`. `deleteEventCategory(id)` unchanged for Theo Undo; new optional `{ requireDeleted: true }` (settings only) makes a 0-row delete/update (blocked by RLS) show an error instead of a false success.
+- Known limit (pre-existing DB rule, not changed): event_categories write policy is admin / org_admin / super_admin at the store. Managers can open Schedule Settings but their edit/delete is refused by the database and now shows "Couldn't ... Only admins can change event categories." Widening that is a separate DB decision.
+- Tests: EventCategoriesCard 6 (new). Schedule components + eventPlan + todaysScheduleEvents: 28 files, 185 tests pass. Typecheck clean. No DB, edge function or punch clock change.
+- Do NOT touch: punch clock; event_categories RLS policies.
+
 ## [2026-12-22 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Yes" then "Fix it" / "Publish"] Knowledge Base editors (Johnny Tellez, Jim Doody) — STATUS: MERGED to main (d4cdbe1f8); migration 0171 APPLIED live 2026-12-22 ~12:10 PM PT; app NOT published
 - Why: Jordan wants Johnny Tellez and Jim Doody able to write and edit Knowledge Base articles. No UI toggle; something we can turn on/off.
 - DB: `supabase/migrations/0171_kb_editors.sql` (undo `SHARED_WORKSPACE/undo/0171_kb_editors.down.sql`). New private table `kb_editors(user_id, enabled, note)` with exactly those two users, no grants to authenticated. New `is_kb_editor()` (SECURITY DEFINER, caller only) = super admin OR enabled kb_editors row. Turn off: `UPDATE public.kb_editors SET enabled=false WHERE user_id='<id>'`.
