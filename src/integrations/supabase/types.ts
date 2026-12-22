@@ -7423,6 +7423,36 @@ export type Database = {
         }
         Relationships: []
       }
+      kb_editors: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          note: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          note?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          note?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_editors_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kb_tags: {
         Row: {
           id: string
@@ -20241,7 +20271,6 @@ export type Database = {
         Args: { _chat_id: string; _user_id: string }
         Returns: boolean
       }
-      is_kb_editor: { Args: never; Returns: boolean }
       is_checklist_assignment_approver: {
         Args: {
           _assignment: Omit<
@@ -20252,6 +20281,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_kb_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_org_active: { Args: { _org_id: string }; Returns: boolean }
       is_org_admin: {
         Args: { _organization_id: string; _user_id: string }
