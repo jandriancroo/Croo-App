@@ -18,7 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useUserRole, ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { toast } from "sonner";
-import { Plus, Calendar, Clock, MoreVertical, Pencil, Copy, Trash2, Briefcase, X, Check, Tag } from "lucide-react";
+import { Plus, Calendar, Clock, MoreVertical, Pencil, Copy, Trash2, Briefcase, X, Check } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,7 +30,7 @@ import { formatTime12Hour } from "@/lib/utils";
 import { CopyShiftTemplatesDialog } from "@/components/schedule/CopyShiftTemplatesDialog";
 import { StationsManagerCard } from "@/components/settings/StationsManagerCard";
 import { useStationMode, useScheduleStations } from "@/hooks/useLocationStations";
-import { CopyEventCategoriesDialog } from "@/components/schedule/CopyEventCategoriesDialog";
+import { EventCategoriesCard } from "@/components/schedule/EventCategoriesCard";
 import { ScheduleApprovalSettingsCard } from "@/components/schedule/ScheduleApprovalSettings";
 
 interface ShiftTemplate {
@@ -92,13 +92,10 @@ export default function ScheduleSettings() {
   const [editingPositionName, setEditingPositionName] = useState<string | null>(null);
   const [editPositionValue, setEditPositionValue] = useState('');
 
-  // Event categories state
-  const [eventCategories, setEventCategories] = useState<{ id: string; name: string; color: string }[]>([]);
-  const [copyCategoriesDialogOpen, setCopyCategoriesDialogOpen] = useState(false);
   useEffect(() => {
     if (roleLoading) return;
     if (!canManageTemplates) { navigate("/schedule"); return; }
-    if (currentLocation?.id) { fetchTemplates(); fetchPositions(); fetchEventCategories(); }
+    if (currentLocation?.id) { fetchTemplates(); fetchPositions(); }
   }, [canManageTemplates, roleLoading, navigate, currentLocation?.id]);
 
   const fetchTemplates = async () => {
@@ -141,17 +138,6 @@ export default function ScheduleSettings() {
       console.error("Error fetching positions:", error);
     }
   };
-  const fetchEventCategories = async () => {
-    if (!currentLocation?.id) return;
-    const { data, error } = await supabase
-      .from('event_categories')
-      .select('id, name, color')
-      .eq('location_id', currentLocation.id)
-      .order('name');
-    if (!error && data) setEventCategories(data);
-  };
-
-
     const resetForm = () => {
     setEditingTemplate(null);
   };
@@ -328,33 +314,7 @@ export default function ScheduleSettings() {
           </Button>
         }>Schedule Settings</PageTitle>
 
-        <Card className="p-4 rounded-lg schedule-settings-events">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Tag className="h-4 w-4 text-muted-foreground" />
-                  <h2 className="font-semibold text-base">Event Categories</h2>
-                </div>
-                {eventCategories.length > 0 && (
-                  <Button variant="outline" size="sm" onClick={() => setCopyCategoriesDialogOpen(true)}>
-                    <Copy className="h-4 w-4 mr-1" />
-                    Copy All
-                  </Button>
-                )}
-              </div>
-              <p className="mb-2 text-xs text-muted-foreground">Label events on the schedule (catering, meetings, etc.)</p>
-              {eventCategories.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No event categories yet — create them from the schedule event form.</p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {eventCategories.map(cat => (
-                    <div key={cat.id} className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-sm" style={{ backgroundColor: cat.color + '20', color: cat.color }}>
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
-                      {cat.name}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+        <EventCategoriesCard locationId={currentLocation?.id} />
 
         <div className="rounded-lg border p-3 sm:p-4 schedule-settings-templates">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -689,13 +649,6 @@ export default function ScheduleSettings() {
           onSuccess={() => { setCopyTemplateId(null); fetchTemplates(); }}
         />
 
-        <CopyEventCategoriesDialog
-          open={copyCategoriesDialogOpen}
-          onOpenChange={setCopyCategoriesDialogOpen}
-          categoryIds={eventCategories.map(c => c.id)}
-          categoryNames={eventCategories.map(c => c.name)}
-          onSuccess={fetchEventCategories}
-        />
       </div>
     </DuoPage>
 </Layout>
