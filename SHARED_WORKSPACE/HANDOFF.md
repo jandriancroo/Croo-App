@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan: Joey six-hour meal waiver toggle, Palm Desert + Palm Springs only] Six-hour meal waiver override (flag only) — STATUS: committed on branch ryan/daily-pulse-labor-badges; NOT merged; migration 0172 NOT APPLIED
+- DB file (NOT APPLIED): `supabase/migrations/0172_six_hour_meal_waiver_flag.sql` (same file in `drizzle/migrations/`), undo `SHARED_WORKSPACE/undo/0172_six_hour_meal_waiver_flag.down.sql`. New `labor_rules.six_hour_meal_waiver_flag boolean NOT NULL DEFAULT false`; set true only where location name matches Palm Desert or Palm Springs. No policy changes: stays under existing labor_rules policies; anon kiosk read unchanged.
+- Flags: `_shift_flags_with_rules` (body = 0005 plus two lines) skips `no_meal_break` when the flag is on and paid minutes are over 300 and up to 360 (over 5 h, up to 6 h). Past 6 h the flag stays. `meal_late`, 2nd meal and every other flag unchanged.
+- Not changed: pay, punched hours, scheduled hours, `meal_waiver_max_hours`, labor_shifts / pay functions, punch clock.
+- App: toggle "Six-hour meal waiver (flag only)" in the Breaks step of LaborRulesWizard (saved through save_labor_rules like other fields); LaborRulesSection summary shows "Six-hour meal waiver: On" when enabled. Schema adds the boolean (default false; missing column before 0172 sends no patch).
+- Tests: sixHourMealWaiverFlagMigration (PGlite) 8 passed; laborRules/sixHourMealWaiverFlag 4; labor rules + settings suites 35 passed. tsc clean.
+- Still open: not merged; 0172 must be applied by Lovable when Jordan ships. App publish needed for the toggle UI.
+- Do NOT touch: meal_waiver_max_hours; labor_rules policies; punch clock.
+
 ## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call] Daily Pulse labor source badge + empty-labor wording — STATUS: committed on branch ryan/daily-pulse-labor-badges; NOT merged, NOT deployed
 - Why: Daily Pulse Labor box showed 0.0% / $0 / 0.0h with no hint where labor comes from or why it is empty.
 - Edge: new `supabase/functions/_shared/dailyPulseLaborBadge.ts` (read-only lookups). `support-email-service` daily_summary Labor box only: selects `source` alongside the same labor_cache rows (same rows, same sums), adds a small badge bottom-right of the Labor box, and swaps the numbers for a message only when the day is empty.
