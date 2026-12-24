@@ -12,7 +12,7 @@ COMMENT ON COLUMN public.labor_rules.six_hour_meal_waiver_flag IS
 CREATE OR REPLACE FUNCTION public._shift_flags_with_rules(_location_id uuid, _start date, _end date, _rules jsonb)
 RETURNS TABLE(user_id uuid, business_date date, clock_in_punch_id uuid, clock_out_punch_id uuid,
               clock_in timestamptz, clock_out timestamptz, paid_min int, flags text[], details jsonb)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 #variable_conflict use_column
 DECLARE
   v_today date; wsdow int; v_ws date; v_we date; v_lo date; v_hi date;
