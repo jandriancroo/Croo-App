@@ -8061,6 +8061,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -8116,6 +8117,7 @@ export type Database = {
           second_meal_break_hours?: number | null
           second_meal_waiver_max_hours?: number | null
           seventh_day_rule?: boolean
+          six_hour_meal_waiver_flag?: boolean
           split_shift_enabled?: boolean
           split_shift_gap_minutes?: number | null
           state_code?: string | null
@@ -8169,6 +8171,7 @@ export type Database = {
           second_meal_break_hours?: number | null
           second_meal_waiver_max_hours?: number | null
           seventh_day_rule?: boolean
+          six_hour_meal_waiver_flag?: boolean
           split_shift_enabled?: boolean
           split_shift_gap_minutes?: number | null
           state_code?: string | null
@@ -19255,6 +19258,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -20831,6 +20835,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -20949,6 +20954,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
