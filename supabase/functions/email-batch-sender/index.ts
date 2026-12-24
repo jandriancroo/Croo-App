@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { Resend } from 'https://esm.sh/resend@2.0.0'
 import { requireInternalCaller } from '../_shared/callerAuth.ts'
+import { shouldHoldDailyPulse } from '../_shared/dailyPulseLaborHold.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,13 +39,26 @@ Deno.serve(async (req) => {
     // STEP 1: Pick up pending email jobs (queued by queue_nightly_emails)
     // These have email_type + location_id + target_date but no HTML yet
     // ================================================================
-    const { data: jobs, error: jobError } = await supabase
+    // Hold Daily Pulse (daily_summary) jobs while last night's labor backfill is
+    // still running, so the Labor column is not built from a missing labor_cache row.
+    // Only daily_summary is held; other types are picked as before. Never held
+    // past 3:43 AM PT. See _shared/dailyPulseLaborHold.ts.
+    const holdDailyPulse = await shouldHoldDailyPulse(supabase)
+    if (holdDailyPulse) {
+      console.log('[email-batch-sender] Holding daily_summary jobs: nightly labor backfill not finished yet')
+    }
+
+    let jobQuery = supabase
       .from('email_queue')
       .select('*')
       .eq('status', 'pending')
       .not('email_type', 'is', null)
       .not('location_id', 'is', null)
       .lt('retry_count', 3)
+    if (holdDailyPulse) {
+      jobQuery = jobQuery.neq('email_type', 'daily_summary')
+    }
+    const { data: jobs, error: jobError } = await jobQuery
       .order('created_at', { ascending: true })
       .limit(10)
 

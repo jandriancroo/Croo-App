@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan on call: sequencing fix, hold Daily Pulse until labor backfill done] Hold Daily Pulse emails until nightly labor backfill finishes — STATUS: MERGED to main; email-batch-sender NOT deployed
+- Why: since the cron stagger, queue-nightly-maintenance runs 3:12 AM PT and email-batch-sender runs 3:13 / 3:28. The 3:13 run built daily_summary pulses before later stores' backfill_labor wrote yesterday's labor_cache row, so Labor showed 0 (Hemet, Georgetown, Sewell, Palm Springs, Mullica Hill on some nights).
+- Edge: new `supabase/functions/_shared/dailyPulseLaborHold.ts`. `email-batch-sender` asks it before picking jobs; while holding, the pending-job query adds `email_type != daily_summary`. Held jobs stay pending (no status or retry change) and are picked on the next run.
+- Window: holds only 3:05-3:43 AM PT, and only while any backfill_labor row for yesterday (PT) is pending, processing, or a retryable error, or none are queued yet. Backfill done, or all remaining rows permanently failed (error, retry_count >= 3), means send. Cutoff 3:43 AM PT: from then on pulses send regardless. Lookup error holds only until the cutoff. Outside the window nothing changes.
+- Not changed: weekly_summary and other email types, support-email-service, labor backfill, labor_cache, cron schedules, punch clock / punches / labor math. No migration.
+- Tests: `_shared/dailyPulseLaborHold.test.ts` 10 passed; demoPulseSkip 7 passed. `deno check` clean on email-batch-sender and the helper.
+- Still open: Lovable must deploy `email-batch-sender` for this to take effect.
+- Do NOT touch: punch clock; labor backfill / labor_cache writers; cron job commands.
+
 ## [2026-12-22 · Author: Ryan (Grok Bot), direct edit, Jordan said "yes" to edit/delete on event category labels] Schedule Settings event category edit/delete — STATUS: MERGED to main; NOT published
 - Why: the Event Categories card on Schedule Settings only listed categories and offered Copy All; nothing could rename, recolor or delete a saved category.
 - App: the card moved as-is into `src/components/schedule/EventCategoriesCard.tsx` (same title, text, chips, empty state, Copy All + CopyEventCategoriesDialog). Each chip now has a three-dot menu (same pattern as shift template cards) with Edit and Delete.
