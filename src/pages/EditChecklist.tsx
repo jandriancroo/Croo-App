@@ -4,6 +4,8 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInTimezone } from '@/utils/timezoneUtils';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation } from '@/hooks/useLocation';
+import { isWrongStoreRecord } from '@/lib/checklistStoreGuard';
 import { supabase } from '@/integrations/supabase/client';
 import { Layout } from '@/components/Layout';
 import { Button } from '@/components/ui/button';
@@ -53,6 +55,8 @@ export default function EditChecklist() {
   const storeToday = getTodayInTimezone(storeTimezone);
   const [availablePositions, setAvailablePositions] = useState<string[]>([]);
   const [checklistLocationId, setChecklistLocationId] = useState<string | null>(null);
+  const [checklistLoaded, setChecklistLoaded] = useState(false);
+  const { currentLocation } = useLocation();
   const [items, setItems] = useState<ChecklistItem[]>([]);
 
   // Unsaved-changes tracking + stale-save snapshot (all hooks before any return).
@@ -182,6 +186,7 @@ export default function EditChecklist() {
         selectedUserIds: userTags?.map(ut => ut.user_id) || [],
       });
       setChecklistLocationId(checklist.location_id || null);
+      setChecklistLoaded(true);
 
       // Fetch available positions
       if (checklist.location_id) {
@@ -535,6 +540,13 @@ export default function EditChecklist() {
     return data.publicUrl;
   };
 
+  // Wrong-store guard: another store's checklist template never opens while a different
+  // store is selected. Org-wide templates (no store) are unaffected.
+  const wrongStore = checklistLoaded && isWrongStoreRecord(checklistLocationId, currentLocation?.id);
+  useEffect(() => {
+    if (wrongStore) navigate('/dashboard', { replace: true });
+  }, [wrongStore, navigate]);
+
   if (roleLoading || loading) {
     return (
       <Layout>
@@ -546,6 +558,7 @@ export default function EditChecklist() {
   }
 
   if (!isAdmin) return null;
+  if (wrongStore) return null;
 
   return (
     <Layout>

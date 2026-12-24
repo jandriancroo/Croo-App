@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousDataForSameStore } from "@/lib/locationSwitchCache";
 import { supabase } from "@/integrations/supabase/client";
 import { highestRole } from '../../supabase/functions/_shared/appRoles';
 import { format } from "date-fns";
@@ -41,7 +42,7 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
   const { data: checklists = [], isLoading: checklistsLoading } = useQuery({
     queryKey: ['user-checklists', user?.id, isAdmin, currentLocation?.id],
     staleTime: 2 * 60 * 1000,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(currentLocation?.id),
     queryFn: async () => {
       if (!currentLocation?.id) return [];
 
@@ -119,7 +120,7 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
     queryKey: ['completed-temp-tasks', historyDateStr, currentLocation?.id, closeTime],
     staleTime: isHistoryToday ? 2 * 60 * 1000 : 60 * 60 * 1000,
     gcTime: isHistoryToday ? 10 * 60 * 1000 : 60 * 60 * 1000,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(currentLocation?.id),
     queryFn: async () => {
       if (!currentLocation?.id) return [];
       const { start: periodStart, end: periodEnd } = getBusinessDayRangeInTimezone(historyDateStr);
@@ -132,7 +133,7 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
   const { data: rawEventCompletions = [] } = useQuery({
     queryKey: ['event-completions', historyDateStr, currentLocation?.id],
     staleTime: isHistoryToday ? 2 * 60 * 1000 : 60 * 60 * 1000,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(currentLocation?.id),
     queryFn: async () => {
       if (!currentLocation?.id) return [];
       const { start: periodStart, end: periodEnd } = getBusinessDayRangeInTimezone(historyDateStr);
@@ -145,7 +146,7 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
   const { data: rawLogbookEntries = [] } = useQuery({
     queryKey: ['logbook-completions', historyDateStr, currentLocation?.id],
     staleTime: isHistoryToday ? 2 * 60 * 1000 : 60 * 60 * 1000,
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(currentLocation?.id),
     queryFn: async () => {
       if (!currentLocation?.id) return [];
       const { start: periodStart, end: periodEnd } = getBusinessDayRangeInTimezone(historyDateStr);

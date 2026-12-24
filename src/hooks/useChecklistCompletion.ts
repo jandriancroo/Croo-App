@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { keepPreviousDataForSameStore } from '@/lib/locationSwitchCache';
 import { supabase } from '@/integrations/supabase/client';
 import { getDayOfWeekInTimezone } from '@/utils/timezoneUtils';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
@@ -176,7 +177,7 @@ export function useChecklistCompletion(
     },
     enabled: !timezoneLoading && checklists.length > 0 && !!locationId,
     staleTime: 30 * 1000, // 30s cache — completion data changes when user submits
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(locationId),
   });
 
   const getCompletionData = (checklistId: string): CompletionEntry => {

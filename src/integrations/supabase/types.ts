@@ -7423,6 +7423,36 @@ export type Database = {
         }
         Relationships: []
       }
+      kb_editors: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          note: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          note?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          note?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_editors_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       kb_tags: {
         Row: {
           id: string
@@ -15335,7 +15365,10 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -15353,7 +15386,10 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title: string
           video_url?: string | null
@@ -15370,7 +15406,10 @@ export type Database = {
           hero_media_type?: string | null
           id?: string
           kind?: string
+          location_ids?: string[] | null
+          min_role?: string | null
           published_at?: string | null
+          scheduled_for?: string | null
           status?: string
           title?: string
           video_url?: string | null
@@ -19036,6 +19075,18 @@ export type Database = {
         Args: { _d: string; _location_id: string }
         Returns: Record<string, unknown>
       }
+      _system_alert_in_location_scope: {
+        Args: { _location_ids: string[] }
+        Returns: boolean
+      }
+      _system_alert_in_role_scope: {
+        Args: { _min_role: string }
+        Returns: boolean
+      }
+      _system_alert_is_live: {
+        Args: { _scheduled_for: string; _status: string }
+        Returns: boolean
+      }
       _tablet_mode_can_manage: {
         Args: { _location_id: string; _uid: string }
         Returns: boolean
@@ -19334,6 +19385,7 @@ export type Database = {
         Args: { _location_id?: string; _target_user_id: string }
         Returns: boolean
       }
+      cancel_shift_offer: { Args: { _offer_id: string }; Returns: undefined }
       check_alerts_sql: { Args: Record<PropertyKey, never>; Returns: undefined }
       check_recovery_token: { Args: { _token_hash: string }; Returns: boolean }
       check_weekly_checklist_alerts_sql: {
@@ -19903,7 +19955,10 @@ export type Database = {
           hero_media_type: string | null
           id: string
           kind: string
+          location_ids: string[] | null
+          min_role: string | null
           published_at: string | null
+          scheduled_for: string | null
           status: string
           title: string
           video_url: string | null
@@ -20226,6 +20281,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_kb_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_org_active: { Args: { _org_id: string }; Returns: boolean }
       is_org_admin: {
         Args: { _organization_id: string; _user_id: string }

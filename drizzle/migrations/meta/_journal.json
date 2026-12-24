@@ -1002,6 +1002,41 @@
       "when": 1797219370846,
       "tag": "0142_off_the_clock_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "7",
+      "when": 1797792952575,
+      "tag": "0143_0167_cancel_shift_offer",
+      "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797807250019,
+      "tag": "0144_0168_system_alerts_location_scoping",
+      "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797809046865,
+      "tag": "0145_0170_system_alerts_schedule_and_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1797847418412,
+      "tag": "0146_0169_six_digit_pin_cutover",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797925482260,
+      "tag": "0147_cron_schedule_stagger",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,7 @@ import { QRTaskReportOverlay } from '@/components/punchclock/QRTaskReportOverlay
 import { ManagerDashboardOverlay } from '@/components/punchclock/ManagerDashboardOverlay';
 import { ShiftSummaryCard } from '@/components/punchclock/ShiftSummaryCard';
 import { SwipePagerHint } from '@/components/punchclock/SwipePagerHint';
+import { PortraitRotateOverlay } from '@/components/punchclock/PortraitRotateOverlay';
 import { ThemeToggleIcons } from '@/components/punchclock/ThemeToggleIcons';
 import { BuildVersionStamp } from '@/components/punchclock/BuildVersionStamp';
 
@@ -45,6 +46,9 @@ import { LOADED_VERSION, fetchServerVersion, reloadToVersion } from '@/utils/bui
 import { subscribeUniversalUpdate } from '@/lib/universalUpdate';
 import { parsePinLookup, lockoutMessage, lockoutSecondsLeft, type PinLookupResult, type PinLookupMatch } from '@/lib/punchPinLookup';
 import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
+
+/** Digits in a punch PIN. 0169 cutover (Dec 2026): 6-digit PINs only; 4-digit PINs no longer work. */
+export const PIN_LENGTH = 6;
 import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
 import { useTabletModeSetting } from '@/hooks/useTabletModeSetting';
 import { shouldShowOpenApp } from '@/lib/tabletMode';
@@ -191,7 +195,8 @@ export default function PunchClock() {
   const [pinLockedUntil, setPinLockedUntil] = useState<number | null>(null);
   // One-line notice on the PIN screen for non-"wrong PIN" failures.
   const [pinNotice, setPinNotice] = useState<string | null>(null);
-  // Matched with a 4-digit PIN but no 6-digit PIN yet → blocking prompt. currentPin stays in memory only.
+  // Legacy 6-digit upgrade prompt. After the 0169 cutover a match always has a 6-digit PIN, so the
+  // server never asks for it (needs_six_digit is false); kept so a DB rollback to 4-digit still works.
   const [pinUpgrade, setPinUpgrade] = useState<{ match: PinLookupMatch; token: string | null; currentPin: string } | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   // Tablet mode (shared tablet sign-in). Read when a person opens the punch screen; off / error = today's screen.
@@ -850,12 +855,12 @@ export default function PunchClock() {
     lastKeyPressRef.current = now;
     if (lockoutSecondsLeft(pinLockedUntil, now) > 0) return;
 
-    if (pin.length < 4) {
+    if (pin.length < PIN_LENGTH) {
       const newPin = pin + num;
       setPin(newPin);
       
-      // Auto-submit when 4 digits entered
-      if (newPin.length === 4) {
+      // Auto-submit when all 6 digits are entered
+      if (newPin.length === PIN_LENGTH) {
         verifyPin(newPin);
       }
     }
@@ -873,8 +878,8 @@ export default function PunchClock() {
   const verifyPin = async (pinToVerify?: string) => {
     const pinValue = pinToVerify || pin;
     
-    if (pinValue.length !== 4) {
-      toast.error('Please enter a 4-digit PIN');
+    if (pinValue.length !== PIN_LENGTH) {
+      toast.error('Please enter your 6-digit PIN');
       return;
     }
     if (lockoutSecondsLeft(pinLockedUntil) > 0) {
@@ -1849,7 +1854,7 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
                         className={`flex items-center justify-center gap-3 h-14 ${pinShake ? 'animate-shake' : ''}`}
                         style={pinShake ? { animation: 'shake 0.5s ease-in-out' } : undefined}
                       >
-                        {[0, 1, 2, 3].map((i) => (
+                        {Array.from({ length: PIN_LENGTH }, (_, i) => i).map((i) => (
                           <div
                             key={i}
                             className={`w-11 h-11 rounded-xl border-2 flex items-center justify-center text-xl font-bold transition-all duration-200 ${
@@ -2056,6 +2061,12 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           />
         )}
       </AnimatePresence>
+
+      {/* Portrait only (CSS orientation media query): ask to turn the tablet sideways.
+          Hidden while the manager dashboard is open so managers can still swipe back / use it. */}
+      {!showManagerDashboard && (
+        <PortraitRotateOverlay locationName={currentLocation?.name} brandLogoUrl={brandLogoUrl} />
+      )}
     </>
   );
 }

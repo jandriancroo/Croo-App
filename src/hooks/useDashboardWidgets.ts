@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { keepPreviousDataForSameStore } from '@/lib/locationSwitchCache';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import type { MetricType, WidgetSize } from '@/components/dashboard/DashboardWidget';
@@ -152,6 +153,6 @@ export function useDashboardWidgets(locationId: string | null | undefined) {
     enabled: !!user?.id && !!locationId,
     staleTime: DASHBOARD_WIDGETS_STALE_TIME,
 
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousDataForSameStore(locationId),
   });
 }

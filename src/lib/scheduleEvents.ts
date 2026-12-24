@@ -55,8 +55,36 @@ export async function createEventCategory(opts: { locationId: string; name: stri
   return data;
 }
 
-/** Remove a category (only Theo's Undo / failed save of a category that same tap created). */
-export async function deleteEventCategory(categoryId: string) {
-  const { error } = await supabase.from('event_categories').delete().eq('id', categoryId);
+/** Rename / recolor one category (Schedule Settings). Throws if nothing was changed (e.g. not allowed). */
+export async function updateEventCategory(opts: { id: string; name: string; color: string }) {
+  const { data, error } = await supabase.from('event_categories')
+    .update({ name: opts.name.trim(), color: opts.color })
+    .eq('id', opts.id)
+    .select('id');
   if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Category was not updated');
+}
+
+/** How many schedule events (one-time and recurring) use this category. */
+export async function countEventsInCategory(categoryId: string): Promise<number> {
+  const { count, error } = await supabase.from('schedule_events')
+    .select('id', { count: 'exact', head: true })
+    .eq('category_id', categoryId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Remove a category. Theo's Undo / failed save of a category that same tap created calls this as before.
+ *  Schedule Settings passes requireDeleted so a delete blocked by access rules (0 rows) is reported, not silent.
+ *  schedule_events.category_id is ON DELETE SET NULL, so events that used it stay and just lose the category. */
+export async function deleteEventCategory(categoryId: string, opts?: { requireDeleted?: boolean }) {
+  const q = supabase.from('event_categories').delete().eq('id', categoryId);
+  if (!opts?.requireDeleted) {
+    const { error } = await q;
+    if (error) throw error;
+    return;
+  }
+  const { data, error } = await q.select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('Category was not deleted');
 }

@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import { AlertCircle } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { DateTime } from "luxon";
+import { useQueryClient } from "@tanstack/react-query";
+import { cancelShiftOffer, OPEN_SHIFT_OFFERS_KEY } from "@/lib/shiftMarketplace";
+import { CancelShiftOfferDialog } from "@/components/schedule/ShiftMarketplaceDialogs";
 
 interface ShiftOfferDialogProps {
   open: boolean;
@@ -18,6 +21,10 @@ interface ShiftOfferDialogProps {
 export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: ShiftOfferDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [existingOffer, setExistingOffer] = useState<any>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [claimCount, setClaimCount] = useState(0);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   // Check if shift is already offered
   useEffect(() => {
@@ -28,7 +35,7 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
         .from("shift_offers")
         .select("*")
         .eq("shift_id", shift.id)
-        .eq("status", "available")
+        .in("status", ["available", "claimed"])
         .order("created_at", { ascending: true })
         .limit(1);
 
@@ -38,13 +45,43 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
         return;
       }
 
-      setExistingOffer(data?.[0] ?? null);
+      const found = data?.[0] ?? null;
+      setExistingOffer(found);
+      if (found) {
+        const { count } = await supabase
+          .from("shift_offer_claims")
+          .select("id", { count: "exact", head: true })
+          .eq("shift_offer_id", found.id);
+        setClaimCount(count ?? 0);
+      } else {
+        setClaimCount(0);
+      }
     };
 
     if (open) {
+      setConfirmCancel(false);
       checkExistingOffer();
+      supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
     }
   }, [open, shift?.id]);
+
+  const handleCancelOffer = async () => {
+    if (!existingOffer) return;
+    setIsSubmitting(true);
+    try {
+      await cancelShiftOffer(existingOffer.id);
+      toast.success("Shift offer cancelled");
+      setConfirmCancel(false);
+      setExistingOffer(null);
+      await queryClient.invalidateQueries({ queryKey: [OPEN_SHIFT_OFFERS_KEY] });
+      onOfferCreated?.();
+      onOpenChange(false);
+    } catch (error: any) {
+      toast.error(error?.message || "Could not cancel this offer");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const formatTime = (time: string) => {
     const [hours, minutes] = time.split(":");
@@ -128,6 +165,7 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <AppDialogContent>
         <AppDialogHeader>
@@ -170,13 +208,32 @@ export function ShiftOfferDialog({ open, onOpenChange, shift, onOfferCreated }: 
         </AppDialogBody>
         <AppDialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {existingOffer ? "Close" : "Cancel"}
           </Button>
-          <Button onClick={handleOfferUp} disabled={isSubmitting || !!existingOffer}>
-            {isSubmitting ? "Offering..." : existingOffer ? "Already Offered" : "Offer Up Shift"}
-          </Button>
+          {existingOffer ? (
+            <Button variant="destructive" onClick={() => setConfirmCancel(true)} disabled={isSubmitting}>
+              Cancel Offer
+            </Button>
+          ) : (
+            <Button onClick={handleOfferUp} disabled={isSubmitting}>
+              {isSubmitting ? "Offering..." : "Offer Up Shift"}
+            </Button>
+          )}
         </AppDialogFooter>
       </AppDialogContent>
     </Dialog>
+      {existingOffer && (
+        <CancelShiftOfferDialog
+          open={confirmCancel}
+          isMine={!currentUserId || existingOffer.offered_by_user_id === currentUserId}
+          ownerName={shift?.profiles?.full_name || shift?.profile?.full_name || "the owner"}
+          shiftLabel={shift?.shift_date ? `${DateTime.fromFormat(shift.shift_date, "yyyy-MM-dd").toFormat("ccc, LLL d")} · ${formatTime(shift.start_time)}–${formatTime(shift.end_time)}` : ""}
+          claimCount={claimCount}
+          busy={isSubmitting}
+          onKeep={() => setConfirmCancel(false)}
+          onConfirm={handleCancelOffer}
+        />
+      )}
+    </>
   );
 }

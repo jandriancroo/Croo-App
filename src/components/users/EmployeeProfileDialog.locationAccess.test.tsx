@@ -248,7 +248,7 @@ describe('profile header strip and tabs', () => {
     await openDialog({ ...employee, hourly_wage: 20 });
     const role = screen.getByText('Role', { selector: 'label' });
     const wage = screen.getByText('Hourly Wage', { selector: 'label' });
-    const pin = screen.getByText('Punch Clock PINs');
+    const pin = screen.getByText('Punch Clock PIN');
     expect(role.compareDocumentPosition(wage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(wage.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // same column: Role and wage share the parent block; the PIN card is its sibling
