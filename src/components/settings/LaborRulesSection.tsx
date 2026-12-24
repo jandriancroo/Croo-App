@@ -589,6 +589,9 @@ export const LaborRulesSection = ({ locationId }: LaborRulesSectionProps) => {
                   : `${rules.meal_break_duration ?? 30} min after ${rules.meal_break_hours}h${rules.meal_rule_basis === 'company' ? ' (policy)' : ''}`}
                 {rules.second_meal_break_hours != null && ` · 2nd after ${rules.second_meal_break_hours}h`}
               </div>
+              {(rules as any).six_hour_meal_waiver_flag === true && (
+                <div><span className="text-muted-foreground">Six-hour meal waiver:</span> On (flag only, shifts over 5 up to 6h)</div>
+              )}
               <div className="col-span-2 text-xs text-muted-foreground">
                 {payrollMealRuleText(rules, format(new Date(), 'yyyy-MM-dd'))}
               </div>
