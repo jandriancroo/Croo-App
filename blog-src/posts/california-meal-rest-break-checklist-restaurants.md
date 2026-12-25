@@ -72,6 +72,6 @@ If you also run tips in California, our [tip pooling Q&A for counter-service sto
 
 Built for operators, by operators.
 
-**If you want to see how managers handle punches and coverage in CrooHQ without leaving the line, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how managers handle punches and coverage in CrooHQ without leaving the line, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

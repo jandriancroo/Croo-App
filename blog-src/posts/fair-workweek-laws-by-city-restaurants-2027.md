@@ -87,6 +87,6 @@ These five aren't the only places with rules. Check whether your stores are cove
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ gets the schedule out early and fills open shifts with your own crew first, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ gets the schedule out early and fills open shifts with your own crew first, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

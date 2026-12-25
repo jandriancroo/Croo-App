@@ -67,6 +67,6 @@ One formula, used the same way every month. Cut it by position, store, tenure, a
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo keep coverage fair across your stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo keep coverage fair across your stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -66,6 +66,6 @@ Make a list of what your shift leads walk to the office for. Then get each of th
 
 Built for operators, by operators.
 
-**If you want to see a shift lead run coverage and punches with Theo from the line, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see a shift lead run coverage and punches with Theo from the line, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -71,6 +71,6 @@ Set one deadline this week. Protect booked travel first and rotate the hard days
 
 Built for operators, by operators.
 
-**If you'd like to see how CrooHQ and Theo handle December coverage across your stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you'd like to see how CrooHQ and Theo handle December coverage across your stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

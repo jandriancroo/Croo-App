@@ -68,6 +68,6 @@ Decide your hours this week. Give the 24th off to the people who worked it last 
 
 Built for operators, by operators.
 
-**If you want to see how a manager covers a Christmas week call-out with Theo from the line, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a manager covers a Christmas week call-out with Theo from the line, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -66,6 +66,6 @@ Use the eight-section template every shift. Keep the log separate from the hando
 
 Built for operators, by operators.
 
-**If you want to see how managers keep a log by voice with Theo across every store, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how managers keep a log by voice with Theo across every store, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

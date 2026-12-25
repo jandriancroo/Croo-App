@@ -51,6 +51,6 @@ Once your checklists are reset, tie daily completion right into your [2027 store
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo make daily checklists effortless for crews and managers across every location, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo make daily checklists effortless for crews and managers across every location, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

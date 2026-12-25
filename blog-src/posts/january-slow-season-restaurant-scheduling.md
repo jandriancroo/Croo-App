@@ -66,6 +66,6 @@ Set the January baseline from your own numbers. Cut overlap and dead stretches f
 
 Built for operators, by operators.
 
-**If you want to see how a manager fills open shifts fairly with Theo during a slow month, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a manager fills open shifts fairly with Theo during a slow month, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -64,6 +64,6 @@ Rules change. California amended Labor Code 351 effective January 1, 2026, so ch
 
 Built for operators, by operators.
 
-**To see how CrooHQ and Theo fit into your stores' daily operations, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**To see how CrooHQ and Theo fit into your stores' daily operations, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -88,6 +88,6 @@ An open count is fast but tends to match whatever it's supposed to. A blind coun
 
 Built for operators, by operators.
 
-**If you want to see how your managers run the close in CrooHQ, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how your managers run the close in CrooHQ, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**
