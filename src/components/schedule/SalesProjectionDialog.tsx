@@ -14,6 +14,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { canEditDailyGoal } from '@/lib/goalResolver';
 import { ProjectionTag } from '@/components/ui/projection-tag';
 import { projectionGoalValue, resolveProjection } from '@/hooks/useResolvedProjection';
+import { finishedSameWeekdayHistory } from '../../../supabase/functions/_shared/finishedSameWeekdayHistory';
 
 interface SalesProjectionDialogProps {
   open: boolean;
@@ -103,10 +104,12 @@ export function SalesProjectionDialog({
   const isPast = dateStr < todayStr;
   const isToday = dateStr === todayStr;
 
-  // Same weekday for the previous 4 weeks, plus the same weekday one year back (-364d).
+  // Same weekday, 4 most recent FULLY CLOSED days (strictly before store-local today,
+  // and before the viewed day), plus the same weekday one year back (-364d).
+  // todayStr is the store's local today from the caller (store timezone).
   const historyDates = useMemo(
-    () => [7, 14, 21, 28].map(days => fromBusinessDate(dateStr).minus({ days }).toFormat('yyyy-MM-dd')),
-    [dateStr]
+    () => finishedSameWeekdayHistory(dateStr, todayStr),
+    [dateStr, todayStr]
   );
   const lastYearDate = useMemo(() => fromBusinessDate(dateStr).minus({ days: 364 }).toFormat('yyyy-MM-dd'), [dateStr]);
 

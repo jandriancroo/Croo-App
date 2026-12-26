@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
+import { OPEN_SHIFT_OFFERS_KEY } from '@/lib/shiftMarketplace';
 
 export interface OpenShiftOffer {
   id: string;
@@ -46,7 +47,7 @@ export function offerVisibleInFeed(status: string, shiftDate: string | null, sta
   return (endKey ?? `${shiftDate} 24:00`) > nowKey;
 }
 
-const KEY = (locationId: string | null) => ['open-shift-offers', locationId];
+const KEY = (locationId: string | null) => [OPEN_SHIFT_OFFERS_KEY, locationId];
 
 /**
  * Open/active shift offers scoped to the current location, joined through

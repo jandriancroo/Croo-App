@@ -4,24 +4,24 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import KnowledgeBase from './KnowledgeBase';
 
-const mocks = vi.hoisted(() => ({ admin: false, search: vi.fn(), save: vi.fn(), signed: vi.fn() }));
+const mocks = vi.hoisted(() => ({ admin: false, editor: false, drafts: false, search: vi.fn(), save: vi.fn(), signed: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/components/Layout', () => ({ Layout: ({ children }: any) => <main>{children}</main> }));
 vi.mock('@/components/PageTitle', () => ({ PageTitle: ({ children }: any) => <h1>{children}</h1> }));
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'fixture-user' } }) }));
 vi.mock('@/hooks/useUserRole', () => ({ useUserRole: () => ({ isSuperAdmin: mocks.admin }) }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { storage: { from: () => ({ createSignedUrls: mocks.signed }) } } }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { storage: { from: () => ({ createSignedUrls: mocks.signed }) }, rpc: (...a: unknown[]) => mocks.rpc(...a) } }));
 vi.mock('@/lib/knowledgeBase', async importOriginal => {
   const real = await importOriginal<typeof import('@/lib/knowledgeBase')>();
   return { ...real, searchKb: mocks.search, saveKbArticle: mocks.save, fetchKbIndex: async () => ({
     categories: [{ id: 'c1', name: 'Dashboard', sort_order: 1 }, { id: 'c2', name: 'Logs', sort_order: 3 }],
-    articles: [{ id: 'a1', title: 'Closing guide', slug: 'closing', body: 'Count the cash carefully.', status: 'published' }, ...(mocks.admin ? [{ id: 'a2', title: 'Draft guide', slug: 'draft', body: 'Private draft', status: 'draft' }] : [])],
-    tags: [], categoryLinks: [{ article_id: 'a1', category_id: 'c1' }, { article_id: 'a1', category_id: 'c2' }, ...(mocks.admin ? [{ article_id: 'a2', category_id: 'c1' }] : [])], tagLinks: [],
+    articles: [{ id: 'a1', title: 'Closing guide', slug: 'closing', body: 'Count the cash carefully.', status: 'published' }, ...((mocks.admin || mocks.drafts) ? [{ id: 'a2', title: 'Draft guide', slug: 'draft', body: 'Private draft', status: 'draft' }] : [])],
+    tags: [], categoryLinks: [{ article_id: 'a1', category_id: 'c1' }, { article_id: 'a1', category_id: 'c2' }, ...((mocks.admin || mocks.drafts) ? [{ article_id: 'a2', category_id: 'c1' }] : [])], tagLinks: [],
   }) };
 });
 function mount(path = '/knowledge-base') {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[path]}><KnowledgeBase /></MemoryRouter></QueryClientProvider>);
 }
-beforeEach(() => { mocks.admin = false; mocks.search.mockReset(); mocks.save.mockReset(); });
+beforeEach(() => { mocks.admin = false; mocks.editor = false; mocks.drafts = false; mocks.rpc.mockReset(); mocks.rpc.mockImplementation(async () => ({ data: mocks.editor, error: null })); mocks.search.mockReset(); mocks.save.mockReset(); });
 afterEach(cleanup);
 describe('Knowledge Base interactions without live requests', () => {
   it('allows a published article in multiple categories and no editor for ordinary users', async () => {
@@ -62,5 +62,32 @@ describe('Knowledge Base interactions without live requests', () => {
     expect(await screen.findByText('Search is unavailable. Please try again.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(await screen.findByRole('button', { name: /I\. Dashboard/ })).toBeTruthy();
+  });
+});
+
+describe('Knowledge Base editor allowlist (0171)', () => {
+  const drafts = () => ({ articles: [{ id: 'a1', title: 'Closing guide', slug: 'closing', body: 'Count the cash carefully.', status: 'published' }, { id: 'a2', title: 'Draft guide', slug: 'draft', body: 'Private draft', status: 'draft' }] });
+  it('an allowlisted editor can create and edit but not delete', async () => {
+    mocks.admin = false; mocks.editor = true; mocks.drafts = true;
+    mount('/knowledge-base?article=a2');
+    expect(await screen.findByText('Private draft')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit article' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Edit article' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete article' })).toBeNull();
+    cleanup();
+    mount();
+    expect(await screen.findByRole('button', { name: 'New article' })).toBeTruthy();
+  });
+  it('a user the server does not list as an editor gets no editing controls', async () => {
+    mocks.admin = false; mocks.editor = false;
+    mount('/knowledge-base?article=a1');
+    expect(await screen.findByText('Count the cash carefully.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'New article' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit article' })).toBeNull();
+  });
+  it('super admin still sees Delete article', async () => {
+    mocks.admin = true;
+    mount('/knowledge-base?article=a1');
+    expect(await screen.findByRole('button', { name: 'Delete article' })).toBeTruthy();
   });
 });

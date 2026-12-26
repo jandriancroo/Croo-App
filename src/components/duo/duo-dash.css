@@ -855,3 +855,114 @@ html.duo .duo-hiring-ctl > button[role="combobox"]{flex:0 0 150px;width:150px}
 /* v72: the Dash is its own fixed layer (z 51), so its fold fade has to sit just above it (below the top band at 55) */
 html.duo.duo-open .duo-navroot .duo-crease-dash{z-index:52}
 
+
+/* Promo period strip: selected pill must show (higher specificity than the old classic rules) */
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=on]{background:hsl(var(--primary))!important;color:hsl(var(--primary-foreground))!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=on] *{color:hsl(var(--primary-foreground))!important;background:transparent!important}
+html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=off],html.duo .duo-dash [data-promo-hero][data-promo-modern] button[data-state=off] *{color:hsl(var(--foreground))!important;background:transparent!important}
+/* Quick Task empty circle: exact circle */
+html.duo .duo-quick section button>span.rounded-full{display:block;box-sizing:border-box;width:20px!important;height:20px!important;min-width:20px!important;max-width:20px;min-height:20px!important;max-height:20px;flex:0 0 20px!important;padding:0;aspect-ratio:1/1}
+/* Promo label + live status: the old "strip all padding" rule was eating their side padding */
+html.duo .duo-dash [data-tour=dashboard-promo]>.dash-section-title{padding:16px calc(var(--duo-m) + 10px) 6px!important;margin:0!important;width:100%}
+/* no tan band behind Quick Tasks */
+html.duo .duo-quick,html.duo .duo-quick .quick-task-section,html.duo .duo-quick section,html.duo .duo-quick .quick-task-content{background:transparent!important}
+/* selected period pill: readable text */
+html.duo .duo-dash [data-promo-modern] [data-state=on]{background:hsl(var(--primary))!important;color:hsl(var(--primary-foreground))!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-modern] [data-state=off]{color:hsl(var(--foreground))!important}
+/* ==== New look on the Duo: flat tiles + modern promo, with the Dash's section labels ==== */
+html.duo .duo-dash [data-tour=dashboard-promo]>.dash-section-title,html.duo .duo-dash div:has(>[data-tour=dashboard-cubes])>.dash-section-title,html.duo .duo-widgets>div>div:has(.duo-sales-summary)>.dash-section-title{display:flex}
+html.duo .duo-dash [data-tour=dashboard-promo]{display:flex;flex-direction:column;gap:0}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div>div{aspect-ratio:auto;height:220px}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div{background:transparent;border-radius:var(--duo-r)}
+html.duo .duo-dash .data-tile{border-radius:var(--duo-r)}
+/* modern promo: undo the classic-hero overrides */
+html.duo .duo-dash [data-promo-modern]>.top-3{top:.75rem;left:.75rem;right:.75rem}
+html.duo .duo-dash [data-promo-modern] .bg-card{background:hsl(var(--card))!important;color:hsl(var(--foreground))!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+html.duo .duo-dash [data-promo-modern] .bg-primary\/15{background:hsl(var(--primary) / .15)!important;color:hsl(var(--primary))!important;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+html.duo .duo-dash [data-promo-modern] .text-primary{color:hsl(var(--primary))!important}
+html.duo .duo-dash [data-promo-modern] [role=tablist]{background:transparent!important;box-shadow:none!important}
+html.duo .duo-dash [data-promo-modern]{box-shadow:var(--duo-shadow)}
+html.duo .duo-dash [data-promo-modern] button{min-height:0}
+
+/* Quick Task rows: slimmer, like the PWA's compact rows */
+html.duo .duo-quick section>div button{min-height:38px!important;height:auto;padding:6px 14px;gap:10px}
+html.duo .duo-quick section>div button>span.flex-1{font-size:15px}
+html.duo .duo-quick section>div button>span.rounded-full{width:20px!important;height:20px!important;min-width:20px;min-height:20px!important}
+html.duo .duo-quick section>div>div{min-height:0}
+/* Space between sections, and between each label and its card */
+html.duo .duo-dash .dash-section-title{padding-top:18px;padding-bottom:8px}
+html.duo .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo .duo-widgets>div>div:has(.duo-sales-summary){margin-top:0!important}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:calc(max(236px,100dvh - 414px) + 64px)!important}
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(max(236px,100dvh - 414px) + 64px + 262px)!important}
+
+/* Open mode: right column stacks promo, cubes, sales with fixed, known heights (no more big gaps).
+   section label 44px + 8px gap + card. promo 260, cubes 220. */
+html.duo .duo-dash .dash-section-title{height:44px;min-height:44px;box-sizing:border-box;padding:16px calc(var(--duo-m) + 10px) 6px;align-items:flex-end}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:260px;margin-top:0}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:312px!important}
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:584px!important}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){display:flex;flex-direction:column;gap:8px}
+html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo]{gap:8px}
+/* ==========================================================================
+   Soft Dash (Dec 17 2026): small side margin + rounder corners on the Dash cards so the
+   Duo matches the PWA's soft cards. Duo Dash only (everything is under .duo-dash).
+   The teal header bar stays full width. Closed and open both use the same two numbers.
+   ========================================================================== */
+html.duo .duo-dash{--duo-m:12px;--duo-r:22px}
+/* text lines line up with the card insides */
+html.duo .duo-dash .duo-date,html.duo .duo-dash .duo-theo,html.duo .duo-dash .dash-section-title,html.duo .duo-quick section>button{padding-inline:calc(var(--duo-m) + 10px)}
+/* Quick Tasks */
+html.duo .duo-quick section>div{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel);overflow:hidden}
+html.duo .duo-dash .quick-task-section:not(:has(.quick-task-content>*)):after{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel)}
+/* Checklists */
+html.duo .duo-dash .bg-card.border.border-border.rounded-xl{margin-inline:var(--duo-m);border:0;border-radius:var(--duo-r);background:var(--duo-panel);overflow:hidden}
+/* Promo */
+html.duo .duo-dash [data-promo-hero]{margin-inline:var(--duo-m);width:calc(100% - 2 * var(--duo-m));border-radius:var(--duo-r);margin-top:6px}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:calc(max(236px,100dvh - 414px) - 6px)}
+/* Cubes */
+html.duo .duo-dash [data-tour=dashboard-cubes]{gap:var(--duo-m);background:transparent;padding:var(--duo-m) var(--duo-m) 0}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div{border-radius:var(--duo-r);overflow:hidden}
+/* Sales summary */
+html.duo .duo-dash .duo-sales-summary{margin:var(--duo-m) var(--duo-m) 0;border-top:0;border-radius:var(--duo-r)}
+
+/* Quick Task unchecked circle: keep it a true circle (it was stretching into an oval) */
+html.duo .duo-quick section>div button>span.rounded-full{width:22px!important;min-width:22px;height:22px!important;min-height:22px;flex:none;align-self:center;aspect-ratio:1/1;border-radius:50%}
+html.duo .duo-quick section>div button>svg{flex:none;align-self:center}
+
+/* Spacing + page color: promo, cubes and sales summary read as separate cards on a darker page */
+html.duo .duo-dash{--duo-page:#E4DACA}
+html.duo .duo-dash[data-duo-theme=oled]{--duo-page:#000}
+html.duo .duo-dash{--duo-card:rgba(255,252,245,.78)}
+html.duo .duo-dash[data-duo-theme=oled]{--duo-card:rgba(255,255,255,.07)}
+html.duo .duo-dash [data-tour=dashboard-cubes]>div,html.duo .duo-quick section>div,html.duo .duo-dash .bg-card.border.border-border.rounded-xl,html.duo .duo-dash .duo-sales-summary{background:var(--duo-card)}
+html.duo .duo-widgets>div>div:has([data-tour=dashboard-cubes]),html.duo .duo-widgets>div>div:has(.duo-sales-summary){margin-top:var(--duo-m)!important}
+html.duo .duo-dash [data-tour=dashboard-cubes]{padding:0 var(--duo-m);min-height:0}
+html.duo .duo-dash .duo-sales-summary{margin:0 var(--duo-m)}
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]){margin-top:calc(max(236px,100dvh - 414px) + var(--duo-m))!important}
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:calc(max(236px,100dvh - 414px) + 200px + var(--duo-m) * 2)!important}
+
+/* one page color behind the cubes (the old tan strip rule had higher specificity) */
+html.duo:not([data-duo-theme=oled]) .duo-dash [data-tour=dashboard-cubes]{background:transparent}
+
+/* FINAL open-mode right pane: it is a normal scrolling flex column. No margin tricks, just a gap. */
+html.duo.duo-open .duo-widgets>div{gap:8px}
+html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo],
+html.duo.duo-open .duo-widgets>div>div:has([data-tour=dashboard-cubes]),
+html.duo.duo-open .duo-widgets>div>div:has(.duo-sales-summary){margin-top:0!important;margin-bottom:0!important;display:flex;flex-direction:column;gap:0}
+html.duo.duo-open .duo-dash [data-promo-hero]{height:236px;margin-top:0}
+
+/* Dodge Apple's system pill (clock + Wi-Fi, top-right of the right screen): keep controls clear of it */
+html.duo.duo-open .duo-dash [data-promo-modern]>.top-3{right:92px}
+html.duo.duo-open .duo-widgets>div>[data-tour=dashboard-promo]>.dash-section-title{padding-right:92px!important}
+
+/* Overdue circle matched the "overdue pill" rule (class contains status-overdue) and got pill padding + radius -> oval. Reset it. */
+html.duo .duo-dash .duo-quick span.rounded-full[class*='status-overdue'],html.duo .duo-dash .duo-quick button>span.rounded-full{padding:0!important;background:transparent!important;border-radius:50%!important;width:20px!important;height:20px!important;min-width:20px!important;flex:0 0 20px!important;box-sizing:border-box!important}
+
+/* Done checkmark circle: keep it centered and filled (an earlier rule made it display:block and transparent) */
+html.duo .duo-dash .duo-quick button>span.rounded-full{display:flex!important;align-items:center;justify-content:center}
+html.duo .duo-dash .duo-quick button>span.rounded-full:not(.border-2){background:color-mix(in srgb,var(--duo-sage) 35%,transparent)!important}
+html.duo .duo-dash .duo-quick button>span.rounded-full>svg{width:12px;height:12px;flex:none;margin:0;display:block}
+
+/* Sales summary: the Duo now shows the regular (PWA) summary. Keep its place in the order, with the side margin. */
+html.duo .duo-widgets>div>[data-dash-section=sales-chart]{order:5;margin-inline:var(--duo-m)!important;min-width:0}
+html.duo.duo-open .duo-widgets>div>[data-dash-section=sales-chart]{margin-inline:0!important;padding:0 var(--duo-m)}

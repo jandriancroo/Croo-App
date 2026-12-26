@@ -1,13 +1,14 @@
 import { DateTime } from "luxon";
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { uniqueChannelName } from "@/lib/realtimeChannelName";
 import { toast } from "sonner";
 import { useUserRole } from "@/hooks/useUserRole";
 import { getDisplayName } from "@/utils/displayName";
-import { ShiftOfferConfirmDialog, AssignShiftDialog, type ConfirmTarget } from "@/components/schedule/ShiftMarketplaceDialogs";
-import { approveShiftOffer, assignShiftOffer, undoShiftOffer, UNDO_MS } from "@/lib/shiftMarketplace";
+import { ShiftOfferConfirmDialog, AssignShiftDialog, CancelShiftOfferDialog, type ConfirmTarget } from "@/components/schedule/ShiftMarketplaceDialogs";
+import { approveShiftOffer, assignShiftOffer, undoShiftOffer, cancelShiftOffer, OPEN_SHIFT_OFFERS_KEY, UNDO_MS } from "@/lib/shiftMarketplace";
 
 interface OpenShiftCardProps {
   offerId: string;
@@ -29,7 +30,8 @@ interface ShiftClaim {
   };
 }
 
-/** Open shift slim row in the feed's Open Shifts card: Claim (everyone), Assign (manager+), Undo via toast. */
+/** Open shift slim row in the feed's Open Shifts card: Claim (everyone except the poster), Assign (manager+),
+ *  Cancel (poster or manager+, with a confirm dialog), Undo via toast. */
 export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) {
   const [offer, setOffer] = useState<any>(null);
   const [claims, setClaims] = useState<ShiftClaim[]>([]);
@@ -42,6 +44,8 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
   const isManagerPlus = isManager || (role as string | null) === "general_manager";
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const getCurrentUser = async () => {
@@ -237,9 +241,28 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
     }
   };
 
+  // Poster or manager+ confirmed "Cancel offer": one RPC sets status = 'cancelled'; the shift stays with its owner.
+  const handleCancelOffer = async () => {
+    setProcessing(true);
+    try {
+      await cancelShiftOffer(offerId);
+      setCancelOpen(false);
+      toast.success("Shift offer cancelled");
+      // shift_offers is not in the realtime publication, so refresh the Shift Swaps list here.
+      await queryClient.invalidateQueries({ queryKey: [OPEN_SHIFT_OFFERS_KEY] });
+      await fetchOffer();
+    } catch (error: any) {
+      toast.error(error?.message || "Could not cancel this offer");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
   if (loading) {
     return <div className="text-sm text-muted-foreground">Loading shift...</div>;
   }
+
+  if (offer && offer.status === 'cancelled') return null;
 
   if (!offer || !offer.shift) {
     return <div className="text-sm text-muted-foreground">Shift no longer available</div>;
@@ -253,13 +276,17 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
   const isMine = currentUserId === offer.offered_by?.id;
   const open = offer.status === 'available' || offer.status === 'claimed';
   const alreadyClaimed = claims.some((c) => c.user_id === currentUserId);
-  const canClaim = open && !started && (isManagerPlus || (!isMine && !alreadyClaimed));
+  // Never Claim on your own shift, managers included (assign_shift_offer rejects giving a shift back to its owner).
+  const canClaim = open && !started && !isMine && (isManagerPlus || !alreadyClaimed);
   const canAssign = open && !started && isManagerPlus;
+  // Poster can withdraw their own offer; manager+ can also pull someone else's open offer.
+  const canCancel = open && !started && (isMine || isManagerPlus);
 
   // Slim row: date, time, role, who posted, existing status text, then Claim (everyone) and Assign (manager+).
   return (
-    <div className="flex items-center gap-2 px-3 py-2.5">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5">
+      {/* Basis keeps the date/time on one line at 375px; buttons drop to a second line instead of squeezing it. */}
+      <div className="min-w-0 flex-1 basis-52">
         <div className="text-sm font-semibold text-foreground">
           {d.toFormat('ccc, LLL d')} · {formatTime(offer.shift.start_time)}–{formatTime(offer.shift.end_time)}
         </div>
@@ -268,6 +295,7 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         </div>
         {status && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${status.c}`}>{status.t}</span>}
       </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 empty:hidden">
       {open && started && (
         <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Shift started</span>
       )}
@@ -277,6 +305,10 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
       {canAssign && (
         <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" onClick={() => setAssignOpen(true)} disabled={processing}>Assign</Button>
       )}
+      {canCancel && (
+        <Button size="xs" variant="ghost" className="shrink-0 rounded-full px-2.5 text-muted-foreground" onClick={() => setCancelOpen(true)} disabled={processing} aria-label="Cancel shift offer">Cancel</Button>
+      )}
+      </div>
       <ShiftOfferConfirmDialog
         shiftId={offer.shift.id}
         ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
@@ -285,6 +317,18 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         onCancel={() => setConfirm(null)}
         onConfirm={handleConfirm}
       />
+      {canCancel && (
+        <CancelShiftOfferDialog
+          open={cancelOpen}
+          isMine={isMine}
+          ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
+          shiftLabel={`${d.toFormat('ccc, LLL d')} · ${formatTime(offer.shift.start_time)}–${formatTime(offer.shift.end_time)}`}
+          claimCount={claims.length}
+          busy={processing}
+          onKeep={() => setCancelOpen(false)}
+          onConfirm={handleCancelOffer}
+        />
+      )}
       {isManagerPlus && (
         <AssignShiftDialog
           open={assignOpen}

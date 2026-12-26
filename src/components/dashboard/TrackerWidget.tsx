@@ -7,6 +7,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
+import { useDuo } from '@/hooks/useDuo';
 import type { TrackerRankMetric } from './AddWidgetDialog';
 import { buildPromoSlides, campaignDay, type PromoTracker } from '@/lib/promoTrackers';
 import { PromoHeroView, type PromoPeriodKey } from './promo/PromoHeroView';
@@ -61,6 +62,7 @@ export function TrackerWidget({ promo }: TrackerWidgetProps) {
   };
   const { currentLocation } = useAppLocation();
   const { timezone: locTimezone } = useLocationTimezone();
+  const duo = useDuo();
   const TRACKER_TZ = locTimezone || DEFAULT_TRACKER_TZ;
   const slides = useMemo(() => buildPromoSlides(cfg), [cfg]);
   const [period, setPeriod] = useState<PeriodKey>('day');
@@ -257,6 +259,7 @@ export function TrackerWidget({ promo }: TrackerWidgetProps) {
           onRankTap={() => setExpanded(v => !v)}
           onLongPress={() => autoplay.setPaused(p => !p)}
           onSwipe={(dir) => { goToSlide(dir); autoplay.setPaused(true); }}
+          variant="modern"
         />
 
         {canExpand && expanded && (

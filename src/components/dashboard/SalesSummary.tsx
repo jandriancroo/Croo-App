@@ -1582,8 +1582,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     );
   }
 
-  if (duoPresentation) {
-    const period = activeTab === 'today' ? (isToday ? 'today' : 'yesterday') : activeTab;
+  if (false && duoPresentation) {
     const duoLabel = activeTab === 'today'
       ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
       : activeTab === 'week'
@@ -1605,12 +1604,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       [{ label: 'Labor %', value: lab ? formatLaborPercent(lab.laborPercent, total) : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
       [{ label: 'Pizzas', value: pizzas }, { label: 'Ticket', value: ticket }, { label: 'Guests', value: guests ? String(guests) : '--' }],
     ];
-    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} period={period} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
-      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onPeriod={p => {
-      setActiveTab(p === 'yesterday' ? 'today' : p);
-      const today = getBusinessDateInTimezone();
-      setTargetDateStr(p === 'yesterday' ? toBusinessDateTime(today).minus({ days: 1 }).toFormat('yyyy-MM-dd') : today);
-    }}>{renderScoreboard(activeTab === 'week' ? {
+    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
+      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onCycleView={() => cycleView('next')}>{renderScoreboard(activeTab === 'week' ? {
       salesLabel: 'WEEK-TO-DATE', sales: salesData?.weekly, priorComparison: salesData?.comparison?.prevWeek,
       priorComparisonLabel: 'Last Week', compLY: salesData?.comparisonLY?.week, compPeriodLabel: 'This week',
       goal: calculatedWeekProjected, pace: isCurrentWeek ? calculatedWeekPace : 0,
@@ -1731,7 +1726,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                 </Button>
                 <button
                   onClick={() => cycleView('next')}
-                  className="text-center px-3 py-1 select-none cursor-pointer rounded-md transition-colors"
+                  aria-label="Change view: Today, Week, Month"
+                  className="inline-flex items-center justify-center gap-1 text-center px-3 py-1 select-none cursor-pointer rounded-md transition-colors"
                 >
                   <span className="text-base md:text-lg text-primary-foreground font-semibold whitespace-nowrap">
                     {activeTab === 'today'
@@ -1743,6 +1739,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                         : targetDateTime.toFormat('MMMM yyyy')
                     }
                   </span>
+                  {/* Same plain down chevron as the mobile schedule My Week label (date-navigator.tsx): no fill, no menu. */}
+                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-foreground/90" />
                 </button>
                 <Button size="icon-sm" 
                   variant="ghost" 

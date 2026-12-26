@@ -14,6 +14,7 @@ import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/u
 import { Check, X, Clock, Pencil, Trash2, ChevronDown } from "lucide-react";
 import type { AvailabilityRequest } from "@/hooks/useAvailabilityData";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { isAutoDeniedRequest } from "@/lib/timeOffAutoDeny";
 
 interface AvailabilityRequestCardProps {
   request: AvailabilityRequest;
@@ -138,6 +139,18 @@ export function AvailabilityRequestCard({
     ) : null
   );
 
+  // Blackout / past-cutoff auto-deny (Dec 16): say it was automatic, not a manager's denial.
+  const autoDenied = isAutoDeniedRequest(request);
+  const AutoDeniedLine = autoDenied ? (
+    <div
+      className="mt-1 inline-flex items-center rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive"
+      data-testid="request-auto-denied-label"
+      title={request.denial_reason || undefined}
+    >
+      Auto-denied{request.denial_reason?.includes("blackout") ? " · blackout date" : ""}
+    </div>
+  ) : null;
+
   const StoreLine = storeLabel || decisionLabel ? (
     <>
       {storeLabel && <div className="text-[11px] text-muted-foreground italic truncate" data-testid="request-store-label">{storeLabel}</div>}
@@ -183,6 +196,7 @@ export function AvailabilityRequestCard({
             {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
           </div>
           {StoreLine}
+          {AutoDeniedLine}
           <div className="mt-1">
             <div className="text-xs text-muted-foreground font-medium">
               {formatDayOfWeek(request)}
@@ -223,6 +237,7 @@ export function AvailabilityRequestCard({
                 {canApproveRequests ? getDisplayName(request.profiles.full_name, request.profiles.nickname) : "You"}
               </div>
               {StoreLine}
+              {AutoDeniedLine}
             </div>
             <div className="font-semibold text-primary w-56 lg:w-72 shrink-0">
               <div className="text-xs text-muted-foreground font-medium mb-0.5">

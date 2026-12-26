@@ -23,6 +23,7 @@ import { differenceInHours, parseISO, format } from "date-fns";
 import { useLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 import { parseDateStringInTimezone } from "@/utils/timezoneUtils";
+import { blackoutAutoDenyReason, blackoutDaysInRequest } from "@/lib/timeOffAutoDeny";
 import { getTimeOffCutoffMoment, formatCutoffLabel } from "@/utils/timeOffCutoff";
 import { Calendar } from "@/components/ui/calendar";
 import { useAuth } from "@/lib/auth";
@@ -241,31 +242,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
   };
 
   const checkBlackoutDates = () => {
-    if (blackoutDates.length === 0) {
-      setHasBlackoutWarning(false);
-      return;
-    }
-
-    const dates: string[] = [];
-
-    if (timeScope === "full_day" || timeScope === "partial_day") {
-      if (startDate) dates.push(startDate);
-    } else if (timeScope === "multi_day") {
-      if (startDate && endDate) {
-        const [rangeStart, rangeEnd] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
-        const start = parseDateStringInTimezone(rangeStart, timezone);
-        const end = parseDateStringInTimezone(rangeEnd, timezone);
-        const current = new Date(start);
-
-        while (current <= end) {
-          dates.push(format(current, "yyyy-MM-dd"));
-          current.setDate(current.getDate() + 1);
-        }
-      }
-    }
-
-    const hasConflict = dates.some((date) => blackoutDates.includes(date));
-    setHasBlackoutWarning(hasConflict);
+    // Same day list + comparison the submit uses, so the warning and the auto-deny always agree.
+    const end = timeScope === "multi_day" ? endDate : null;
+    setHasBlackoutWarning(!!startDate && blackoutDaysInRequest(blackoutDates, startDate, end).length > 0);
   };
 
   const maxIsoDate = (a?: string, b?: string) => {
@@ -414,8 +393,28 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
         return;
       }
 
-      const autoDeny = isPastCutoff;
-      const denialReason = autoDeny
+      // Blackout dates of the store the request goes to, re-read at submit (the form's copy could be stale).
+      let submitBlackouts = blackoutDates;
+      if (settingsLocationId) {
+        const { data: fresh } = await supabase
+          .from("location_settings")
+          .select("blackout_dates")
+          .eq("location_id", settingsLocationId)
+          .maybeSingle();
+        if (fresh) submitBlackouts = (fresh as { blackout_dates?: string[] | null }).blackout_dates || [];
+      }
+      const blackoutDays = blackoutDaysInRequest(
+        submitBlackouts,
+        startDate,
+        timeScope === "multi_day" ? endDate || startDate : startDate,
+      );
+      const blackoutDeny = blackoutDays.length > 0;
+
+      // Blackout (Dec 16) wins over the past-cutoff reason; both save status "denied".
+      const autoDeny = blackoutDeny || isPastCutoff;
+      const denialReason = blackoutDeny
+        ? blackoutAutoDenyReason(blackoutDays)
+        : autoDeny
         ? `Auto-denied: submitted after the ${cutoffInfo?.label} cutoff for the week of ${format(parseDateStringInTimezone(startDate, timezone), "MMM d")}. A manager can still approve in Availability.`
         : null;
 
@@ -440,7 +439,9 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
       if (error) throw error;
 
       toast.success(
-        autoDeny
+        blackoutDeny
+          ? "Request auto-denied: it falls on a blackout date. Time off isn't available on blackout dates."
+          : autoDeny
           ? "Submitted — flagged past cutoff, manager will review"
           : "Availability request submitted"
       );
@@ -497,7 +498,7 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
           {hasBlackoutWarning && (
             <Alert variant="destructive">
               <AlertDescription>
-                Warning: One or more selected dates are blackout dates. Your request can still be submitted but may require special approval.
+                Warning: One or more selected dates are blackout dates. If you submit, this request will be auto-denied.
               </AlertDescription>
             </Alert>
           )}

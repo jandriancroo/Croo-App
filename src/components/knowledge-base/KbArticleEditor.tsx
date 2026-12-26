@@ -226,7 +226,7 @@ export function KbArticleEditor({ initial, categories, tags, userId, onClose }: 
   };
 
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="flex max-h-[90dvh] max-w-6xl flex-col gap-0 overflow-hidden p-0">
-    <DialogHeader className="shrink-0 border-b p-5"><DialogTitle>{initial.isNew ? 'New article' : 'Edit article'}</DialogTitle><DialogDescription>Write a guide for the whole CrooHQ team. Drafts are visible only to the super admin.</DialogDescription></DialogHeader>
+    <DialogHeader className="shrink-0 border-b p-5"><DialogTitle>{initial.isNew ? 'New article' : 'Edit article'}</DialogTitle><DialogDescription>Write a guide for the whole CrooHQ team. Drafts stay hidden until published.</DialogDescription></DialogHeader>
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
       <div className="space-y-2"><Label htmlFor="kb-title">Title</Label><Input id="kb-title" className="h-12 text-base" value={draft.title} disabled={busy} onChange={e => { const title = e.target.value; setDraft(old => ({ ...old, title, ...(!slugEdited ? { slug: kbSlug(title) } : {}) })); }} /></div>
       <div className="space-y-2"><Label htmlFor="kb-slug">Slug</Label><Input id="kb-slug" className="h-12 text-base" value={draft.slug} disabled={busy} onChange={e => { setSlugEdited(true); setDraft(old => ({ ...old, slug: e.target.value })); }} /></div>

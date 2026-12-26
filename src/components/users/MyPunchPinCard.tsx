@@ -95,11 +95,11 @@ export function MyPunchPinCard() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-5 w-5 text-primary" />
-            New 6-digit punch PIN
+            Punch clock PIN
           </CardTitle>
           <CardDescription>
-            You'll start using this at the punch clock on flip night. Only you
-            can see or change it here.
+            Use this 6-digit PIN at the punch clock. Only you can see or
+            change it here.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">

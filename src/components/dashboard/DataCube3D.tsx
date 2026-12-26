@@ -9,6 +9,8 @@ import { format, subYears, getWeek } from 'date-fns';
 import { ThemeColorKey, migrateAccentColor, getThemeColorClass, getThemeTextClass, isThemeColorKey } from '@/utils/themeColors';
 import { useDuoDashPresentation } from '@/components/duo/DuoDashContext';
 import { DuoSalesCell } from '@/components/duo/DuoSalesCell';
+import { useDuo } from '@/hooks/useDuo';
+import { DataTile, type DataTileFace } from './DataTile';
 
 // Pacing display mode: 'arrow' (current icons), 'text-color' (colored text), or 'background-arrow' (large faint arrow behind)
 export type PacingDisplayMode = 'arrow' | 'text-color' | 'background-arrow';
@@ -362,6 +364,8 @@ export function DataCube3D({
   useDemoData = false,
 }: DataCube3DProps) {
   const duoPresentation = useDuoDashPresentation();
+  const duo = useDuo();
+  const [hovering, setHovering] = useState(false);
   const [currentFace, setCurrentFace] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
   const [isFrozen, setIsFrozen] = useState(false);
@@ -422,14 +426,14 @@ export function DataCube3D({
   
   // Auto-rotate (respects frozen state)
   useEffect(() => {
-    if (totalFaces <= 1 || isFrozen) return;
+    if (totalFaces <= 1 || isFrozen || hovering) return;
     
     const interval = setInterval(() => {
       rotateNext();
     }, autoRotateInterval);
     
     return () => clearInterval(interval);
-  }, [rotateNext, autoRotateInterval, totalFaces, isFrozen]);
+  }, [rotateNext, autoRotateInterval, totalFaces, isFrozen, hovering]);
   
   // Long-press handlers for freeze toggle
   const handlePointerDown = useCallback(() => {
@@ -474,7 +478,7 @@ export function DataCube3D({
     return currentFace * -90;
   };
 
-  if (duoPresentation) {
+  if (false && duoPresentation) {
     const face = faces[currentFace % Math.max(1, faces.length)];
     // Keep the current widget's exact metric reader, face order, timer and pause actions.
     let requested = [...(face?.metrics ?? [])];
@@ -490,6 +494,40 @@ export function DataCube3D({
     const cellTitle = requested[0] === 'sales_today' ? 'Daily Sales' : requested[0] === 'sales_wtd' ? 'Weekly' : requested[0] === 'sales_mtd' ? 'Monthly' : face?.title || title;
     return <DuoSalesCell title={cellTitle} metrics={metrics} currentFace={currentFace} totalFaces={totalFaces}
       onFace={rotateTo} onDown={handlePointerDown} onUp={handlePointerUp} onCancel={handlePointerCancel} />;
+  }
+  // Everywhere except the iPhone Duo app: flat dashboard tile with the same faces,
+  // numbers, timer and long-press pause. The Duo (html.duo) keeps the 3D cube below.
+  if (!duo.isDuo || duoPresentation) {
+    const tileFaces: DataTileFace[] = faces.slice(0, 4).map((face, i) => ({
+      title: face?.title || title || `Face ${i + 1}`,
+      items: (face?.metrics ?? []).slice(0, 5).map(metric => {
+        const raw = getMetricValue(metric, effectiveSalesData);
+        const fmt = METRIC_CONFIGS[metric]?.format ?? 'number';
+        return {
+          key: metric,
+          label: getDynamicLabel(metric, undefined, effectiveSalesData?.lastYear?.date),
+          value: isLoading ? '--' : formatValue(raw, fmt),
+          raw: isLoading ? undefined : raw,
+          format: fmt,
+          behind: isPaceMetric(metric) && getPacingStatus(metric, effectiveSalesData) === 'down',
+          tag: metric === 'sales_projected_today' ? <DailyGoalVersion source={effectiveSalesData?.projections?.todaySource} /> : undefined,
+        };
+      }),
+    }));
+    return (
+      <DataTile
+        faces={tileFaces}
+        bgClass={getThemeColorClass(themeColorKey)}
+        textClass={getThemeTextClass(themeColorKey)}
+        currentFace={currentFace % Math.max(1, tileFaces.length)}
+        frozen={isFrozen}
+        onFace={(i) => { setCurrentFace(i); }}
+        onHover={setHovering}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+      />
+    );
   }
   return (
     <div className={cn("data-cube-3d relative group h-full", className)}>

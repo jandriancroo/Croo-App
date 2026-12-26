@@ -1034,6 +1034,14 @@ export function ManagerDashboardOverlay({
 
   const hasAnyCuts = laborCuts.length > 0;
 
+  // Swipe RIGHT on the dashboard to return to the punch clock.
+  // These hooks must stay ABOVE the Team Tasks early return below: when they sat under it,
+  // opening Team Tasks skipped them and React threw #300 ("Rendered fewer hooks than expected"),
+  // blanking the punch clock. While Team Tasks is open the swipe is off; changing the callback
+  // on Back makes useSwipe re-attach to the dashboard element that mounts again.
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useSwipe(overlayRef, { onSwipeRight: showTeamTasks ? undefined : onClose });
+
   if (showTeamTasks) {
     return (
       <motion.div
@@ -1051,10 +1059,6 @@ export function ManagerDashboardOverlay({
       </motion.div>
     );
   }
-
-  // Swipe RIGHT on the dashboard to return to the punch clock
-  const overlayRef = useRef<HTMLDivElement>(null);
-  useSwipe(overlayRef, { onSwipeRight: onClose });
 
   return (
     <>

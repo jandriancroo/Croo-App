@@ -4,7 +4,7 @@ import UIKit
 // CrooHQ for Apple TV.
 // Page 1: the wall dashboard. Page 2: the fireplace screensaver.
 // Swipe right on the Siri Remote for the fireplace, swipe left to come back.
-// Hold the center button for 2 seconds to unpair.
+// Press Play/Pause to choose a store. Hold the center button for 2 seconds to unpair.
 
 @main
 struct CrooTVApp: App {
@@ -27,6 +27,7 @@ struct RootView: View {
     @EnvironmentObject var store: TVStore
     @State private var page = 0
     @State private var confirmUnpair = false
+    @State private var pickStore = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -55,6 +56,13 @@ struct RootView: View {
                     }
                 }
                 .onLongPressGesture(minimumDuration: 2) { confirmUnpair = true }
+                .onPlayPauseCommand { pickStore = true }
+                .confirmationDialog("Choose a store", isPresented: $pickStore, titleVisibility: .visible) {
+                    ForEach(store.locations) { loc in
+                        Button(loc.name) { store.selectLocation(loc.id) }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
                 .confirmationDialog("Unpair this Apple TV?", isPresented: $confirmUnpair, titleVisibility: .visible) {
                     Button("Unpair", role: .destructive) { store.signOut() }
                     Button("Cancel", role: .cancel) {}

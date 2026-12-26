@@ -6,6 +6,12 @@ Croo Builder's Ship button shows this for editing, posts it to TestFlight, then 
 
 ## Next build
 
+## Build 34 · Dec 24, 2026
+
+What's new:
+- Changes from Jordan’s MacBook Air
+- TestFlight notes for build 33
+
 ## Build 33 · Dec 11, 2026
 
 Bug fixes and improvements.

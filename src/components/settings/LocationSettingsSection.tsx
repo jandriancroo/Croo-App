@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useLocation } from "@/hooks/useLocation";
 import { CalendarIcon, X } from "lucide-react";
 import { format } from 'date-fns';
+import { parseDateOnly, formatDateOnly } from '@/utils/timezoneUtils';
 import { getCutoffExample } from '@/utils/timeOffCutoff';
 
 const TIMEZONES = [
@@ -88,7 +89,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
         setSettingsId(data.id);
         setTimezone(data.timezone || "America/Los_Angeles");
         setBlackoutDates(
-          data.blackout_dates ? data.blackout_dates.map((d: string) => new Date(d)) : []
+          data.blackout_dates ? data.blackout_dates.map((d: string) => parseDateOnly(d)) : []
         );
         setCutoffEnabled(!!(data as any).time_off_cutoff_enabled);
         if (typeof (data as any).time_off_cutoff_days_before === "number") setCutoffDaysBefore((data as any).time_off_cutoff_days_before);
@@ -167,7 +168,7 @@ export const LocationSettingsSection = ({ locationId }: LocationSettingsSectionP
       // Save general settings
       const settingsData = {
         timezone: timezone,
-        blackout_dates: blackoutDates.map(d => format(d, "yyyy-MM-dd")),
+        blackout_dates: blackoutDates.map(d => formatDateOnly(d)),
         time_off_cutoff_enabled: cutoffEnabled,
         time_off_cutoff_days_before: cutoffDaysBefore,
         time_off_cutoff_time: cutoffTime,

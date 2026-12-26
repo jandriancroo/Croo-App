@@ -5,6 +5,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { getPairing } from '@/lib/punchDevicePairing';
 import { getTabletSession } from '@/lib/tabletSession';
+import { isDemoOrganization } from '@/lib/demoOrg';
+import { flushStoreScopedQueries } from '@/lib/locationSwitchCache';
 
 interface Location {
   id: string;
@@ -13,6 +15,8 @@ interface Location {
   store_number?: string | null;
   organization_id?: string;
   brand_name?: string | null;
+  organization_slug?: string | null;
+  is_demo?: boolean | null;
   /** Fake/QA store — excluded from billing, subscriptions and vendor syncs. */
   is_test_location?: boolean | null;
 }
@@ -29,6 +33,8 @@ interface LocationContextType {
   switchingTo: Location | null;
   /** True when the user is assigned only to switched-off (inactive) locations. */
   onlyInactiveLocations: boolean;
+  /** True when the active location belongs to a prospect demo organization. */
+  isDemoOrg: boolean;
 }
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
@@ -106,7 +112,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
           .single(),
         supabase
           .from('user_locations')
-          .select('user_id, location_id, locations(id, name, location_type, store_number, is_test_location, is_active, organization_id, organizations(brand_name, brands(name)))')
+          .select('user_id, location_id, locations(id, name, location_type, store_number, is_test_location, is_active, organization_id, organizations(brand_name, slug, brands(name)))')
           .eq('user_id', user.id),
       ]);
 
@@ -126,6 +132,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
           return {
             ...l,
             brand_name: l.organizations?.brand_name || l.organizations?.brands?.name || null,
+            organization_slug: l.organizations?.slug ?? null,
           };
         })
         .filter(Boolean) as Location[];
@@ -215,6 +222,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
       ...location,
       organization_id: location.organization_id ?? rosterMatch?.organization_id,
       brand_name: location.brand_name ?? rosterMatch?.brand_name ?? null,
+      organization_slug: location.organization_slug ?? rosterMatch?.organization_slug ?? null,
     };
 
     // Show the overlay immediately
@@ -235,7 +243,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
       (async () => {
         const { data } = await supabase
           .from('locations')
-          .select('organization_id, organizations(brand_name, brands(name))')
+          .select('organization_id, organizations(brand_name, slug, brands(name))')
           .eq('id', enriched.id)
           .maybeSingle();
         if (!data?.organization_id) return;
@@ -247,6 +255,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
             (data as any).organizations?.brand_name ??
             (data as any).organizations?.brands?.name ??
             null,
+          organization_slug: enriched.organization_slug ?? (data as any).organizations?.slug ?? null,
         };
         setCurrentLocationState(prev => (prev?.id === resolved.id ? resolved : prev));
         setOrganizationId(data.organization_id);
@@ -255,28 +264,9 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
     }
 
 
-    const locationScopedKeys = [
-      'schedule', 'schedule-stable', 'users', 'shifts', 'sales', 'labor',
-      'checklists', 'inventory', 'user-data-cubes', 'sales-cache-today',
-      'sales-cache-wtd', 'location-hours-today', 'org-logo', 'time-tracking',
-      'time-punches', 'shift-flags', 'payroll', 'temporary-tasks', 'logbook', 'catering',
-      'certifications', 'holidays', 'events', 'availability', 'user-checklists',
-      'checklist-submissions', 'labor-cache', 'shift-templates', 'hiring',
-      'completion-history', 'submission-stats', 'completed-temp-tasks',
-      'location-timezone', 'ovation-reviews',
-    ];
-
-    const locationPredicate = (query: { queryKey: readonly unknown[] }) => {
-      const key = query.queryKey;
-      if (previousId && key.some(k => k === previousId)) return true;
-      return locationScopedKeys.some(prefix => key[0] === prefix);
-    };
-
-    // Step 1: Cancel any in-flight requests for the old location
-    queryClient.cancelQueries({ predicate: locationPredicate });
-
-    // Step 2: Remove all old location data from cache
-    queryClient.removeQueries({ predicate: locationPredicate });
+    // Store changed: drop the previous store's cached data (store-scoped queries only;
+    // auth, role, profile and device/tablet state are left alone).
+    flushStoreScopedQueries(queryClient, previousId, enriched.id);
 
     // Navigate to destination (default: dashboard as "front door")
     navigate(destination || '/dashboard');
@@ -311,6 +301,7 @@ export const LocationProvider = ({ children }: { children: ReactNode }) => {
         isSwitching,
         switchingTo,
         onlyInactiveLocations,
+        isDemoOrg: isDemoOrganization(currentLocation),
       }}
     >
       {children}

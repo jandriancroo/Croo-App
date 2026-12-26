@@ -111,7 +111,7 @@ describe("DrawerCountForm coin rolls", () => {
     expect(drawerTotal()).toHaveTextContent("$248.50");
   });
 
-  it("includes rolls in the removal suggestions, by value", () => {
+  it("leaves rolls out of 'Remove from drawer' but still counts them in the total and deposit", () => {
     const onSave = renderForm({
       ...oldSaved,
       counts: { ...zeroCounts(), "$20 Bill": 10, "$1 Bill": 3 },
@@ -119,18 +119,97 @@ describe("DrawerCountForm coin rolls", () => {
     });
     fireEvent.change(rollInput("Quarter"), { target: { value: "1" } }); // $10
     fireEvent.change(rollInput("Penny"), { target: { value: "1" } }); // $0.50
-    // $200 + $3 + $10.50 = $213.50 -> remove $13.50
+    // $200 + $3 + $10.50 = $213.50 -> deposit $13.50
+    expect(drawerTotal()).toHaveTextContent("$213.50");
     fireEvent.click(screen.getByRole("button", { name: /Set Drawer/ }));
-    expect(screen.getByText("1× Quarter roll")).toBeInTheDocument();
+    expect(screen.getByText("Actual Deposit").nextSibling).toHaveTextContent("$13.50");
     expect(screen.getByText("3× $1 Bill")).toBeInTheDocument();
-    expect(screen.getByText("1× Penny roll")).toBeInTheDocument();
+    expect(screen.queryByText(/Quarter roll/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Penny roll/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ roll$/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save Drawer Count" }));
     const saved = onSave.mock.calls[0][0] as DrawerCountData;
     expect(saved.removalSuggestions).toEqual([
-      { denomination: "Quarter roll", count: 1, value: 10 },
       { denomination: "$1 Bill", count: 3, value: 3 },
-      { denomination: "Penny roll", count: 1, value: 0.5 },
     ]);
+    expect(saved.rolls).toEqual({ Penny: 1, Nickel: 0, Dime: 0, Quarter: 1 });
+    expect(saved.totalDrawer).toBe(213.5);
+    expect(saved.actualDeposit).toBe(13.5);
+  });
+
+  it("with only rolls above the bank, shows no 'Remove from drawer' list; deposit still includes the rolls", () => {
+    const onSave = renderForm({
+      ...oldSaved,
+      counts: { ...zeroCounts(), "$20 Bill": 10 }, // exactly the $200 bank
+      expectedDeposit: 0,
+    });
+    fireEvent.change(rollInput("Quarter"), { target: { value: "1" } }); // +$10
+    expect(drawerTotal()).toHaveTextContent("$210.00");
+    fireEvent.click(screen.getByRole("button", { name: /Set Drawer/ }));
+    expect(screen.getByText("Actual Deposit").nextSibling).toHaveTextContent("$10.00");
+    // The $10 excess cannot be made from bills/loose coins (only $20 bills),
+    // so the list is empty and the whole section is hidden.
+    expect(screen.queryByText("Remove from drawer:")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save Drawer Count" }));
+    const saved = onSave.mock.calls[0][0] as DrawerCountData;
+    expect(saved.removalSuggestions).toEqual([]);
+    expect(saved.actualDeposit).toBe(10);
+  });
+
+  it("partial case: lists only the bills/loose coins it can, with no shortfall note", () => {
+    const onSave = renderForm({
+      ...oldSaved,
+      counts: { ...zeroCounts(), "$20 Bill": 11, "$1 Bill": 3 },
+      expectedDeposit: 0,
+    });
+    fireEvent.change(rollInput("Quarter"), { target: { value: "2" } }); // +$20
+    // $220 + $3 + $20 = $243 -> deposit $43. 2x $20 + 3x $1 = $43 listed; rolls not listed.
+    fireEvent.click(screen.getByRole("button", { name: /Set Drawer/ }));
+    expect(screen.getByText("Actual Deposit").nextSibling).toHaveTextContent("$43.00");
+    expect(screen.getByText("2× $20 Bill")).toBeInTheDocument();
+    expect(screen.getByText("3× $1 Bill")).toBeInTheDocument();
+    expect(screen.queryByText(/roll/i, { selector: "span.text-sm" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save Drawer Count" }));
+    const saved = onSave.mock.calls[0][0] as DrawerCountData;
+    expect(saved.removalSuggestions).toEqual([
+      { denomination: "$20 Bill", count: 2, value: 40 },
+      { denomination: "$1 Bill", count: 3, value: 3 },
+    ]);
+  });
+
+  it("shortfall case: listed items add up to less than the deposit, and no roll is listed", () => {
+    const onSave = renderForm({
+      ...oldSaved,
+      counts: { ...zeroCounts(), "$20 Bill": 11 }, // $220
+      expectedDeposit: 0,
+    });
+    fireEvent.change(rollInput("Dime"), { target: { value: "2" } }); // +$10
+    // $230 -> deposit $30. 1x $20 fits; the other $10 would need the dime rolls.
+    fireEvent.click(screen.getByRole("button", { name: /Set Drawer/ }));
+    expect(screen.getByText("Actual Deposit").nextSibling).toHaveTextContent("$30.00");
+    expect(screen.getByText("1× $20 Bill")).toBeInTheDocument();
+    expect(screen.queryByText(/roll/i, { selector: "span.text-sm" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save Drawer Count" }));
+    const saved = onSave.mock.calls[0][0] as DrawerCountData;
+    expect(saved.removalSuggestions).toEqual([{ denomination: "$20 Bill", count: 1, value: 20 }]);
+    expect(saved.actualDeposit).toBe(30);
+  });
+
+  it("a saved entry still shows its stored suggestion list, including rolls saved earlier", () => {
+    const stored = {
+      ...oldSaved,
+      rolls: { Penny: 1, Nickel: 0, Dime: 0, Quarter: 1 },
+      totalDrawer: 213.5,
+      actualDeposit: 13.5,
+      removalSuggestions: [
+        { denomination: "Quarter roll", count: 1, value: 10 },
+        { denomination: "$1 Bill", count: 3, value: 3 },
+        { denomination: "Penny roll", count: 1, value: 0.5 },
+      ],
+    };
+    render(<DrawerCountEntry data={stored} createdAt="2026-12-16T20:00:00Z" mode="inline" />);
+    expect(screen.getByText("1x Quarter roll")).toBeInTheDocument();
+    expect(screen.getByText("1x Penny roll")).toBeInTheDocument();
   });
 
   it("editing an old count with no rolls starts at 0 rolls and keeps the old total", () => {

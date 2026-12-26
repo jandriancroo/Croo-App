@@ -2837,3 +2837,183 @@ html.duo .duo-quick-task .truncate {
 .app-dialog {
   max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem));
 }
+
+/* ==========================================================================
+   Desktop layout pass (Dec 17 2026, approved live by Jordan).
+   Two page widths, the desktop Dash grid, compact header below 1280px and the
+   right-edge drawer. Presentation only. Never applies on phones (<768px) or
+   on the iPhone Duo (html.duo).
+   ========================================================================== */
+@media (min-width: 768px) {
+  /* Two widths: 896px for normal pages; Schedule, Time Tracking, Inventory
+     and Reporting keep full width (main.desk-wide, set in Layout). */
+  html:not(.duo) main.desk-896 > *:not(.fixed):not(.absolute):not(nav) {
+    max-width: 896px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Dash: Quick Tasks full width, Promo | Checklists, Cubes, Summary, Edit layout. */
+  html:not(.duo) .dash-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 18px;
+    align-items: start;
+  }
+  html:not(.duo) .dash-stack > *,
+  html:not(.duo) .dash-stack > .dash-widgets > * {
+    grid-column: 1 / -1;
+    margin: 0 !important;
+  }
+  html:not(.duo) .dash-stack > .dash-widgets { display: contents; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="promo-tracker"] { order: 2; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="checklists"] { order: 3; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="data-cubes"] { order: 4; }
+  html:not(.duo) .dash-stack > .dash-widgets > [data-dash-section="sales-chart"] { order: 5; }
+  html:not(.duo) .dash-stack > .dash-edit-btn {
+    order: 6;
+    justify-self: end;
+    width: auto;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+  /* Promo card top lines up with the Checklists card top (keep the extra
+     space only when a decorative border needs it). */
+  html:not(.duo) .dash-stack [data-dash-section="promo-tracker"] [class~="md:p-6"]:not(:has([data-decorated])) {
+    padding: 0;
+  }
+
+  /* Ask Theo typed chat: 420px drawer flush to the right edge, teal header. */
+  html:not(.duo) .theo-chat-panel {
+    left: auto !important;
+    right: 0 !important;
+    top: 12px !important;
+    height: calc(100dvh - 24px) !important;
+    width: 420px;
+    margin: 0 !important;
+    border-radius: 22px 0 0 22px !important;
+    border-right-width: 0;
+  }
+  html:not(.duo) .theo-chat-panel .theo-chat-header { background-color: hsl(var(--primary)); }
+}
+/* Promo and Checklists go side by side as soon as each card can be ~400px wide
+   (Dash column 818px+), measured on the Dash column itself, not the window,
+   so the open iPhone Duo PWA (~880–950 wide) gets two columns too. */
+@media (min-width: 768px) {
+  html:not(.duo) .spookified-dashboard-content { container-type: inline-size; }
+}
+@container (min-width: 818px) {
+  html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="checklists"]) > [data-dash-section="promo-tracker"],
+  html:not(.duo) .dash-stack > .dash-widgets:has(> [data-dash-section="promo-tracker"]) > [data-dash-section="checklists"] {
+    grid-column: span 1;
+  }
+}
+/* Header below 1280px: Nudge goes icon-only with the nav labels (Layout uses xl:). */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  html:not(.duo) header button[aria-label^="Nudge"] > span.text-sm { display: none; }
+  html:not(.duo) header button[aria-label^="Nudge"] { min-width: 0; padding-left: 0.625rem; padding-right: 0.625rem; }
+}
+
+/* ==========================================================================
+   Data tiles (Dec 17 2026): flat replacement for the 3D cube everywhere except
+   the iPhone Duo app (html.duo keeps the cube). Presentation only.
+   ========================================================================== */
+html:not(.duo) .cube-frame { aspect-ratio: auto; }
+.data-tile {
+  position: relative;
+  height: 220px;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  font-variant-numeric: tabular-nums;
+}
+.data-tile__track { display: flex; height: 100%; transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.2, 1); }
+.data-tile__page { flex: 0 0 100%; height: 100%; padding: 18px 20px 16px; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; }
+.data-tile__head { display: flex; align-items: center; height: 24px; padding-right: 96px; }
+.data-tile__title { font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.data-tile__hero { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.data-tile__hero b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.data-tile__hero span { font-size: 13px; font-weight: 600; opacity: 0.8; display: inline-flex; align-items: center; gap: 6px; }
+.data-tile__bar { position: relative; margin-top: 12px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.22); }
+.data-tile__bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: #fff; }
+.data-tile__bar u { position: absolute; top: -4px; width: 2px; height: 14px; border-radius: 2px; background: rgba(255, 255, 255, 0.9); }
+.data-tile__chip { align-self: flex-start; margin-top: 10px; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
+.data-tile__chip.neg { background: rgba(0, 0, 0, 0.16); }
+.data-tile__stats { margin-top: auto; display: flex; }
+.data-tile__stat { flex: 1; min-width: 0; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, 0.22); }
+.data-tile__stat:first-child { padding-left: 0; border-left: 0; }
+.data-tile__stat b { display: flex; align-items: center; gap: 3px; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+.data-tile__stat b small { font-size: 11px; color: #ffd0c8; }
+.data-tile__stat span { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.data-tile__stats--legend em { width: 7px; height: 7px; border-radius: 99px; flex: none; }
+.data-tile__mix { margin-top: 12px; display: flex; gap: 2px; height: 16px; border-radius: 99px; overflow: hidden; }
+.data-tile__mix i { display: block; height: 100%; }
+.data-tile__page.sparse .data-tile__hero, .data-tile__page.solo .data-tile__hero { margin-top: auto; }
+.data-tile__page.sparse .data-tile__stats { margin-top: 16px; margin-bottom: auto; }
+.data-tile__page.sparse .data-tile__stat { flex: 0 0 auto; padding-right: 28px; }
+.data-tile__page.solo .data-tile__hero { margin-bottom: auto; flex-direction: column; gap: 4px; }
+.data-tile__page.solo .data-tile__hero b { font-size: 56px; }
+.data-tile__nav { position: absolute; top: 14px; right: 14px; display: flex; align-items: center; gap: 6px; z-index: 2; }
+.data-tile__arrow { width: 26px; height: 26px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); display: flex; align-items: center; justify-content: center; color: inherit; }
+.data-tile__arrow:hover { background: rgba(255, 255, 255, 0.3); }
+.data-tile__dots { display: flex; gap: 4px; margin: 0 2px; }
+.data-tile__dots i { width: 6px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.35); transition: all 0.3s; }
+.data-tile__dots i.on { width: 16px; background: #fff; }
+.data-tile__paused { position: absolute; right: 12px; bottom: 10px; opacity: 0.5; }
+/* Phone: tiles stay two across, grow to fit; small numbers in a 2-by-2 right under the hero. */
+@media (max-width: 767.98px) {
+  .data-tile { height: 100%; min-height: 150px; border-radius: 18px; }
+  html:not(.duo) .data-tile { height: 176px; }
+  html:not(.duo) .cube-frame { height: 176px; }
+  .data-tile__track { height: 100%; align-items: stretch; }
+  .data-tile__page { height: auto; padding: 12px; }
+  .data-tile__head { height: 16px; padding-right: 0; }
+  .data-tile__title { font-size: 10px; }
+  .data-tile__hero { margin-top: 4px; flex-direction: column; align-items: flex-start; gap: 1px; }
+  .data-tile__hero b { font-size: 26px; }
+  .data-tile__hero span { font-size: 10px; }
+  .data-tile__bar { margin-top: 7px; height: 5px; }
+  .data-tile__chip { display: none; }
+  .data-tile__stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; row-gap: 8px; }
+  .data-tile__stat { padding-left: 8px; }
+  .data-tile__stat:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .data-tile__stat b { font-size: 14px; }
+  .data-tile__stat span { font-size: 9.5px; }
+  .data-tile__mix { height: 9px; margin-top: 8px; }
+  .data-tile__nav { top: 10px; right: 8px; }
+  .data-tile__arrow { display: none; }
+  .data-tile__page.sparse .data-tile__hero, .data-tile__page.solo .data-tile__hero { margin-top: 10px; }
+  .data-tile__page.sparse .data-tile__stats { display: flex; gap: 14px; margin-top: 12px; }
+  .data-tile__page.sparse .data-tile__stat { padding: 0; border-left: 0; }
+  .data-tile__page.sparse .data-tile__stat b { font-size: 18px; }
+  .data-tile__page.solo .data-tile__hero b { font-size: 34px; }
+}
+
+/* Duo (any width, incl. open mode): use the compact phone tile styling and no arrows */
+  html.duo .data-tile { height: 100%; min-height: 150px; border-radius: 18px; }
+  html.duo .data-tile__track { height: 100%; align-items: stretch; }
+  html.duo .data-tile__page { height: auto; padding: 12px; }
+  html.duo .data-tile__head { height: 16px; padding-right: 0; }
+  html.duo .data-tile__title { font-size: 10px; }
+  html.duo .data-tile__hero { margin-top: 4px; flex-direction: column; align-items: flex-start; gap: 1px; }
+  html.duo .data-tile__hero b { font-size: 26px; }
+  html.duo .data-tile__hero span { font-size: 10px; }
+  html.duo .data-tile__bar { margin-top: 7px; height: 5px; }
+  html.duo .data-tile__chip { display: none; }
+  html.duo .data-tile__stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; row-gap: 8px; }
+  html.duo .data-tile__stat { padding-left: 8px; }
+  html.duo .data-tile__stat:nth-child(odd) { padding-left: 0; border-left: 0; }
+  html.duo .data-tile__stat b { font-size: 14px; }
+  html.duo .data-tile__stat span { font-size: 9.5px; }
+  html.duo .data-tile__mix { height: 9px; margin-top: 8px; }
+  html.duo .data-tile__nav { top: 10px; right: 8px; }
+  html.duo .data-tile__arrow { display: none; }
+  html.duo .data-tile__page.sparse .data-tile__hero, .data-tile__page.solo .data-tile__hero { margin-top: 10px; }
+  html.duo .data-tile__page.sparse .data-tile__stats { display: flex; gap: 14px; margin-top: 12px; }
+  html.duo .data-tile__page.sparse .data-tile__stat { padding: 0; border-left: 0; }
+  html.duo .data-tile__page.sparse .data-tile__stat b { font-size: 18px; }
+  html.duo .data-tile__page.solo .data-tile__hero b { font-size: 34px; }
+html.duo .data-tile{height:100%;min-height:150px}

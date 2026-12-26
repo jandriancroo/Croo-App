@@ -17,6 +17,7 @@ const MobileShiftDialog = lazyWithRetry(() => import('./MobileShiftDialog').then
 const MobileAddScheduleSheet = lazyWithRetry(() => import('./MobileAddScheduleSheet').then(m => ({ default: m.MobileAddScheduleSheet })));
 const MobileBuildScheduleWizard = lazyWithRetry(() => import('./MobileBuildScheduleWizard').then(m => ({ default: m.MobileBuildScheduleWizard })));
 import { MobileShiftCard } from './MobileShiftCard';
+import { MobileMyWeekList, formatMyWeekRange } from './MobileMyWeekList';
 import { useToastShifts, type ToastShiftRow } from '@/hooks/useToastShifts';
 import { useToastFreshness } from '@/hooks/useToastFreshness';
 import { setDuoPageActions, clearDuoPageActions, type DuoPageAction } from '@/lib/duoPageActions';
@@ -182,6 +183,10 @@ export function MobileScheduleView({
     return saved === 'today' || saved === 'schedule' ? (saved as 'today' | 'schedule') : 'today';
   });
   const [selectedDate, setSelectedDate] = useState(new Date());
+  // My Week (mobile): tapping the center date label cycles Day <-> My Week (own shifts, Mon-Sun).
+  const [scheduleViewMode, setScheduleViewMode] = useState<'day' | 'my_week'>('day');
+  const isMyWeek = scheduleViewMode === 'my_week';
+  const toggleScheduleViewMode = () => setScheduleViewMode(m => (m === 'day' ? 'my_week' : 'day'));
   const [offerDialogOpen, setOfferDialogOpen] = useState(false);
   const [selectedShiftForOffer, setSelectedShiftForOffer] = useState<Shift | null>(null);
   const [shiftDialogOpen, setShiftDialogOpen] = useState(false);
@@ -807,6 +812,39 @@ export function MobileScheduleView({
     role
   );
 
+  // My Week: only the logged-in user's own shifts across the Mon-Sun week.
+  // Same published rule as dayShifts: non-managers see nothing until the week is published.
+  const weekStartStr = format(currentWeekStart, 'yyyy-MM-dd');
+  const weekEndStr = format(addDays(currentWeekStart, 6), 'yyyy-MM-dd');
+  const myWeekShifts = shifts.filter(s => {
+    if (!user?.id || s.user_id !== user.id) return false;
+    if (!s.shift_date || s.shift_date < weekStartStr || s.shift_date > weekEndStr) return false;
+    if (!canEditSchedule && !isPublished) return false;
+    return true;
+  });
+  const myWeekProfile = profiles.find(p => p.id === user?.id) ?? null;
+  const myWeekLabel = `My Week · ${formatMyWeekRange(currentWeekStart)}`;
+  const myWeekToggleLabel = isMyWeek ? 'Showing My Week. Tap to show Day view' : 'Showing Day view. Tap to show My Week';
+  const renderMyWeek = () => (
+    <MobileMyWeekList
+      weekStart={currentWeekStart}
+      shifts={myWeekShifts}
+      todayStr={todayStr}
+      profile={myWeekProfile}
+      getShiftLabel={getShiftLabel}
+      isShiftPublished={isShiftPublished}
+      canOfferUp={(shift) => !canEditSchedule && shift.user_id === user?.id}
+      onOfferUp={(shift) => {
+        setSelectedShiftForOffer(shift);
+        setOfferDialogOpen(true);
+      }}
+      onShiftClick={canEditSchedule ? (shift) => {
+        setSelectedShift(shift);
+        setShiftDialogOpen(true);
+      } : undefined}
+    />
+  );
+
   const getProfileForShift = (shift: Shift) => {
     return profiles.find(p => p.id === shift.user_id);
   };
@@ -882,13 +920,17 @@ export function MobileScheduleView({
         <DateNavigator
           onPrev={handlePreviousWeek}
           onNext={handleNextWeek}
-          label={`${format(currentWeekStart, 'MMM d')} - ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`}
+          label={isMyWeek ? myWeekLabel : `${format(currentWeekStart, 'MMM d')} - ${format(addDays(currentWeekStart, 6), 'MMM d, yyyy')}`}
+          onLabelClick={toggleScheduleViewMode}
+          labelAriaLabel={myWeekToggleLabel}
         />
         <Badge variant={getWeekLabel().variant} className="text-xs">
           {getWeekLabel().label}
         </Badge>
       </div>
 
+      {isMyWeek ? renderMyWeek() : (
+      <>
       {/* Week Calendar - Compact pill-style selector */}
       <div className="bg-muted rounded-xl p-1 flex items-center justify-around border border-border/40 overflow-hidden">
         {weekDays.map((day, index) => {
@@ -1023,6 +1065,8 @@ export function MobileScheduleView({
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 
@@ -1064,10 +1108,23 @@ export function MobileScheduleView({
                   className="w-full"
                   onPrev={handlePreviousWeek}
                   onNext={handleNextWeek}
-                  label={`${format(selectedDate, 'EEEE, MMMM d')}`}
+                  label={isMyWeek ? myWeekLabel : `${format(selectedDate, 'EEEE, MMMM d')}`}
+                  onLabelClick={toggleScheduleViewMode}
+                  labelAriaLabel={myWeekToggleLabel}
                 />
               </div>
 
+              {isMyWeek ? (
+                <>
+                  <div className="flex justify-center mt-1">
+                    <Badge variant={getWeekLabel().variant} className="text-xs" data-testid="mobile-my-week-badge">
+                      {getWeekLabel().label}
+                    </Badge>
+                  </div>
+                  {renderMyWeek()}
+                </>
+              ) : (
+              <>
               {/* Week Calendar Strip */}
               <div className="bg-muted rounded-xl p-[3px] flex items-center justify-around border border-border/40 overflow-hidden">
                 {weekDays.map((day, index) => {
@@ -1472,6 +1529,8 @@ export function MobileScheduleView({
                   canEdit={canEditSchedule}
                   weekStart={format(currentWeekStart, 'yyyy-MM-dd')}
                 />
+              )}
+              </>
               )}
             </div>
           </div>
