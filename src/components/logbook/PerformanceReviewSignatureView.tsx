@@ -19,6 +19,7 @@ interface PerformanceReviewSignatureViewProps {
     created_at: string;
     created_by_profile?: { full_name: string };
     location?: { name: string };
+    location_id?: string | null;
   };
   onComplete: () => void;
   onClose: () => void;
@@ -91,6 +92,7 @@ export function PerformanceReviewSignatureView({
             body: {
               type: 'performance_review_signed',
               to: user.email,
+              location_id: review.location_id ?? undefined,
               data: {
                 manager_name: review.created_by_profile?.full_name || 'Management',
                 location_name: review.location?.name,
