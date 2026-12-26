@@ -115,19 +115,29 @@ Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure on
   assertEquals(logs[0].wrote_planning, false);
 });
 
-Deno.test('goal uses the 4 most recent fully closed same weekdays (Jordan Dec 16 rule)', () => {
+Deno.test('future day counts back from the viewed day and uses Goal stand-ins, never today partial sales', () => {
   const window = goalHistoryWindow('2026-12-16');
-  // Thu Dec 24 goal computed Wed Dec 16: Dec 10, Dec 3, Nov 26, Nov 19. Future Dec 17 is ignored.
+  // Thu Dec 24 viewed Wed Dec 16: Dec 17 is still future, so its saved goal is the stand-in.
   const sales = new Map<string, number>([
-    ['2026-12-17', 999999], ['2026-12-10', 100], ['2026-12-03', 200], ['2026-11-26', 300], ['2026-11-19', 400], ['2026-11-12', 999999],
+    ['2026-12-17', 999999], ['2026-12-10', 100], ['2026-12-03', 200], ['2026-11-26', 300], ['2026-11-19', 400],
   ]);
-  const goal = goalForDate('2026-12-24', 'store', { ...window, sales, today: '2026-12-16' });
-  const expected = goalForDate('2026-12-24', 'store', { ...window, sales: new Map([...sales].filter(([d]) => d !== '2026-12-17' && d !== '2026-11-12')), today: '2026-12-16' });
+  const goals = new Map<string, number>([['2026-12-17', 450]]);
+  const goal = goalForDate('2026-12-24', 'store', { ...window, sales, goals, today: '2026-12-16' });
+  const expected = calculateDailyGoal('2026-12-24', 'store', (450 + 100 + 200 + 300) / 4, 0);
   assertEquals(goal, expected);
-  // Fri Dec 18: Thursday Dec 17 has closed, so it replaces Nov 19.
-  const fri = new Map<string, number>([['2026-12-17', 500], ['2026-12-10', 100], ['2026-12-03', 200], ['2026-11-26', 300], ['2026-11-19', 999999]]);
-  const friGoal = goalForDate('2026-12-24', 'store', { ...window, sales: fri, today: '2026-12-18' });
-  const friExpected = goalForDate('2026-12-24', 'store', { ...window, sales: new Map([...fri].filter(([d]) => d !== '2026-11-19')), today: '2026-12-18' });
-  assertEquals(friGoal, friExpected);
-  assert(friGoal !== goalForDate('2026-12-24', 'store', { ...window, sales: fri, today: '2026-12-16' }));
+  // Today's partial sales must not replace the saved projection.
+  const leaked = goalForDate('2026-12-24', 'store', { ...window, sales: new Map(sales).set('2026-12-16', 8888), goals: new Map([['2026-12-16', 3500], ['2026-12-17', 450]]), today: '2026-12-16' });
+  assertEquals(leaked, expected);
+});
+
+Deno.test('today with partial sales and a different projection uses only the projection', () => {
+  const window = goalHistoryWindow('2026-12-26');
+  const sales = new Map<string, number>([
+    ['2026-12-26', 8888], ['2026-12-19', 1000], ['2026-12-12', 2000], ['2026-12-05', 3000],
+  ]);
+  const goals = new Map<string, number>([['2026-12-26', 3500]]);
+  const goal = goalForDate('2027-01-02', 'store', { ...window, sales, goals, today: '2026-12-26' });
+  assertEquals(goal, calculateDailyGoal('2027-01-02', 'store', 2375, 0));
+  const noGoal = goalForDate('2027-01-02', 'store', { ...window, sales, today: '2026-12-26' });
+  assertEquals(noGoal, calculateDailyGoal('2027-01-02', 'store', 2000, 0));
 });

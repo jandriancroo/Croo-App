@@ -22,6 +22,8 @@ export function shouldEnsureFutureWeek(weekStart: string, today: string, rows: G
   const T = DateTime.fromFormat(today, 'yyyy-MM-dd', { zone: 'America/Los_Angeles' });
   const start = DateTime.fromFormat(weekStart, 'yyyy-MM-dd', { zone: 'America/Los_Angeles' });
   if (!T.isValid || !start.isValid || start.weekday !== 1 || weekStart < T.startOf('week').toFormat('yyyy-MM-dd')) return false;
+  // Future week: always ask the engine so intervening weeks from today can be filled.
+  if (weekStart > T.startOf('week').toFormat('yyyy-MM-dd')) return true;
   return Array.from({ length: 7 }, (_, i) => start.plus({ days: i }).toFormat('yyyy-MM-dd')).some(date => {
     if (date < today) return false;
     if (closures && isDateClosed(date, closures)) return false;

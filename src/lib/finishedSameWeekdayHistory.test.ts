@@ -9,10 +9,15 @@ const localDateAt = (instant: string, tz: string) =>
 const oldRule = (viewed: string) => [7, 14, 21, 28].map(d => addCalendarDays(viewed, -d));
 
 describe('finishedSameWeekdayHistory', () => {
-  it('viewed date in the future: Thu Dec 24 viewed Wed Dec 16 -> Dec 10, Dec 3, Nov 26, Nov 19', () => {
+  it('viewed date in the future: Thu Dec 24 viewed Wed Dec 16 -> Dec 17, Dec 10, Dec 3, Nov 26', () => {
     expect(oldRule('2026-12-24')).toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-16'))
-      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+      .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
+  });
+
+  it('future Wednesday Jan 13 2027 viewed Sat Dec 26 uses Jan 6, Dec 30, Dec 23, Dec 16', () => {
+    expect(finishedSameWeekdayHistory('2027-01-13', '2026-12-26'))
+      .toEqual(['2027-01-06', '2026-12-30', '2026-12-23', '2026-12-16']);
   });
 
   it('viewed date in the past: Thu Dec 17 viewed Fri Dec 18 -> Dec 10, Dec 3, Nov 26, Nov 19', () => {
@@ -36,9 +41,9 @@ describe('finishedSameWeekdayHistory', () => {
     // Thu Dec 17 viewed on Thu Dec 17 (today) -> Dec 10 ...; on Fri Dec 18 Dec 17 has closed -> still Dec 10 ...
     expect(finishedSameWeekdayHistory('2026-12-17', '2026-12-17'))
       .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
-    // Thu Dec 24 viewed on Thu Dec 17: Dec 17 is today, partial -> excluded
+    // Thu Dec 24 viewed on Thu Dec 17: Dec 17 is today, so it appears as a Goal stand-in
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-17'))
-      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+      .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
     // Thu Dec 24 viewed on Fri Dec 18: Dec 17 has closed -> included
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18'))
       .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
@@ -51,7 +56,7 @@ describe('finishedSameWeekdayHistory', () => {
       const days = finishedSameWeekdayHistory(viewed, today);
       expect(days).toHaveLength(4);
       for (const d of days) {
-        expect(d < today).toBe(true);
+        if (viewed <= today) expect(d < today).toBe(true);
         expect(d < viewed).toBe(true);
         expect(calendarWeekday(d)).toBe(calendarWeekday(viewed));
       }
@@ -60,7 +65,7 @@ describe('finishedSameWeekdayHistory', () => {
 
   it('crosses month and year boundaries', () => {
     expect(finishedSameWeekdayHistory('2027-01-07', '2026-12-16'))
-      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+      .toEqual(['2026-12-31', '2026-12-24', '2026-12-17', '2026-12-10']);
   });
 
   it('store timezone near midnight: America/New_York vs America/Los_Angeles', () => {
@@ -70,11 +75,12 @@ describe('finishedSameWeekdayHistory', () => {
     const laToday = localDateAt(instant, 'America/Los_Angeles');
     expect(nyToday).toBe('2026-12-18');
     expect(laToday).toBe('2026-12-17');
-    // Thu Dec 24: New York's Dec 17 has closed; Los Angeles's Dec 17 is still today.
+    // Thu Dec 24 is future in both zones, so both count back from Dec 24.
+    // New York uses Dec 17 actuals; Los Angeles uses Dec 17's saved goal.
     expect(finishedSameWeekdayHistory('2026-12-24', nyToday))
       .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
     expect(finishedSameWeekdayHistory('2026-12-24', laToday))
-      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+      .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
     // Thu Dec 17 itself: past in New York, today (partial) in Los Angeles; same 4 prior Thursdays.
     expect(finishedSameWeekdayHistory('2026-12-17', nyToday))
       .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
@@ -94,9 +100,11 @@ describe('finishedSameWeekdayHistory skips marked store closures (Jordan Dec 25)
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, closed))
       .toEqual(['2026-12-17', '2026-12-03', '2026-11-26', '2026-11-19']);
   });
-  it('still never counts today or future days', () => {
+  it('today viewed still never counts today; a future viewed day may include today as a Goal stand-in', () => {
+    expect(finishedSameWeekdayHistory('2026-12-16', '2026-12-16', 4, () => false))
+      .toEqual(['2026-12-09', '2026-12-02', '2026-11-25', '2026-11-18']);
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-16', 4, () => false))
-      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+      .toEqual(['2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26']);
   });
   it('returns fewer than 4 when the lookback is exhausted', () => {
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, () => true)).toEqual([]);
@@ -104,20 +112,6 @@ describe('finishedSameWeekdayHistory skips marked store closures (Jordan Dec 25)
 });
 
 describe('finishedSameWeekdayHistoryDisplay keeps closed days in the popup list', () => {
-  it('Fri Jan 8 2027 with Christmas closed lists Dec 25 Closed plus 4 open Fridays', () => {
-    const closures = { oneOff: [], holidayKeys: ['christmas_day' as const] };
-    const closed = (d: string) => isDateClosed(d, closures);
-    expect(finishedSameWeekdayHistory('2027-01-08', '2026-12-26', 4, closed))
-      .toEqual(['2026-12-18', '2026-12-11', '2026-12-04', '2026-11-27']);
-    expect(finishedSameWeekdayHistoryDisplay('2027-01-08', '2026-12-26', 4, closed)).toEqual([
-      { date: '2026-12-25', closed: true },
-      { date: '2026-12-18', closed: false },
-      { date: '2026-12-11', closed: false },
-      { date: '2026-12-04', closed: false },
-      { date: '2026-11-27', closed: false },
-    ]);
-  });
-
   it('open dates in the display list match the calculation list', () => {
     const closed = (d: string) => d === '2026-12-10' || d === '2026-11-26';
     const display = finishedSameWeekdayHistoryDisplay('2026-12-24', '2026-12-18', 4, closed);
@@ -130,10 +124,24 @@ describe('finishedSameWeekdayHistoryDisplay keeps closed days in the popup list'
 
   it('without closures the display list is the same 4 open days', () => {
     expect(finishedSameWeekdayHistoryDisplay('2026-12-24', '2026-12-16')).toEqual([
+      { date: '2026-12-17', closed: false },
       { date: '2026-12-10', closed: false },
       { date: '2026-12-03', closed: false },
       { date: '2026-11-26', closed: false },
-      { date: '2026-11-19', closed: false },
+    ]);
+  });
+
+  it('Fri Jan 8 2027 viewed Dec 26 counts back from Jan 8, with Christmas still shown Closed', () => {
+    const closures = { oneOff: [], holidayKeys: ['christmas_day' as const] };
+    const closed = (d: string) => isDateClosed(d, closures);
+    expect(finishedSameWeekdayHistory('2027-01-08', '2026-12-26', 4, closed))
+      .toEqual(['2027-01-01', '2026-12-18', '2026-12-11', '2026-12-04']);
+    expect(finishedSameWeekdayHistoryDisplay('2027-01-08', '2026-12-26', 4, closed)).toEqual([
+      { date: '2027-01-01', closed: false },
+      { date: '2026-12-25', closed: true },
+      { date: '2026-12-18', closed: false },
+      { date: '2026-12-11', closed: false },
+      { date: '2026-12-04', closed: false },
     ]);
   });
 });

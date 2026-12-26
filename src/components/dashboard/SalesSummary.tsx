@@ -23,6 +23,7 @@ import { periodGoal, periodPace, paceStatus, scaleLastYear } from '../../../supa
 import { toast } from 'sonner';
 import { resolveProjection, ProjectionSource } from '@/hooks/useResolvedProjection';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
+import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
 import { useToastFreshness } from '@/hooks/useToastFreshness';
 import { useDuoDashPresentation } from '@/components/duo/DuoDashContext';
 import { DuoSummary } from '@/components/duo/DuoSummary';
@@ -162,6 +163,11 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   // Check database cache for historical dates
   const checkDatabaseCache = async (dateStr: string): Promise<SalesData | null> => {
     if (!currentLocation?.id) return null;
+
+    const weekStartForEnsure = toBusinessDateTime(dateStr).minus({ days: toBusinessDateTime(dateStr).weekday - 1 }).toFormat('yyyy-MM-dd');
+    if (weekStartForEnsure > todayWeekStartStr) {
+      await ensureFutureWeekLiving(currentLocation.id, weekStartForEnsure, todayTzStr, []).catch(() => {});
+    }
     
     const targetDateTime = toBusinessDateTime(dateStr);
     const weekStart = targetDateTime.minus({ days: targetDateTime.weekday - 1 }).startOf('day');

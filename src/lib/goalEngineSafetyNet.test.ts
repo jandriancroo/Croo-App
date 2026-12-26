@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('npm:luxon@3.7.2', async () => await import('luxon'));
 import { finishedSameWeekdayHistory } from '../../supabase/functions/_shared/finishedSameWeekdayHistory';
-import { ensureLivingWeek, goalForDate, loadGoalHistory, runGoalEngine } from '../../supabase/functions/_shared/goalEngine';
+import { ensureLivingWeek, goalForDate, historyStandIn, loadGoalHistory, runGoalEngine } from '../../supabase/functions/_shared/goalEngine';
 
 type Row = Record<string, any>;
 
@@ -201,3 +201,68 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(db.writes.length).toBe(0);
   });
 });
+
+describe('today\'s partial sales never enter projection history', () => {
+  it('a later Saturday uses today\'s saved projection, not today\'s partial sales', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(3500);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    // avg(3500, 1000, 2000, 3000) = 2375; $8,888 partial sales are ignored
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 2375, 0));
+    const leaked = { ...history, sales: new Map(history.sales).set('2026-12-26', 8888) };
+    expect(goalForDate('2027-01-02', 'store', leaked)).toBe(calculateDailyGoal('2027-01-02', 'store', 2375, 0));
+  });
+
+  it('a later Saturday does not fall back to today\'s partial sales when today has no projection', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(0);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    // avg(1000, 2000, 3000) = 2000; today is excluded rather than using $8,888
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 2000, 0));
+  });
+
+  it('after the store-local day finishes, that Saturday uses actual sales', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-27', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(8888);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 3722, 0));
+  });
+
+  it('override wins over living when today is a Goal stand-in', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, override_projection: 4100, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(4100);
+  });
+});
+
