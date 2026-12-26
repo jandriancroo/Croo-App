@@ -103,7 +103,7 @@ serve(async (req) => {
       logStep("Created new Stripe customer", { customerId });
     }
 
-    const origin = req.headers.get("origin") || "https://croohq.lovable.app";
+    const origin = req.headers.get("origin") || "https://croohq.com";
 
     // Subscription description = location name, metadata for linking
     const subscriptionData: any = {
