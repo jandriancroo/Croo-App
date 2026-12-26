@@ -13,6 +13,21 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 1:54 PM PT: publish email and photo fixes] Invitation email layout, store branding, and checklist photo retry — STATUS: LIVE on croohq.com (12/26 ~2:03 PM PT)
+- PR #76 (merge 27631ca30): invitation date line and mobile spacing; store branding for signed corrective action, billing, subscription, Hayward Toast, auth, and support emails. Signed performance review passes location_id in source, but that view is not imported anywhere, so it is not in the live bundle.
+- Quoting fix PR #78 (merge 2e1e541a0): removed the extra $croo$ at the start of line 121 in supabase/migrations/20261226223000_customer_review_notice_store_brand.sql. Original file failed locally with unterminated dollar-quoted string; corrected file created the function locally.
+- Seven edge functions deployed by Lovable from f2ac981dc: user-service, send-notification-email, initiate-billing, check-subscription, toast-session-check, auth-email-hook, support-email-service.
+- Migration applied after the quoting fix. Live public.customer_reviews_notify_pending contains _brand_hits. Addresses in the function: sender hello@croohq.email and recipient jordan@croohq.com. customer_reviews still 2; queued customer_review_pending still 6. No review inserted, no email sent.
+- Lovable recorded the migration as drizzle 0152 (f70192f8c).
+- PR #77 (merge 756b9e837): small checklist photo retry. Full offline photo queue stays PARKED.
+- Published once via Lovable deploy 2d5c4f59-1b29-5aea-a3e7-51bd25400b04. croohq.com serves index-CsRehY2m.js (build 26.12.26.1402); was index-CC8Newh0.js.
+- Live CompleteChecklist chunk has "Not uploaded" and "did not upload. Tap Retry". Previous release build did not. Live Dashboard chunk sends location_id on employee_writeup_signed; previous release did not.
+- Tests on f70192f8c: shared email deno suites 65 passed; checklist photo vitest 15 passed; npm run build passed.
+- Blog PR #67 still open and not on main. Stall recorder draft drft_01mat5jqs2fka8xphw6y7vzpyh still ready and not accepted.
+- Undo email: revert PR #76 and PR #78 on main, redeploy the seven functions from 37353f191, apply SHARED_WORKSPACE/undo/customer_review_notice_store_brand.down.sql, republish.
+- Undo photo: git revert -m 1 756b9e837 on main, then Publish. Previous live frontend build index-CC8Newh0.js.
+- Don't touch: punch recording, stall recorder draft, Stripe, blog PR #67.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call: small fix for section 6 #1] Checklist photo retry, keep failed photo, two-week failure log — STATUS: BUILT on branch ryan/checklist-photo-retry-1226; merge to main only, NOT published
 - Full offline checklist photo queue stays PARKED. No master switch, no per-store switch, no migration.
 - Fix 1: each checklist photo gets one unique filename (`<user>/<uuid>.jpg`), reused by a Retry of that same photo. If storage answers duplicate / already exists, the stored file is downloaded and compared byte-for-byte; only an exact match is attached. A different file at that path stays a failure.
