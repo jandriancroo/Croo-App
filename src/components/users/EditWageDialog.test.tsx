@@ -56,7 +56,7 @@ describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
     expect(screen.queryByLabelText('Weekly Salary ($)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save Wage' }));
     await waitFor(() => expect(hourlySave).toHaveBeenCalled());
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls.filter((c) => c[0] !== 'salary_start_bounds')).toHaveLength(0);
   });
 
   it('Salary: weekly input with yearly hint, start date min today, store picker limited to their stores; saves via the server RPC', async () => {
@@ -87,7 +87,7 @@ describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
     fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-12-10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/today or later/);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls.filter((c) => c[0] !== 'salary_start_bounds')).toHaveLength(0);
   });
 
   it('a salaried person opens on Salary (prefilled); switching to Hourly ends the salary the day before, then saves the wage', async () => {
@@ -114,7 +114,7 @@ describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Hourly' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save Wage' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/today or later/);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls.filter((c) => c[0] !== 'salary_start_bounds')).toHaveLength(0);
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -154,7 +154,7 @@ describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
     fireEvent.change(screen.getByLabelText('Mullica Hill share (%)'), { target: { value: '33.33' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/1 decimal/);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc.mock.calls.filter((c) => c[0] !== 'salary_start_bounds')).toHaveLength(0);
   });
 
   it('someone already split opens with the split ticked and their shares filled in', async () => {
@@ -166,5 +166,38 @@ describe('Team -> Edit Wage: Hourly / Salary toggle', () => {
     expect((screen.getByLabelText('Mullica Hill share (%)') as HTMLInputElement).value).toBe('60');
     expect((screen.getByLabelText('Glassboro share (%)') as HTMLInputElement).value).toBe('40');
     expect(screen.getByRole('checkbox', { name: 'Split salary to Sewell' })).toHaveAttribute('data-state', 'unchecked');
+  });
+});
+
+describe('Team -> Edit Wage: first-time salary backdating (#10)', () => {
+  beforeEach(() => { rpc.mockReset(); toast.mockReset(); salaryRows = []; userLocs = [{ location_id: 'loc-a' }, { location_id: 'loc-b' }]; });
+
+  it('lets a first-time salary start on the current open pay period start and shows that earliest date', async () => {
+    rpc.mockImplementation(async (fn: string) => fn === 'salary_start_bounds'
+      ? { data: { earliest: '2026-12-07', first_time: true, period_open: true, today: TODAY }, error: null }
+      : { data: 'new-id', error: null });
+    renderDialog();
+    fireEvent.click(screen.getByRole('radio', { name: 'Salary' }));
+    await waitFor(() => expect((screen.getByLabelText('Start Date') as HTMLInputElement).min).toBe('2026-12-07'));
+    expect(screen.getByTestId('salary-earliest')).toHaveTextContent(/Earliest allowed date: Dec 7, 2026/);
+    expect((screen.getByLabelText('Start Date') as HTMLInputElement).value).toBe(TODAY);
+    fireEvent.change(screen.getByLabelText('Weekly Salary ($)'), { target: { value: '900' } });
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-12-07' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith('save_employee_salary', expect.objectContaining({ _effective_from: '2026-12-07' })));
+  });
+
+  it('refuses a start before the earliest allowed date', async () => {
+    rpc.mockImplementation(async (fn: string) => fn === 'salary_start_bounds'
+      ? { data: { earliest: '2026-12-07', first_time: true, period_open: true, today: TODAY }, error: null }
+      : { data: 'new-id', error: null });
+    renderDialog();
+    fireEvent.click(screen.getByRole('radio', { name: 'Salary' }));
+    await waitFor(() => expect((screen.getByLabelText('Start Date') as HTMLInputElement).min).toBe('2026-12-07'));
+    fireEvent.change(screen.getByLabelText('Weekly Salary ($)'), { target: { value: '900' } });
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-12-06' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Salary' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/start of the current pay period/);
+    expect(rpc.mock.calls.filter((c) => c[0] === 'save_employee_salary')).toHaveLength(0);
   });
 });
