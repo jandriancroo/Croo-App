@@ -6,6 +6,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { corsHeaders } from "../_shared/sdkCors.ts";
+import { renderEmailFooter, renderEmailHeader, wrapEmail } from "../_shared/emailHeader.ts";
 
 const FIELDS: [string, string][] = [
   ["name", "Name"],
@@ -58,10 +59,13 @@ function buildEmail(companyLabel: string, answers: Record<string, string>, isTes
   const banner = isTest
     ? `<div style="background:#b42318;color:#fff;font-weight:800;padding:12px 16px;border-radius:8px;margin-bottom:16px">[TEST] submission.</div>`
     : "";
-  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a2e;max-width:720px">` +
-    banner +
+  const html = wrapEmail(
+    renderEmailHeader({ title: "Questionnaire", location: companyLabel }) +
+    `<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">${banner}` +
     `<h2 style="margin:0 0 12px;color:#417f8e">CrooHQ questionnaire: ${esc(companyLabel)}</h2>` +
-    `<table style="border-collapse:collapse;width:100%;font-size:14px">${rows}</table></div>`;
+    `<table style="border-collapse:collapse;width:100%;font-size:14px">${rows}</table></td></tr>` +
+    renderEmailFooter(),
+  );
   const text = (isTest ? "[TEST] submission.\n\n" : "") +
     `CrooHQ questionnaire: ${companyLabel}\n\n` +
     FIELDS.map(([key, label]) => `${label}:\n${answers[key] || "—"}`).join("\n\n");

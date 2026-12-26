@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { requireCaller } from "../_shared/callerAuth.ts";
-import { escapeEmailHtml as escapeHtml, renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml as escapeHtml, renderEmailHeader, renderEmailDateLine, renderEmailFooter, resolveEmailLogo, wrapEmail } from "../_shared/emailHeader.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -53,23 +53,22 @@ serve(async (req) => {
     const logo = typeof location_id === "string" && /^[0-9a-f-]{36}$/i.test(location_id)
       ? await resolveEmailLogo(supabase, { locationId: location_id })
       : await resolveEmailLogo(null, {});
-    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#f0ebe1;font-family:'Manrope',-apple-system,sans-serif;">
-<table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;">
-<table style="width:100%;max-width:640px;margin:0 auto;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">
-  ${renderEmailHeader({ title: reportTitle || "Report", logoUrl: logo.logoUrl, alt: logo.alt, line1: period || "" })}
-  <tr><td style="padding:30px 40px;">
+    const reportLocationName = typeof location_id === "string" && /^[0-9a-f-]{36}$/i.test(location_id)
+      ? ((await supabase.from("locations").select("name").eq("id", location_id).maybeSingle()).data?.name ?? "")
+      : "";
+    const html = wrapEmail(`
+${renderEmailHeader({ title: reportTitle || "Report", logoUrl: logo.logoUrl, alt: logo.alt, location: reportLocationName })}
+  <tr><td class="croo-content" style="padding:30px 40px;">
+    ${renderEmailDateLine(period || "")}
     <p style="font-size:15px;color:#0f1215;margin:0 0 18px;">Your CrooHQ report is ready.</p>
     ${author ? `<p style="font-size:13px;color:#666;margin:0 0 24px;">Prepared by ${escapeHtml(author)}</p>` : ""}
     <div style="text-align:center;margin:28px 0;">
-      <a href="${downloadUrl}" style="display:inline-block;background:#f58220;color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Download PDF</a>
+      <a href="${escapeHtml(downloadUrl)}" style="display:inline-block;background:#f58220;color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Download PDF</a>
     </div>
     <p style="font-size:12px;color:#999;margin:24px 0 0;">Link expires in 14 days.</p>
   </td></tr>
-  <tr><td style="background:#f0ebe1;padding:20px 40px;text-align:center;color:#999;font-size:12px;">
-    Powered by CrooHQ
-  </td></tr>
-</table></td></tr></table></body></html>`;
+  ${renderEmailFooter()}
+`);
 
     const { error: queueErr } = await supabase.from("email_queue").insert({
       from_address: "CrooHQ Reports <hello@croohq.email>",

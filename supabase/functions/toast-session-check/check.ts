@@ -2,6 +2,8 @@
 // The mini runner probes at 5:00 AM PT; this decides pass/fail at/after 5:15 AM PT
 // so a dead mini (no heartbeat, no sales post) still emails Jordan.
 
+import { renderEmailFooter, renderEmailHeader, wrapEmail } from "../_shared/emailHeader.ts";
+
 export const HAYWARD_LOCATION_ID = "0d1477e5-791d-42f4-9245-ad8b2e75c41c";
 export const TO_ADDRESS = "jordan@croohq.com";
 export const FROM_ADDRESS = "CrooHQ <hello@croohq.email>";
@@ -114,13 +116,15 @@ export function failEmailHtml(reason: string, test = false): string {
   const lead = test
     ? "<p><b>TEST</b> — this is a simulated failure, not a real outage.</p>"
     : "";
-  return (
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111">' +
+  return wrapEmail(
+    renderEmailHeader({ title: test ? "TEST: Toast Check Failed" : "Toast Check Failed", location: "Hayward" }) +
+    '<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">' +
     lead +
-    "<p>The 5:00 AM PT Hayward Toast session check failed.</p>" +
-    `<p><b>What failed:</b> ${escapeEmailHtml(reason)}</p>` +
-    "<p>Run Sign In Once.command on the mini.</p>" +
-    "</div>"
+    "<p style=\"margin:0 0 12px;\">The 5:00 AM PT Hayward Toast session check failed.</p>" +
+    `<p style=\"margin:0 0 12px;\"><b>What failed:</b> ${escapeEmailHtml(reason)}</p>` +
+    "<p style=\"margin:0;\">Run Sign In Once.command on the mini.</p>" +
+    "</td></tr>" +
+    renderEmailFooter(),
   );
 }
 

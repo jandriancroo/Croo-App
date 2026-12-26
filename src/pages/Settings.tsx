@@ -1,5 +1,6 @@
 import { Layout } from '@/components/Layout';
 import { SupportInboxSheet } from '@/components/support/SupportInboxSheet';
+import { UserSupportView } from '@/components/support/UserSupportView';
 import { PageTitle } from '@/components/PageTitle';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -28,7 +29,7 @@ import { NudgeTemplatesSection } from '@/components/settings/NudgeTemplatesSecti
 import { TheoVoiceSection } from '@/components/settings/TheoVoiceSection';
 import { syncChromeColor } from '@/utils/syncChrome';
 import { useDuo } from '@/hooks/useDuo';
-import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
 
 // Lazy-load heavy sub-panels — only fetched when their section is opened.
@@ -136,6 +137,14 @@ export default function Settings() {
   const { counts: chatCounts } = useChatUnreadCounts(isSuperAdmin ? currentLocation?.id || null : null);
   const supportUnread = isSuperAdmin ? chatCounts.support ?? 0 : 0;
   const [supportInboxOpen, setSupportInboxOpen] = useState(false);
+  // Support-reply email link: /settings?support_ticket=<id>.
+  const linkedSupportTicket = searchParams.get('support_ticket');
+  const [linkedSupportOpen, setLinkedSupportOpen] = useState(false);
+  useEffect(() => {
+    if (!linkedSupportTicket) return;
+    if (isSuperAdmin) setSupportInboxOpen(true);
+    else setLinkedSupportOpen(true);
+  }, [linkedSupportTicket, isSuperAdmin]);
   const [theme, setTheme] = useState(localStorage.getItem('app-theme') || 'default');
   const [textSize, setTextSize] = useState(localStorage.getItem('app-text-size') || 'default');
   const [locations, setLocations] = useState<any[]>([]);
@@ -819,6 +828,14 @@ export default function Settings() {
           )}
         </div>
       </div>
-    </Layout>
+      {linkedSupportTicket && !isSuperAdmin && (
+        <Dialog open={linkedSupportOpen} onOpenChange={setLinkedSupportOpen}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader><DialogTitle>Support</DialogTitle></DialogHeader>
+            <UserSupportView initialTicketId={linkedSupportTicket} />
+          </DialogContent>
+        </Dialog>
+      )}
+      </Layout>
   );
 }

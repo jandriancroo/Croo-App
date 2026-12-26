@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { authenticateCaller } from "../_shared/callerAuth.ts";
-import { escapeEmailHtml as escapeHtml, renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml as escapeHtml, renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { applicantFullName } from "../_shared/hiringNames.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -39,11 +39,11 @@ const textColor = "#0f1215";
 const systemFontStack = "'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:30px 40px;border-top:1px solid #e8e5df;"><table role="presentation" style="width:100%;"><tr><td style="text-align:center;"><div style="display:inline-flex;align-items:center;gap:12px;justify-content:center;"><span style="color:#3a5f7d;font-size:16px;font-weight:400;letter-spacing:-0.2px;">Powered by</span><div style="display:flex;align-items:center;gap:6px;"><span style="color:#1a1a1a;font-size:18px;font-weight:700;letter-spacing:-0.5px;">croo</span></div></div></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 serve(async (req) => {
@@ -59,7 +59,7 @@ serve(async (req) => {
       const previewOrgName = "Blaze Pizza";
       const previewChatUrl = "https://croohq.com/hiring-chat/preview-token";
       const previewHtml = wrapEmail(`
-        ${renderEmailHeader({ title: "💬 New Message", line1: previewOrgName })}
+        ${renderEmailHeader({ title: "💬 New Message", location: previewOrgName })}
         <tr><td style="padding:32px 40px;">
           <p style="color:${textColor};font-size:15px;margin:0 0 20px;line-height:1.6;">Hi <strong>Jane</strong>,</p>
           <p style="color:${textColor};font-size:15px;margin:0 0 20px;line-height:1.6;">You have a new message from <strong>Marcus Rivera</strong>:</p>
@@ -117,6 +117,7 @@ serve(async (req) => {
     const org = application?.organization;
     const orgName = org?.brand_name || org?.name || "Croo Hiring";
     const logo = await resolveEmailLogo(supabase, { organizationId: appRow?.organization_id, locationId: appRow?.location_id });
+    const locName = appRow?.location_id ? ((await supabase.from("locations").select("name").eq("id", appRow.location_id).maybeSingle()).data?.name ?? "") : "";
 
     if (!applicantEmail) {
       console.log("[notify-hiring-message] No applicant email, skipping");
@@ -133,7 +134,7 @@ serve(async (req) => {
     const subject = `New message from ${orgName}`;
 
     const emailHtml = wrapEmail(`
-      ${renderEmailHeader({ title: "💬 New Message", logoUrl: logo.logoUrl, alt: logo.alt, line1: orgName })}
+      ${renderEmailHeader({ title: "💬 New Message", logoUrl: logo.logoUrl, alt: logo.alt, location: locName || orgName })}
       <tr><td style="padding:32px 40px;">
         <p style="color:${textColor};font-size:15px;margin:0 0 20px;line-height:1.6;">Hi <strong>${safeName}</strong>,</p>
         <p style="color:${textColor};font-size:15px;margin:0 0 20px;line-height:1.6;">You have a new message from <strong>${sender}</strong>:</p>
@@ -142,9 +143,9 @@ serve(async (req) => {
           <p style="color:${textColor};font-size:15px;line-height:1.6;margin:0;font-style:italic;">"${preview}"</p>
         </div>
         <div style="text-align:center;margin:28px 0;">
-          <a href="${chatUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:12px;font-weight:700;font-size:15px;letter-spacing:0.3px;">Reply Now</a>
+          <a href="${escapeHtml(chatUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:12px;font-weight:700;font-size:15px;letter-spacing:0.3px;">Reply Now</a>
         </div>
-        <p style="color:#999;font-size:12px;text-align:center;margin:0;">Or open: <a href="${chatUrl}" style="color:${primaryColor};text-decoration:underline;">${chatUrl}</a></p>
+        <p style="color:#999;font-size:12px;text-align:center;margin:0;">Or open: <a href="${escapeHtml(chatUrl)}" style="color:${primaryColor};text-decoration:underline;">${escapeHtml(chatUrl)}</a></p>
       </td></tr>
       ${getEmailFooter()}
     `);

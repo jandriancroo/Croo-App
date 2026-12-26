@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { renderEmailDateLine, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../../supabase/functions/_shared/emailHeader";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,24 +22,16 @@ const systemFontStack =
 // SHARED PRIMITIVES — identical to the edge-function helpers
 // ============================================================================
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
-// UNIFIED HEADER — logo left, title centered, menubar style (LOCKED)
-function getUnifiedHeader(title: string): string {
-  const WHITE_LOGO = "https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-white.webp";
-  return `<tr><td style="background:${primaryColor};border-radius:16px 16px 0 0;padding:18px 16px;position:relative;">
-    <div style="position:absolute;left:16px;top:50%;transform:translateY(-50%);">
-      <div style="width:36px;height:36px;background:#fff;border-radius:8px;text-align:center;line-height:36px;">
-        <img src="${WHITE_LOGO}" alt="CrooHQ" style="height:24px;vertical-align:middle;" />
-      </div>
-    </div>
-    <h1 style="color:#fff;font-size:18px;font-weight:500;margin:0;font-family:${systemFontStack};letter-spacing:-0.2px;text-align:center;padding:8px 0;">${title}</h1>
-  </td></tr>`;
+// UNIFIED HEADER: shared template (logo left, title centered, location right).
+function getUnifiedHeader(title: string, location?: string): string {
+  return renderEmailHeader({ title, location });
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:12px 24px;border-top:1px solid #e8e5df;border-radius:0 0 16px 16px;"><table role="presentation" style="width:100%;"><tr><td style="text-align:left;vertical-align:middle;"><div style="display:inline-flex;align-items:center;gap:6px;"><span style="color:#3a5f7d;font-size:12px;font-weight:400;">Powered by</span><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp" alt="CrooHQ" style="height:28px;" /></div></td><td style="text-align:right;vertical-align:middle;"><p style="color:#999;font-size:11px;margin:0;">&copy; 2026 Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 function getCTAButton(url: string, text: string): string {
@@ -295,8 +288,9 @@ function performanceReviewSigned(): string {
 // ============================================================================
 function dailyPulse(): string {
   return wrapEmail(`
-    ${getUnifiedHeader("Daily Pulse")}
-    <tr><td style="padding:24px;">
+    ${getUnifiedHeader("Daily Pulse", "Georgetown")}
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine("Thursday, December 24, 2026")}
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
         <tr>
           <td style="vertical-align:top;width:50%;padding-right:20px;">
@@ -380,8 +374,9 @@ function dailyPulse(): string {
 
 function weeklyPulse(): string {
   return wrapEmail(`
-    ${getUnifiedHeader("Weekly Pulse")}
-    <tr><td style="padding:24px;">
+    ${getUnifiedHeader("Weekly Pulse", "Georgetown")}
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine("December 14 – December 20, 2026")}
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
         <tr>
           <td style="vertical-align:top;width:50%;padding-right:20px;">

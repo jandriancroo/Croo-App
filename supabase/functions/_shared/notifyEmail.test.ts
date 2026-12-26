@@ -206,3 +206,68 @@ Deno.test('equipment_check: email on by default, subject + both readings from th
   g.input.notification_type='equipment_check';g.input.data={equipment_alert_id:REF};
   assertEquals((await g.run()).emailed,0);
 });
+
+Deno.test('announcement email carries the full stored announcement, escaped, with the existing link', async () => {
+  const f = fixture();
+  f.rows.announcement_posts[0].subject = 'Holiday <hours>';
+  f.rows.announcement_posts[0].body = 'Hi team,\nwe close at <3pm> & reopen Monday.';
+  f.rows.announcement_posts[0].created_at = '2026-12-24T18:00:00Z';
+  f.input.data.body = 'CLIENT_BODY';
+  await f.run();
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('Holiday &lt;hours&gt;'));
+  assert(html.includes('Hi team,<br>we close at &lt;3pm&gt; &amp; reopen Monday.'));
+  assert(!html.includes('CLIENT_BODY'));
+  assert(html.includes('/messages?post=' + REF));
+  assert(html.includes('View Announcement'));
+  assert(html.includes('Thursday, December 24, 2026'));
+  assert(html.includes('&copy; 2026 Croo of Six LLC. All rights reserved.'));
+  assert(html.includes('>Seeded Store<'));
+});
+
+Deno.test('non-announcement alerts use the unified template and keep their paragraph and link', async () => {
+  const f = fixture();
+  f.input.notification_type = 'schedule_updates';
+  f.input.data = { schedule_id: REF };
+  await f.run();
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('croo-header'));
+  assert(html.includes('Your schedule has an update.'));
+  assert(html.includes('https://croohq.com/schedule'));
+  assert(html.includes('Open CrooHQ'));
+});
+
+Deno.test('email link fixes: shift offer email opens Messages, like the shift-offer push', async () => {
+  const offer = fixture(); offer.input.notification_type = 'shift_offer'; offer.input.data = { offer_id: REF }; offer.setting(true, 'shift_approvals');
+  assertEquals((await offer.run()).emailed, 1);
+  assert(offer.rows.email_queue[0].html.includes('https://croohq.com/messages'));
+  assert(!offer.rows.email_queue[0].html.includes('https://croohq.com/schedule'));
+
+  const schedule = fixture(); schedule.input.notification_type = 'schedule_updates'; schedule.input.data = { schedule_id: REF }; schedule.setting(true, 'schedule_updates');
+  assertEquals((await schedule.run()).emailed, 1);
+  assert(schedule.rows.email_queue[0].html.includes('https://croohq.com/schedule'));
+
+  const cert = fixture(); cert.input.notification_type = 'certification_expiring'; cert.input.data = { cert_id: REF }; cert.setting(true, 'certification_expiring');
+  assertEquals((await cert.run()).emailed, 1);
+  assert(cert.rows.email_queue[0].html.includes(`https://croohq.com/certifications?cert=${REF}`));
+  assert(!cert.rows.email_queue[0].html.includes('href="https://croohq.com/settings"'));
+
+  const support = fixture(); support.rows.support_tickets = [{ id: REF, user_id: USER, updated_at: 'v1' }];
+  support.input.notification_type = 'chat_messages'; support.input.data = { ticket_id: REF, type: 'support_message' }; support.setting(true, 'chat_messages');
+  assertEquals((await support.run()).emailed, 1);
+  assert(support.rows.email_queue[0].html.includes(`https://croohq.com/settings?support_ticket=${REF}`));
+});
+
+Deno.test('announcement email for a branded store uses the brand logo', async () => {
+  const f = fixture();
+  f.rows.locations[0].brand_id = 'brand1';
+  f.rows.locations[0].organization_id = 'org1';
+  f.rows.organizations = [{ id: 'org1', name: 'Playa Bowls', brand_name: 'Playa Bowls', brand_id: 'brand1', logo_url: null }];
+  f.rows.brands = [{ id: 'brand1', name: 'Playa Bowls', logo_url: 'https://example.com/playa-logo.png' }];
+  f.rows.announcement_posts[0].subject = 'Holiday Schedule Update';
+  f.rows.announcement_posts[0].body = 'Hi team.';
+  assertEquals((await f.run()).emailed, 1);
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('https://example.com/playa-logo.png'));
+  assert(!html.includes('class="croo-fallback-logo"'));
+});

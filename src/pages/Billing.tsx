@@ -14,6 +14,7 @@ import { SUBSCRIPTION_TIERS } from '@/config/subscriptionTiers';
 import { Check, Crown, Rocket, Zap, Star, Loader2, ExternalLink, CreditCard, MapPin } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
+import { billingLinkStore } from '@/lib/billingLinkStore';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -56,6 +57,17 @@ export default function Billing() {
     l.is_test_location !== true &&
     (!currentOrgId || l.organization_id === currentOrgId)
   );
+
+  // Billing email link: /billing?location=<id> preselects that store, only if it is
+  // one of the stores this person can bill (same list as the picker).
+  const linkedLocationId = searchParams.get('location');
+  const billableIds = billableLocations.map(l => l.id).join(',');
+  useEffect(() => {
+    if (!linkedLocationId) return;
+    const linked = billingLinkStore(linkedLocationId, billableLocations);
+    if (linked) setSelectedLocationId(linked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedLocationId, billableIds]);
 
   // Load the saved skip-trial setting for the selected location
   useEffect(() => {

@@ -17,7 +17,7 @@ import {
   normalizeWeeklyAvailability,
   sanitizeBlocks,
 } from "./availabilityMirror.ts";
-import { escapeEmailHtml as escapeHtml, renderEmailHeader } from "./emailHeader.ts";
+import { escapeEmailHtml as escapeHtml, renderEmailDateLine, renderEmailFooter, renderEmailHeader } from "./emailHeader.ts";
 
 export { escapeHtml };
 export const INSIGHTS_NOTIFICATION_TYPE = "time_off_weekly_digest";
@@ -489,18 +489,16 @@ export function buildInsightsHtml(
 <body style="margin:0;padding:0;background:${CREAM};font-family:${FONT};">
 <table role="presentation" width="100%" style="border-collapse:collapse;background:${CREAM};"><tr><td style="padding:26px 10px;">
 <table role="presentation" width="100%" style="max-width:600px;margin:0 auto;border-collapse:collapse;background:#ffffff;">
-${renderEmailHeader({ title: "Availability Insights", logoUrl: opts.logoUrl, alt: opts.logoAlt, line1: data.locationName, line2: range, background: TEAL })}
+${renderEmailHeader({ title: "Availability Insights", logoUrl: opts.logoUrl, alt: opts.logoAlt, location: data.locationName, background: TEAL })}
 <tr><td class="ai-content" style="padding:20px 16px 8px;">
-<p style="color:${INK};font-size:14px;margin:0 0 8px;font-weight:700;">Next week &middot; ${escapeHtml(range)}</p>
+${renderEmailDateLine(`Next week · ${range}`)}
 <p style="color:${MUTED};font-size:11px;margin:0 0 14px;"><span style="color:${ORANGE};">■</span> Short-staffed (${resolveThreshold(data.threshold)}+ out) &nbsp; <span style="color:${TEAL};">●</span> Time off &nbsp; <span style="color:${AMBER};">●</span> Unavailable</p>
 <table role="presentation" width="100%" style="table-layout:fixed;border-collapse:collapse;"><tr>${data.days.slice(0, 4).map((d) => dayCard(d, data.threshold)).join("")}</tr><tr>${data.days.slice(4, 7).map((d) => dayCard(d, data.threshold)).join("")}<td class="ai-empty" width="25%" style="width:25%;"></td></tr></table>
 <p style="font-size:11px;font-weight:800;letter-spacing:0.7px;color:${TEAL_DEEP};text-transform:uppercase;margin:22px 0 10px;">New time off requests (${dayLabel})</p>
 <table class="ai-requests" width="100%" style="border-collapse:collapse;border:1px solid #d9d5ca;color:${INK};"><thead><tr>${["Employee", "Original", "New request", "Submitted"].map((h) => `<th align="left" style="${cellStyle}background:#f5f3ee;font-weight:700;">${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>
 <table role="presentation" style="margin:24px auto 18px;border-collapse:collapse;"><tr><td style="background:${ORANGE};border-radius:8px;text-align:center;"><a href="https://croohq.com/availability" style="display:inline-block;color:#ffffff;text-decoration:none;padding:14px 34px;font-weight:800;font-size:15px;">Review in CrooHQ</a></td></tr></table>
 </td></tr>
-<tr><td style="background:${CREAM};padding:20px;text-align:center;border-top:1px solid #e4e1d8;">
-<span style="color:#3a5f7d;font-size:14px;">Powered by</span> <strong style="color:#1a1a1a;font-size:16px;">croo</strong>
-</td></tr></table></td></tr></table></body></html>`;
+${renderEmailFooter()}</table></td></tr></table></body></html>`;
 }
 const cellStyle = "border:1px solid #d9d5ca;padding:8px 6px;font-size:11px;vertical-align:top;";
 

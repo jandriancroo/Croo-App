@@ -1,7 +1,7 @@
 import { DateTime } from 'https://esm.sh/luxon@3.7.2';
 import { checklistScorePeriod, checklistShowsOn } from '../_shared/taskHistory/schedule.ts';
 import { deliverableEmail, suppressedEmailSet } from '../_shared/emailRecipients.ts';
-import { escapeEmailHtml, renderEmailHeader, resolveEmailLogo } from '../_shared/emailHeader.ts';
+import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, resolveEmailLogo, wrapEmail } from '../_shared/emailHeader.ts';
 
 type Row = Record<string, any>;
 const MANAGER_ROLES = ['shift_manager','manager','general_manager','admin','org_admin','brand_admin','super_admin','fbc'];
@@ -111,7 +111,7 @@ export async function runDigest(client: any, now: DateTime = DateTime.now(), dry
     const logo = await resolveEmailLogo(client,{locationId:loc.id});
     const subject = `${loc.name}: ${overdue.length} checklists overdue today`;
     const e=escapeEmailHtml;
-    const html=`<html><body style="background:#f4f5f6;font-family:Arial,sans-serif"><table role="presentation" style="max-width:600px;width:100%;margin:auto;background:#fff">${renderEmailHeader({title:'Overdue checklists',logoUrl:logo.logoUrl,alt:logo.alt,line1:loc.name})}<tr><td style="padding:28px"><p>${e(String(overdue.length))} checklists are still incomplete today.</p><ul>${overdue.map(c=>`<li><strong>${e(c.title)}</strong> — due ${e(DateTime.fromFormat(c.due,'HH:mm').toFormat('h:mm a'))}; ${e(c.assigned)}</li>`).join('')}</ul><a href="https://croohq.com/dashboard" style="display:inline-block;background:#0a7a8a;color:#fff;padding:12px 20px;text-decoration:none">Open CrooHQ</a><p style="font-size:12px;color:#666">Manage notification emails at <a href="https://croohq.com/settings?section=notifications">CrooHQ Settings</a>.</p></td></tr></table></body></html>`;
+    const html=wrapEmail(`${renderEmailHeader({title:'Overdue checklists',logoUrl:logo.logoUrl,alt:logo.alt,line1:loc.name})}<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;"><p>${e(String(overdue.length))} checklists are still incomplete today.</p><ul>${overdue.map(c=>`<li><strong>${e(c.title)}</strong> — due ${e(DateTime.fromFormat(c.due,'HH:mm').toFormat('h:mm a'))}; ${e(c.assigned)}</li>`).join('')}</ul><a href="https://croohq.com/dashboard" style="display:inline-block;background:#0a7a8a;color:#fff;padding:12px 20px;text-decoration:none">Open CrooHQ</a><p style="font-size:12px;color:#666">Manage notification emails at <a href="https://croohq.com/settings?section=notifications">CrooHQ Settings</a>.</p></td></tr>${renderEmailFooter()}`);
     for (const profile of profiles) {
       // Resolve highest role server-side; do not let a secondary crew role suppress a manager.
       const roleResult = await client.rpc('get_user_role',{_user_id:profile.id});
