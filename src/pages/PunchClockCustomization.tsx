@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/hooks/useUserRole";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, X, Plus, Cake, ArrowLeft, Eye, Crop } from "lucide-react";
 import { compressImage } from "@/utils/imageCompression";
@@ -801,10 +802,11 @@ export default function PunchClockCustomization() {
 
       {/* Create/Edit Theme Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <AppDialogContent className="max-w-2xl">
+          <AppDialogHeader>
             <DialogTitle>{editingTheme ? "Edit Theme" : "Create Theme"}</DialogTitle>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4">
             <div className="space-y-2">
@@ -986,14 +988,17 @@ export default function PunchClockCustomization() {
               </p>
             </div>
 
+          </div>
+          </AppDialogBody>
+          <AppDialogFooter className="sm:flex-col">
             <div className="flex justify-end gap-2 pt-4">
               <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
               <Button onClick={handleSaveTheme}>
                 {editingTheme ? "Update Theme" : "Create Theme"}
               </Button>
             </div>
-          </div>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
 
       {/* Image Crop Dialog */}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -59,39 +59,33 @@ function swipeRight(el: Element) {
   fireEvent.touchEnd(el, { changedTouches: [{ clientX: 200, clientY: 100 }] });
 }
 
-describe('ManagerDashboardOverlay hook order (React #300)', () => {
-  it('keeps hook order constant when opening and closing Team Tasks', async () => {
+// Team Tasks was removed from the manager dashboard (Jordan, Dec 25 2026).
+describe('ManagerDashboardOverlay without Team Tasks', () => {
+  it('does not show a Team Tasks button and renders without hook errors', async () => {
     const errors: string[] = [];
     const spy = vi.spyOn(console, 'error').mockImplementation((...args: any[]) => {
       errors.push(args.map(String).join(' '));
     });
     renderOverlay();
-    const teamTasksBtn = await screen.findByRole('button', { name: /team tasks/i });
+    await screen.findByText(/no tasks today/i).catch(() => null);
 
-    // Open Team Tasks: before the fix this skipped useRef/useSwipe and threw React #300.
-    fireEvent.click(teamTasksBtn);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /team tasks/i })).toBeNull());
-
-    // Back to the dashboard.
-    const back = document.querySelector('button');
-    expect(back).toBeTruthy();
-    fireEvent.click(back!);
-    await screen.findByRole('button', { name: /team tasks/i });
+    expect(screen.queryByRole('button', { name: /team tasks/i })).toBeNull();
+    expect(screen.queryByText(/^team tasks$/i)).toBeNull();
 
     const hookErrors = errors.filter((e) => /#300|#310|fewer hooks|more hooks|Rendered fewer|Rendered more/i.test(e));
     expect(hookErrors).toEqual([]);
     spy.mockRestore();
   });
 
-  it('swipe right still closes the dashboard after returning from Team Tasks', async () => {
+  it('swipe right still closes the dashboard', async () => {
     const onClose = renderOverlay();
-    fireEvent.click(await screen.findByRole('button', { name: /team tasks/i }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /team tasks/i })).toBeNull());
-    fireEvent.click(document.querySelector('button')!);
-    await screen.findByRole('button', { name: /team tasks/i });
-
-    const overlay = document.querySelector('.fixed.inset-0.z-\\[100\\]') ?? document.body.firstElementChild!;
+    const overlay = await waitForOverlay();
     swipeRight(overlay);
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+async function waitForOverlay() {
+  await new Promise((r) => setTimeout(r, 0));
+  return document.querySelector('.fixed.inset-0.z-\\[100\\]') ?? document.body.firstElementChild!;
+}

@@ -11,14 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -383,8 +377,8 @@ export function PinMigrationHealthPanel() {
       </div>
 
       <Dialog open={!!setOnBehalfFor} onOpenChange={(o) => !o && closeSetOnBehalf()}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle>
               Set PIN for {setOnBehalfFor?.full_name || "user"}
             </DialogTitle>
@@ -393,7 +387,8 @@ export function PinMigrationHealthPanel() {
               text or hand it to the user. After this dialog closes the PIN is
               hashed at rest and not retrievable.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4 py-2">
             {!generatedPin ? (
@@ -428,8 +423,8 @@ export function PinMigrationHealthPanel() {
               </div>
             )}
           </div>
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button variant="ghost" onClick={closeSetOnBehalf} disabled={submitting}>
               Cancel
             </Button>
@@ -440,8 +435,8 @@ export function PinMigrationHealthPanel() {
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save PIN for user
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );
