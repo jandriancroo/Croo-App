@@ -105,7 +105,7 @@ CREATE POLICY "Users can view shift claims at their locations"
 -- Direct offers are only created through offer_shift_direct (SECURITY DEFINER). Client inserts stay pool-only.
 DROP POLICY IF EXISTS "Users can offer their own shifts" ON public.shift_offers;
 CREATE POLICY "Users can offer their own shifts"
-  ON public.shift_offers FOR INSERT
+  ON public.shift_offers FOR INSERT TO authenticated
   WITH CHECK (
     auth.uid() = offered_by_user_id
     AND coalesce(offer_target, 'pool') = 'pool'
@@ -119,7 +119,7 @@ CREATE POLICY "Users can offer their own shifts"
 
 DROP POLICY IF EXISTS "Admins/managers can offer shifts" ON public.shift_offers;
 CREATE POLICY "Admins/managers can offer shifts"
-  ON public.shift_offers FOR INSERT
+  ON public.shift_offers FOR INSERT TO authenticated
   WITH CHECK (
     public._is_shift_manager_plus(auth.uid())
     AND coalesce(offer_target, 'pool') = 'pool'
