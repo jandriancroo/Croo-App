@@ -36,31 +36,6 @@ export type Database = {
         }
         Relationships: []
       }
-      _bak_pin6_plaintext_20261208: {
-        Row: {
-          id: string | null
-          pin_pending: string | null
-          pin_pending_plaintext: string | null
-          pin_pending_set_at: string | null
-          pin_pending_set_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string | null
-          pin_pending?: string | null
-          pin_pending_plaintext?: string | null
-          pin_pending_set_at?: string | null
-          pin_pending_set_by?: string | null
-        }
-        Update: {
-          id?: string | null
-          pin_pending?: string | null
-          pin_pending_plaintext?: string | null
-          pin_pending_set_at?: string | null
-          pin_pending_set_by?: string | null
-        }
-        Relationships: []
-      }
       _bak_sm_monthly_20261209: {
         Row: {
           activation_at: string | null
