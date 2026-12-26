@@ -13,6 +13,18 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 11:30 AM PT: ship #6 when built and tests pass] Scheduling & Labor #6 sales projection fix — STATUS: LIVE on croohq.com (12/26 ~11:49 AM PT)
+- Merged PR #68 (head c6446e712) to main as merge commit 3f08442a8. Main before: a36fd9349. #7 (rc168-dialog-sweep), #14 (ryan/remove-team-tasks), blog PR #67 not included.
+- Tests on c6446e712: vitest 43 passed (finishedSameWeekdayHistory 16, ensureFutureWeekLiving 6, goalEngineSafetyNet 13, popup closedHistory/finishedDays/todayGoal 8); deno goalEngine 14 passed; build passed.
+- Edge functions deployed by Lovable (deploy only, from 3f08442a8): goal-engine, sales-week-projections, toast-sync, clover-sync, aloha-sync, sales-service (all bundle the changed shared goalEngine/finishedSameWeekdayHistory).
+- Published via Lovable deploy 990da411-58d8-5e5d-8789-a392f7c53b92. croohq.com now serves index-DjTDWvQP.js (build 26.12.26.1147); was index-BKx93tfw.js. Live index, Dashboard and Layout chunks match a local build of 3f08442a8; Layout chunk contains the new closed/Goal history markers.
+- Backup before refresh: 310 sales_cache rows with sale_date >= 2026-12-26 (projection columns) saved on the box at /workspace/rc227-ship6/sales_cache_future_backup_2026-12-26_before_refresh.json. As of ~11:52 AM PT no ensure refresh had run yet; all 310 rows unchanged.
+- Review notes: refresh writes changed days one at a time. Opening a week within the stored range (~90 days) is ~100 DB calls; opening ~1 year ahead is ~650 calls (missing days = insert + update). Under the 150s edge idle timeout unless DB round trips average > ~230ms; a timeout leaves earlier days refreshed and a reopen continues. Refresh writes living_projection 0 when a store has no usable history; every store with future goals has recent sales, so not hit today.
+- Misty Ln refresh not run: needs a signed-in manager session; no manual writes to real stores.
+- Undo: git revert -m 1 3f08442a8 on main, redeploy the six functions, Publish; restore living/initial/override from the backup file if the refresh changed values.
+- Next (separate release, not started): #7 + #14.
+- Don't touch: punch clock, kiosk, tablets.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan: refresh stale future projections] Recalculate existing auto living when a future week opens — STATUS: BUILT on branch cursor/projection-closed-history-13f8 (pushed); NOT merged, NOT deployed, NOT published
 - Why: Hemet Jan 13, 2027 kept the old saved living $2,820 even after the popup started listing the new history. ensure_living only filled missing/$0 days, so already-saved future goals never moved.
 - Server: ensureLivingWeek now sets refreshUnlockedLiving. From today through the opened week's Sunday (364-day cap) it recalculates living chronologically. Manager overrides stay. Past days stay. Closed days are not written. Unchanged living is not written again. A day's own sales never enter its history; today uses the saved goal, never partial sales. Last-year weighting unchanged.
