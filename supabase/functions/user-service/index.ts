@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
 import { setUserRole } from "../_shared/userRoleWrite.ts";
+import { assignNewUserSixDigitPin } from "../_shared/newUserSixDigitPin.ts";
 import { runDeleteAuthUser, runPermDelete } from "./permDelete.ts";
 
 const corsHeaders = {
@@ -373,6 +374,22 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     }
   }
 
+  // New users get a 6-digit punch PIN automatically (Jordan, Dec 25 2026). Runs after user_locations
+  // so the store(s) are known for the uniqueness check. Stores a bcrypt hash only in pin_pending
+  // (pin_pending_plaintext stays NULL). Never blocks the invite, never emails the PIN, never logs it.
+  let assignedPunchPin: string | null = null;
+  try {
+    const pinResult = await assignNewUserSixDigitPin(supabaseAdmin, {
+      userId,
+      actorId: requestingUserId,
+      userMetadata: newUser.user.user_metadata ?? null,
+    });
+    if (pinResult.status === 'assigned') assignedPunchPin = pinResult.pin;
+    console.log(`[user-service] New-user 6-digit PIN: ${pinResult.status}${'reason' in pinResult ? ` (${pinResult.reason})` : ''}`);
+  } catch (_pinError) {
+    console.error('[user-service] New-user 6-digit PIN assignment failed');
+  }
+
   if ((await recordInviteRequest(supabaseAdmin, { requestId, userId, actorId: requestingUserId, kind: 'invite', email })) === 'duplicate') {
     return alreadySent();
   }
@@ -436,6 +453,9 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     message: "User invited successfully",
     demoStubbed: demoOrg || undefined,
     resetLink,
+    // Shown once to the inviting manager (hash-only storage means it cannot be revealed later).
+    punchPin: assignedPunchPin,
+    punchPinAssigned: assignedPunchPin !== null,
   }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });

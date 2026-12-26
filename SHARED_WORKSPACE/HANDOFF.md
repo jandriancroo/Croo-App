@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan on call: new users automatically get a 6-digit PIN at creation] New-user automatic 6-digit PIN — STATUS: BUILT on branch feat/new-user-6digit-pin (pushed); NOT merged, NOT deployed
+- Edge only, NO DB migration. New `supabase/functions/_shared/newUserSixDigitPin.ts`; `user-service` `handleInvite` (Users invite + hiring Hire applicant) calls it AFTER `user_locations` is written.
+- Generates a crypto-random 6-digit PIN like `admin_generate_six_digit_pin` (zero-padded, skips the `validate_6_digit_pin` easy-guess list, max 25 tries). Uniqueness like `pin6_is_taken`: non-deleted people (active AND inactive) at any store the new user is in; database-wide if no store yet. Readable copies compare directly, hash-only rows compare with bcrypt (bcryptjs).
+- Writes bcrypt cost 10 hash to `profiles.pin_pending`, `pin_pending_plaintext` = NULL (Andy), `pin_pending_set_at` = now, `pin_pending_set_by` = inviter; only when `pin_pending` is still NULL. Skips if already set, deleted, no profile, or punch-device account. Failure never blocks the invite. No new email; PIN never logged; no existing user changed.
+- Invite response adds `punchPin` (shown once to the inviter) + `punchPinAssigned`. OPEN: invite / Hire applicant screens do not display `punchPin` yet, and hash-only PINs show "not viewable" on the admin eye button, so the manager has no screen to read the new PIN until a UI follow-up (or the person sets their own in My Profile).
+- Not changed: punch clock / kiosk files, `punch-device-service`, PIN lookup functions, existing users' PINs, legacy 4-digit trigger, resend-invite.
+- Tests: deno newUserSixDigitPin 12/12; user-service permDelete 10/10; tsc -b clean.
+- Don't touch: punch clock, kiosk, tablets, existing PIN data.
+
 ## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan: Joey six-hour meal waiver toggle, Palm Desert + Palm Springs only] Six-hour meal waiver override (flag only) — STATUS: committed on branch ryan/daily-pulse-labor-badges; NOT merged; migration 0172 NOT APPLIED
 - DB file (NOT APPLIED): `supabase/migrations/0172_six_hour_meal_waiver_flag.sql` (same file in `drizzle/migrations/`), undo `SHARED_WORKSPACE/undo/0172_six_hour_meal_waiver_flag.down.sql`. New `labor_rules.six_hour_meal_waiver_flag boolean NOT NULL DEFAULT false`; set true only where location name matches Palm Desert or Palm Springs. No policy changes: stays under existing labor_rules policies; anon kiosk read unchanged.
 - Flags: `_shift_flags_with_rules` (body = 0005 plus two lines) skips `no_meal_break` when the flag is on and paid minutes are over 300 and up to 360 (over 5 h, up to 6 h). Past 6 h the flag stays. `meal_late`, 2nd meal and every other flag unchanged.
