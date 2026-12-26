@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { finishedSameWeekdayHistory, addCalendarDays, calendarWeekday } from '../../supabase/functions/_shared/finishedSameWeekdayHistory';
+import { finishedSameWeekdayHistory, finishedSameWeekdayHistoryDisplay, addCalendarDays, calendarWeekday } from '../../supabase/functions/_shared/finishedSameWeekdayHistory';
+import { isDateClosed } from '../../supabase/functions/_shared/storeClosures';
 
 // Same formatting the app uses for store-local today (getTodayInTimezone), at a fixed instant.
 const localDateAt = (instant: string, tz: string) =>
@@ -99,5 +100,40 @@ describe('finishedSameWeekdayHistory skips marked store closures (Jordan Dec 25)
   });
   it('returns fewer than 4 when the lookback is exhausted', () => {
     expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, () => true)).toEqual([]);
+  });
+});
+
+describe('finishedSameWeekdayHistoryDisplay keeps closed days in the popup list', () => {
+  it('Fri Jan 8 2027 with Christmas closed lists Dec 25 Closed plus 4 open Fridays', () => {
+    const closures = { oneOff: [], holidayKeys: ['christmas_day' as const] };
+    const closed = (d: string) => isDateClosed(d, closures);
+    expect(finishedSameWeekdayHistory('2027-01-08', '2026-12-26', 4, closed))
+      .toEqual(['2026-12-18', '2026-12-11', '2026-12-04', '2026-11-27']);
+    expect(finishedSameWeekdayHistoryDisplay('2027-01-08', '2026-12-26', 4, closed)).toEqual([
+      { date: '2026-12-25', closed: true },
+      { date: '2026-12-18', closed: false },
+      { date: '2026-12-11', closed: false },
+      { date: '2026-12-04', closed: false },
+      { date: '2026-11-27', closed: false },
+    ]);
+  });
+
+  it('open dates in the display list match the calculation list', () => {
+    const closed = (d: string) => d === '2026-12-10' || d === '2026-11-26';
+    const display = finishedSameWeekdayHistoryDisplay('2026-12-24', '2026-12-18', 4, closed);
+    expect(display.filter(row => !row.closed).map(row => row.date))
+      .toEqual(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, closed));
+    expect(display.map(row => row.date)).toEqual([
+      '2026-12-17', '2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19', '2026-11-12',
+    ]);
+  });
+
+  it('without closures the display list is the same 4 open days', () => {
+    expect(finishedSameWeekdayHistoryDisplay('2026-12-24', '2026-12-16')).toEqual([
+      { date: '2026-12-10', closed: false },
+      { date: '2026-12-03', closed: false },
+      { date: '2026-11-26', closed: false },
+      { date: '2026-11-19', closed: false },
+    ]);
   });
 });

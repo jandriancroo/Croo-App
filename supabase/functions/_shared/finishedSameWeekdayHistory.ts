@@ -31,6 +31,18 @@ export function calendarWeekday(date: string): number {
   return toUtc(date).getUTCDay();
 }
 
+/** Latest same-weekday date strictly before store-local today AND the viewed day. */
+function sameWeekdayHistoryAnchor(viewedDate: string, today: string): string {
+  toUtc(viewedDate);
+  toUtc(today);
+  // Days must be strictly before both the viewed date and today.
+  const limit = viewedDate < today ? viewedDate : today; // earlier of the two
+  const viewedDow = calendarWeekday(viewedDate);
+  let anchor = addCalendarDays(limit, -1);
+  while (calendarWeekday(anchor) !== viewedDow) anchor = addCalendarDays(anchor, -1);
+  return anchor;
+}
+
 /**
  * The 4 most recent closed same-weekday dates for `viewedDate`, newest first.
  * - Anchor = the latest date with the viewed weekday that is strictly before
@@ -51,18 +63,46 @@ export function finishedSameWeekdayHistory(
   count = 4,
   isClosed?: (date: string) => boolean,
 ): string[] {
-  toUtc(viewedDate);
-  toUtc(today);
-  // Days must be strictly before both the viewed date and today.
-  const limit = viewedDate < today ? viewedDate : today; // earlier of the two
-  const viewedDow = calendarWeekday(viewedDate);
-  let anchor = addCalendarDays(limit, -1);
-  while (calendarWeekday(anchor) !== viewedDow) anchor = addCalendarDays(anchor, -1);
+  const anchor = sameWeekdayHistoryAnchor(viewedDate, today);
   if (!isClosed) return Array.from({ length: count }, (_, i) => addCalendarDays(anchor, -7 * i));
   const out: string[] = [];
   for (let i = 0; i < MAX_LOOKBACK_WEEKS && out.length < count; i++) {
     const date = addCalendarDays(anchor, -7 * i);
     if (!isClosed(date)) out.push(date);
+  }
+  return out;
+}
+
+export interface SameWeekdayHistoryDisplayRow {
+  date: string;
+  closed: boolean;
+}
+
+/**
+ * Popup list for the same walk as `finishedSameWeekdayHistory` (Jordan, Dec 26 2026).
+ * Marked closed same-weekdays stay in date order so the history can show them;
+ * they are not part of the average. Open dates match `finishedSameWeekdayHistory`.
+ */
+export function finishedSameWeekdayHistoryDisplay(
+  viewedDate: string,
+  today: string,
+  count = 4,
+  isClosed?: (date: string) => boolean,
+): SameWeekdayHistoryDisplayRow[] {
+  const anchor = sameWeekdayHistoryAnchor(viewedDate, today);
+  if (!isClosed) {
+    return Array.from({ length: count }, (_, i) => ({
+      date: addCalendarDays(anchor, -7 * i),
+      closed: false,
+    }));
+  }
+  const out: SameWeekdayHistoryDisplayRow[] = [];
+  let openCount = 0;
+  for (let i = 0; i < MAX_LOOKBACK_WEEKS && openCount < count; i++) {
+    const date = addCalendarDays(anchor, -7 * i);
+    const closed = isClosed(date);
+    out.push({ date, closed });
+    if (!closed) openCount++;
   }
   return out;
 }
