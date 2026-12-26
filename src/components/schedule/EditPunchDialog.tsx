@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,10 +7,12 @@ import { ShiftCardFields } from '@/components/timecard/ShiftCardFields';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { punchFingerprint, friendlyPunchError, must, STALE_SHIFT_MESSAGE } from '@/lib/punchEditGuard';
+import { buildEditPunchPlan } from '@/components/schedule/editPunchSavePlan';
+import type { Json } from '@/integrations/supabase/types';
 import { useScheduleLaborRules } from '@/hooks/useScheduleLaborRules';
-import { storeBreakMinutes, storeBreakNotes } from '@/lib/storeBreakLengths';
+import { storeBreakMinutes } from '@/lib/storeBreakLengths';
 import { addDays, parseISO } from 'date-fns';
-import { getEndOfDateStringInTimezone, parseDateStringInTimezone, toISOStringInTimezone } from '@/utils/timezoneUtils';
+import { getEndOfDateStringInTimezone, parseDateStringInTimezone } from '@/utils/timezoneUtils';
 import { Clock, Trash2, Plus, X } from 'lucide-react';
 import { formatInTimeZone } from 'date-fns-tz';
 import { DateTime } from 'luxon';
@@ -78,6 +80,8 @@ export function EditPunchDialog({
   const { data: storeLaborRules } = useScheduleLaborRules(locationId);
   // Signature of the punches as loaded; re-checked right before saving.
   const [loadedFingerprint, setLoadedFingerprint] = useState('');
+  // Next clock-in after this stretch (another shift), seen on the last load.
+  const nextClockInRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (open && userId && punchDate && locationId && clockInId) {
@@ -125,6 +129,8 @@ export function EditPunchDialog({
       if (targetClockInIndex === -1) {
         throw new Error(`Could not find selected clock-in ${clockInId} for ${userId}`);
       }
+
+      nextClockInRef.current = nextClockInIndex === -1 ? null : sortedPunches[nextClockInIndex].punch_time;
 
       const scopedPunches = sortedPunches.filter((_, index) => {
         if (index < targetClockInIndex) return false;
@@ -318,99 +324,37 @@ export function EditPunchDialog({
         return;
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
-      const currentUserId = user?.id || null;
-      const now = new Date().toISOString();
-
-      // Helper to determine if clock-out crosses midnight relative to clock-in
-      // ONLY applies to clock_out - breaks and clock_in always use the base date
-      // This prevents bugs where backdating a break (e.g., 8:30 AM with 1 PM clock-in)
-      // incorrectly rolls to the next day
-      // Update or create clock in/out
-      const updates: Array<{ type: string; time: string; existingId?: string; notes?: string }> = [];
-
-      const clockIn = punches.find(p => p.punch_type === 'clock_in');
-      if (clockInTime) {
-        updates.push({ type: 'clock_in', time: clockInTime, existingId: clockIn?.id });
-      }
-
-      const clockOut = punches.find(p => p.punch_type === 'clock_out');
-      if (showClockOut && clockOutTime) {
-        updates.push({ type: 'clock_out', time: clockOutTime, existingId: clockOut?.id });
-      }
-
-      // Add all breaks to updates
-      // IMPORTANT: Use full format "<N> minute unpaid|paid break" (N = this store's labor_rules length)
-      // to match PunchClock.tsx format - otherwise break enforcement reads wrong duration
-      for (const brk of breaks) {
-        if (brk.startTime) {
-          const breakNotes = storeBreakNotes(brk.type, storeLaborRules);
-          updates.push({ type: 'break_start', time: brk.startTime, existingId: brk.id, notes: breakNotes });
-          if (brk.endTime) {
-            updates.push({ type: 'break_end', time: brk.endTime, existingId: brk.endId, notes: breakNotes });
-          }
+      // One database call (save_shift_edits, the same all-or-nothing save Time Tracking's Edit Shift uses):
+      // the "did this stretch change?" check and every insert, update and delete commit together or not at all.
+      const plan = buildEditPunchPlan({
+        punches,
+        clockInTime,
+        clockOutTime,
+        showClockOut,
+        breaks,
+        punchDate,
+        timezone,
+        breakRules: storeLaborRules,
+        nextClockInTime: nextClockInRef.current,
+      });
+      const { error: saveError } = await supabase.rpc('save_shift_edits', {
+        p_location_id: locationId,
+        p_user_id: userId,
+        p_expected: plan.expected as unknown as Json,
+        p_window_from: plan.windowFrom as unknown as string,
+        p_window_to: plan.windowTo as unknown as string,
+        p_inserts: plan.inserts as unknown as Json,
+        p_updates: plan.updates as unknown as Json,
+        p_delete_ids: plan.deleteIds,
+      });
+      if (saveError) {
+        if (String(saveError.message || '').includes('STALE_SHIFT')) {
+          toast.error(STALE_SHIFT_MESSAGE, { duration: 8000 });
+          await fetchPunches();
+          onPunchUpdated?.();
+          return;
         }
-      }
-
-      for (const update of updates) {
-        // Use timezone-aware conversion to ISO string
-        // Only clock_out can cross midnight - all other punch types stay on the shift's start date
-        const adjustedDate = resolvePunchDate(update.type, update.time);
-        const punchTime = toISOStringInTimezone(adjustedDate, update.time, timezone);
-
-        if (update.existingId) {
-          // Update existing punch - use edited_by (not created_by), clear auto_punched flag if clock_out
-          const updateData: Record<string, unknown> = { 
-            punch_time: punchTime, 
-            notes: update.notes || null,
-            edited_by: currentUserId,
-            edited_at: now
-          };
-          
-          // If editing a clock_out, clear the auto-punched flag since it's now a manual edit
-          if (update.type === 'clock_out') {
-            updateData.is_auto_punched_out = false;
-          }
-          
-          const { error } = await supabase
-            .from('time_punches')
-            .update(updateData)
-            .eq('id', update.existingId);
-          if (error) throw error;
-        } else {
-          // Create new punch - use created_by for inserts
-          const { error } = await supabase
-            .from('time_punches')
-            .insert({
-              user_id: userId,
-              punch_type: update.type,
-              punch_time: punchTime,
-              notes: update.notes || null,
-              location_id: locationId,
-              created_by: currentUserId
-            });
-          if (error) throw error;
-        }
-      }
-
-      // Delete clock-out punch if it was removed (showClockOut is false but punch exists)
-      if (!showClockOut && punches.find(p => p.punch_type === 'clock_out')) {
-        must(await supabase.from('time_punches').delete().eq('id', punches.find(p => p.punch_type === 'clock_out')!.id));
-      }
-      
-      // Delete break punches that no longer exist in the breaks array
-      const existingBreakStartIds = new Set(breaks.map(b => b.id).filter(Boolean));
-      const existingBreakEndIds = new Set(breaks.map(b => b.endId).filter(Boolean));
-      
-      for (const punch of punches.filter(p => p.punch_type === 'break_start')) {
-        if (!existingBreakStartIds.has(punch.id)) {
-          must(await supabase.from('time_punches').delete().eq('id', punch.id));
-        }
-      }
-      for (const punch of punches.filter(p => p.punch_type === 'break_end')) {
-        if (!existingBreakEndIds.has(punch.id)) {
-          must(await supabase.from('time_punches').delete().eq('id', punch.id));
-        }
+        throw saveError;
       }
 
       toast.success('Punch times updated');
@@ -419,7 +363,7 @@ export function EditPunchDialog({
     } catch (error) {
       console.error('Error updating punches:', error);
       toast.error(friendlyPunchError(error, 'Failed to update punch times'));
-      // Some rows may have saved before the failure — reload so the screen shows the truth.
+      // Nothing was saved (one transaction) — reload so the screen shows the truth.
       fetchPunches();
       onPunchUpdated?.();
     } finally {
