@@ -1,10 +1,11 @@
 // New-user automatic 6-digit punch PIN (Jordan, Dec 25 2026: every new user gets a 6-digit PIN at creation).
 // Spec: /workspace/new-user-pin-rule/SPEC.md section 4 (admin-assigns-at-creation), section 6 and 13 (uniqueness),
-// Andy note 1 (bcrypt only, pin_pending_plaintext stays NULL).
+// Jordan approved (Dec 25 2026) storing the readable copy too, matching admin_save_six_digit_pin,
+// so the logged admin_reveal_six_digit_pin eye button works for new hires like existing users.
 //
 // Storage matches the existing 6-digit setters: profiles.pin_pending = bcrypt cost 10 hash
 // (same $2a$ format Postgres writes with extensions.crypt(pin, extensions.gen_salt('bf', 10))),
-// pin_pending_plaintext = NULL, pin_pending_set_at, pin_pending_set_by.
+// pin_pending_plaintext = the PIN (same as admin_save_six_digit_pin), pin_pending_set_at, pin_pending_set_by.
 // Generation matches admin_generate_six_digit_pin (0135): crypto random 6 digits, zero-padded,
 // must pass validate_6_digit_pin (same 17-item easy-guess list), up to 25 tries.
 // Uniqueness matches pin6_is_taken (0135): every non-deleted person (active AND inactive) at the
@@ -185,12 +186,12 @@ export async function assignNewUserSixDigitPin(admin: any, input: AssignInput): 
   if (!picked) return { status: "failed", reason: "exhausted" };
 
   const hash = hashSixDigitPin(picked.pin);
-  // Only fill an empty slot: never overwrite a PIN set meanwhile. Plaintext copy stays NULL.
+  // Only fill an empty slot: never overwrite a PIN set meanwhile. Readable copy stored like admin_save_six_digit_pin.
   const { data: updated, error: uErr } = await admin
     .from("profiles")
     .update({
       pin_pending: hash,
-      pin_pending_plaintext: null,
+      pin_pending_plaintext: picked.pin,
       pin_pending_set_at: new Date().toISOString(),
       pin_pending_set_by: actorId ?? null,
     })

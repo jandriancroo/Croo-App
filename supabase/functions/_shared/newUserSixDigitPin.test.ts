@@ -117,7 +117,7 @@ Deno.test("fails cleanly (null) when max retries are exhausted", () => {
   assertEquals(pickFreeSixDigitPin(holders, { maxAttempts: 25, generate: () => "482913" }), null);
 });
 
-Deno.test("assigns: bcrypt hash in pin_pending, plaintext NULL, set_at and set_by written", async () => {
+Deno.test("assigns: bcrypt hash in pin_pending, readable copy in pin_pending_plaintext, set_at and set_by written", async () => {
   const db = baseDb();
   const out = await assignNewUserSixDigitPin(mockAdmin(db), {
     userId: NEW, actorId: INVITER, generate: sequence(["482913", "735190", "555555", "640287"]),
@@ -130,12 +130,12 @@ Deno.test("assigns: bcrypt hash in pin_pending, plaintext NULL, set_at and set_b
   const me = db.profiles.find((p) => p.id === NEW)!;
   assert(typeof me.pin_pending === "string" && me.pin_pending.startsWith("$2a$10$"));
   assert(bcrypt.compareSync("640287", me.pin_pending));
-  assertEquals(me.pin_pending_plaintext, null);
+  assertEquals(me.pin_pending_plaintext, "640287"); // matches admin_save_six_digit_pin storage
   assert(typeof me.pin_pending_set_at === "string");
   assertEquals(me.pin_pending_set_by, INVITER);
   assertEquals(db.writes.length, 1);
-  assertEquals(db.writes[0].patch.pin_pending_plaintext, null);
-  assert(!JSON.stringify(db.writes).includes("640287")); // only the hash is written
+  assertEquals(db.writes[0].patch.pin_pending_plaintext, "640287");
+  assert(bcrypt.compareSync(db.writes[0].patch.pin_pending_plaintext, db.writes[0].patch.pin_pending));
 });
 
 Deno.test("store scope: a PIN used only at another store is allowed", async () => {
