@@ -13,6 +13,16 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call: small fix for section 6 #1] Checklist photo retry, keep failed photo, two-week failure log — STATUS: BUILT on branch ryan/checklist-photo-retry-1226; merge to main only, NOT published
+- Full offline checklist photo queue stays PARKED. No master switch, no per-store switch, no migration.
+- Fix 1: each checklist photo gets one unique filename (`<user>/<uuid>.jpg`), reused by a Retry of that same photo. If storage answers duplicate / already exists, the stored file is downloaded and compared byte-for-byte; only an exact match is attached. A different file at that path stays a failure.
+- Fix 2: a failed upload keeps the photo on screen in a "Not uploaded" box with Retry, Retake and Remove (`FailedPhotoNotice`). Held in memory only, separate from `responses`, so it is not saved to the database or the local draft and does not count as done. Retry re-sends the same bytes and filename, only for the same user, store and submission. Blob URLs are freed on replace, remove, success, scope change and unmount.
+- Fix 3: failed checklist photo uploads for all users write `client_debug_logs` rows, tag `checklist_photo_upload_failure`, with user, store, submission, item, stage (upload / duplicate_check / save), attempt, manualRetry, error text (URLs and tokens stripped), outcome `attempt_failed` / `final_failure` / `recovered_retry`. Offline or failed inserts wait in localStorage (max 50) and send on reconnect or next checklist open. Stops automatically at 2027-01-10 00:00 PT. Note: the table's purge removes rows older than 7 days.
+- `uploadWithRetry` gained an optional observer argument; chat, profile and group settings callers do not pass it and behave as before.
+- Tests: checklistPhotoRetry 6, FailedPhotoNotice 2, checklistPhotoUploadLog 7, plus src/utils, src/components/checklists and CompleteChecklist.storeGuard = 138 passed; tsc clean; build passes.
+- Still open: not published; Jordan to name the ship. Failed photos are kept only while the checklist page stays open (reload loses them; full offline queue parked).
+- Do not touch: punch clock, PIN, kiosk, tablet session code.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved merge to main only] Email invitation layout and store branding fixes — STATUS: MERGED to main; NOT deployed, NOT published, migration NOT applied
 - Invitation emails in user-service now include the shared date line (store timezone from location_settings, Pacific fallback) and shared croo-content body spacing so padding shrinks on phones.
 - Demo generator /workspace/email-template/scripts/demo_user_service.ts extracted only the inner invitation HTML. Fixed generator: demo_user_service_fixed.ts wraps with wrapEmail. Original sent demos in /workspace/email-template/demos are unchanged. Corrected demos: /workspace/email-template/demos-fixed/.
