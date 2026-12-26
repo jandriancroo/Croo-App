@@ -29,6 +29,39 @@ Live readings now: database up, no restart, memory 85%, 57 of 90 connections (54
 
 Side note: calls to `kds-stream` are timing out at 160 s every minute or so, before and after the stall. Separate from this, worth a look later.
 
+## This week's review (Dec 21–26)
+
+How far back each source goes from my side:
+
+```text
+Backend logs (database, sign-in, API, pooler, functions)   about 10 minutes
+Scheduled-job history                                      from Dec 25, 1:09 AM PT
+Statement statistics and database counters                 totals since the Dec 21 3:00 PM PT restart, no timestamps
+Processor, memory, disk, connections                       live snapshot only, plus 48 hours of exhaustion alerts
+Host machine, stored server log files                      not reachable
+```
+
+So Dec 21–24 cannot be re-examined from here; for those days I only have what was reported in this conversation at the time.
+
+Confirmed evidence:
+- No restart since Dec 21 3:00 PM PT. No exhaustion alerts in the last 48 hours.
+- Job history holds 42 "job startup timeout" failures: 41 today in six minutes (9:26 AM, 12:22, 12:44, 1:02, 1:33, 1:34 PM) and one on Dec 25. The jobs that fail are simply whichever were due that minute; the four every-minute jobs failed all six times. No single job stands out.
+- No scheduled job that did run took longer than 5.3 seconds this window, so the jobs themselves are not the heavy work.
+- Counters since the restart show no sign of lock or disk trouble: 0 deadlocks, no lock waits right now, 3 temporary files (148 MB total), 6 forced checkpoints against 1,419 routine ones, under 1% of transactions rolled back.
+- Memory has read 85–92% on every check this week; connections 50–61 of 90, nearly all idle.
+- Slowest statements since the restart: the platform schema check (normally about 3 s, once 88 s), an extension listing (once 48 s), the 24.6 s all-table text search, and a 16 s search of checklist photo links. The first two are normally quick, so their long runs are symptoms of a stall, not causes.
+- Hosting side: Lovable's status page lists no incident Dec 21–26. The underlying database provider's status page lists two that week, a Dec 21 connection problem and a Dec 22 round of restarts, but both name other regions and neither matches this database (London, no restart on Dec 22).
+
+Patterns:
+- All known stalls fall in store hours and none at night, which fits load or hand-run work better than scheduled maintenance.
+- Stall minutes are not on the hour or on any fixed interval, and spreading the jobs on Dec 21 did not stop them, so job clustering is not the main cause.
+- Each stall is short (one to two minutes) and ends by itself with a flood of queued requests.
+
+Cause:
+- Confirmed for one stall only: a two-minute hand-run all-table search was running throughout the 1:33 PM stall.
+- Likely but unproven: the machine has too little spare memory and processor for any heavy statement during store hours, so one such query, or a brief slowdown of the shared host, freezes everything else.
+- Cannot tell apart from here: heavy query versus shared-host slowdown for the other stalls. That needs either the recorder below or host logs pulled by Lovable staff.
+
 ## Answers
 
 **1. Can I read logs and metrics for those times?**
