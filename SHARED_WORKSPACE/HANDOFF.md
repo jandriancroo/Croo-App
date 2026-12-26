@@ -13,6 +13,18 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 11:32 and 11:35 AM PT: ship #7 + #14 together after #6] Scheduling & Labor #7 punch clock popup layout + #14 remove Team Tasks — STATUS: LIVE on croohq.com (12/26 ~11:59 AM PT)
+- Combined branch ryan/ship-7-14-combined from main 0597c86b6, one commit per fix: 3740fdadb (#7, cherry-pick of 5949ffa4e) and baa562727 (#14, cherry-pick of c738e76f1). Merged via PR #70 as e28431868.
+- ManagerDashboardOverlay.tsx keeps both: #7 Labor Savings Preview on AppDialog, and #14 removal of the Team Tasks button, state, early return and TeamTasksView. overlayRef + useSwipe stay above every return (React #300 fix kept); swipe right always calls onClose.
+- #7 files match rc168-dialog-sweep exactly; #14 task files and overlay test match ryan/remove-team-tasks exactly. No supabase/, database or edge function changes.
+- Preserved: PunchClockErrorBoundary route wrap, Quick Tasks and checklists list, swipe-right close. Left alone: TeamTasksView.tsx (unused), historical Team task rows, /dashboard-preview static label.
+- Tests: punch clock + tasks + PIN + tablet + dialog suites 21 files / 146 passed; DB punchRetryIdempotency, timePunchHistory, sixDigitPinCutover 22 passed; npm run build passed. tsc -p tsconfig.app.json shows only the 2 pre-existing npm:luxon errors, same on main.
+- Published via Lovable deploy 8c976b82-4e8b-503d-bfc0-c7a687b6aec5. croohq.com serves index-DSe57Aqk.js (build 26.12.26.1157); was index-DjTDWvQP.js. Live index, PunchClock and EditTabContent chunks match a local build of e28431868. Live PunchClock chunk has no "Team Tasks"; live EditTabContent has the Team duplicate guard.
+- No paired physical tablet check in this release; Jordan said 12/26 the real-world check is store use, keep automated tests.
+- Undo: git revert -m 1 e28431868 on main, then Publish (frontend only, no functions or DB). Single item: revert baa562727 (#14) or 3740fdadb (#7). Previous live build index-DjTDWvQP.js.
+- Still open: next bundle scheduled separately for 11:00 PM PT (not started).
+- Don't touch: punch recording, PIN lookup, pairing, punch clock DB functions.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 11:30 AM PT: ship #6 when built and tests pass] Scheduling & Labor #6 sales projection fix — STATUS: LIVE on croohq.com (12/26 ~11:49 AM PT)
 - Merged PR #68 (head c6446e712) to main as merge commit 3f08442a8. Main before: a36fd9349. #7 (rc168-dialog-sweep), #14 (ryan/remove-team-tasks), blog PR #67 not included.
 - Tests on c6446e712: vitest 43 passed (finishedSameWeekdayHistory 16, ensureFutureWeekLiving 6, goalEngineSafetyNet 13, popup closedHistory/finishedDays/todayGoal 8); deno goalEngine 14 passed; build passed.
