@@ -8,6 +8,7 @@ import { requireCaller } from "../_shared/callerAuth.ts";
 import { checklistShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
 import { isDemoPulseLocation } from "../_shared/demoPulseSkip.ts";
 import { loadLaborBoxDisplay, laborBadgeHtml } from "../_shared/dailyPulseLaborBadge.ts";
+import { fetchStoreLabor, resolveLabor, keepLaborNumbersWhenPresent, loadWeekLabor } from "../_shared/dailyPulseLabor.ts";
 
 /** Day-scored Standard list (weekdays / a set day / one date), or a Dynamic list. */
 const isDayList = (c: any) => c.template_type === "dynamic" || (c.template_type !== "training" && !isPeriodScored(c));
@@ -597,16 +598,20 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
   const lwPct = lwSales > 0 ? ((netSales - lwSales) / lwSales * 100).toFixed(1) : null;
   const lyPct = lySales > 0 ? ((netSales - lySales) / lySales * 100).toFixed(1) : null;
 
-  // Labor
-  const totalLaborHours = laborData?.reduce((sum: number, l: any) => sum + (l.labor_hours || 0), 0) || 0;
-  const totalLaborCost = laborData?.reduce((sum: number, l: any) => sum + (l.labor_cost || 0), 0) || 0;
+  // Labor: the ONE server labor source (_store_labor, same as get_store_labor on the dashboard),
+  // so salaried staff's daily salary share is included. labor_cache rows stay for the source badge
+  // and empty-labor wording, and are the fallback only if the RPC fails.
+  const serverLabor = await fetchStoreLabor(supabase, location_id, entry_date, "DAILY-SUMMARY");
+  const resolvedLabor = resolveLabor(serverLabor, laborData);
+  const totalLaborHours = resolvedLabor.hours;
+  const totalLaborCost = resolvedLabor.cost;
   const laborPercent = netSales > 0 ? (totalLaborCost / netSales * 100) : 0;
   const laborGoal = locationSettings != null ? Number(locationSettings) : 25; // labor_goal_pct (store-goal Weekly Template)
   const laborGoalDollars = netSales * (laborGoal / 100);
   const laborOverUnder = totalLaborCost - laborGoalDollars;
   const laborColor = laborPercent <= laborGoal ? "#22c55e" : "#ef4444";
   // Display only: source badge + empty-labor wording for the Labor box (numbers above unchanged).
-  const laborBox = await loadLaborBoxDisplay(supabase, location_id, entry_date, laborData);
+  const laborBox = keepLaborNumbersWhenPresent(await loadLaborBoxDisplay(supabase, location_id, entry_date, laborData), resolvedLabor);
 
   // Top 5 items from product_mix
   let topItems: { name: string; qty: number; sales: number }[] = [];
@@ -1187,8 +1192,11 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
   const projColor = projDiff >= 0 ? "#22c55e" : "#ef4444";
 
   // ---- Aggregate Labor ----
-  const totalLaborHours = (laborRows || []).reduce((sum: number, l: any) => sum + (l.labor_hours || 0), 0);
-  const totalLaborCost = (laborRows || []).reduce((sum: number, l: any) => sum + (l.labor_cost || 0), 0);
+  // _store_labor per day (same source as the dashboard / get_store_labor) so salaried staff count.
+  // A day whose RPC fails falls back to that day's labor_cache rows.
+  const weekLabor = await loadWeekLabor(supabase, location_id, weekDates, laborRows);
+  const totalLaborHours = weekLabor.hours;
+  const totalLaborCost = weekLabor.cost;
   const laborPercent = totalSales > 0 ? (totalLaborCost / totalSales * 100) : 0;
   const laborGoal = locationSettings != null ? Number(locationSettings) : 25; // labor_goal_pct (store-goal Weekly Template)
   const laborGoalDollars = totalSales * (laborGoal / 100);
@@ -1282,13 +1290,8 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
   }
 
   // ---- Per-day labor data ----
-  const dailyLaborMap: Record<string, { hours: number; cost: number }> = {};
-  for (const l of (laborRows || [])) {
-    const ld = l.labor_date;
-    if (!dailyLaborMap[ld]) dailyLaborMap[ld] = { hours: 0, cost: 0 };
-    dailyLaborMap[ld].hours += l.labor_hours || 0;
-    dailyLaborMap[ld].cost += l.labor_cost || 0;
-  }
+  // Per-day labor from the same _store_labor reads as the weekly total above.
+  const dailyLaborMap: Record<string, { hours: number; cost: number }> = weekLabor.byDate;
 
   // ---- Recipients ----
   const { data: locationUsers } = await supabase.from("user_locations").select("user_id").eq("location_id", location_id);
