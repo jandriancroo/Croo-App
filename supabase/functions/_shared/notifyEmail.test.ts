@@ -257,3 +257,17 @@ Deno.test('email link fixes: shift offer email opens Messages, like the shift-of
   assertEquals((await support.run()).emailed, 1);
   assert(support.rows.email_queue[0].html.includes(`https://croohq.com/settings?support_ticket=${REF}`));
 });
+
+Deno.test('announcement email for a branded store uses the brand logo', async () => {
+  const f = fixture();
+  f.rows.locations[0].brand_id = 'brand1';
+  f.rows.locations[0].organization_id = 'org1';
+  f.rows.organizations = [{ id: 'org1', name: 'Playa Bowls', brand_name: 'Playa Bowls', brand_id: 'brand1', logo_url: null }];
+  f.rows.brands = [{ id: 'brand1', name: 'Playa Bowls', logo_url: 'https://example.com/playa-logo.png' }];
+  f.rows.announcement_posts[0].subject = 'Holiday Schedule Update';
+  f.rows.announcement_posts[0].body = 'Hi team.';
+  assertEquals((await f.run()).emailed, 1);
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('https://example.com/playa-logo.png'));
+  assert(!html.includes('class="croo-fallback-logo"'));
+});

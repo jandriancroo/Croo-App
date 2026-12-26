@@ -71,3 +71,13 @@ Deno.test('title wraps only between words, never mid-word', () => {
   assert(!title.includes('overflow-wrap:anywhere'));
   assert(title.includes('overflow-wrap:break-word'));
 });
+
+Deno.test('fallback CrooHQ wordmark is wide; brand logo stays square', () => {
+  const fallback = renderEmailHeader({ title: 'Announcements', location: 'Georgetown' });
+  assert(fallback.includes('croo-fallback-logo'));
+  assert(fallback.includes('width="96"'));
+  assert(!fallback.includes('width="48" height="48"'));
+  const brand = renderEmailHeader({ title: 'Daily Pulse', logoUrl: 'https://example.com/brand.png', alt: 'Playa Bowls', location: 'Georgetown' });
+  assert(!brand.includes('croo-fallback-logo'));
+  assert(brand.includes('width="48" height="48"'));
+});

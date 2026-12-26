@@ -120,13 +120,17 @@ export function renderEmailHeader(opts: {
   background?: string;
 }): string {
   const logo = safeHttpsUrl(opts.logoUrl) || CROO_EMAIL_LOGO;
+  // The CrooHQ fallback is a wide wordmark. A 48px square shrinks it until it is hard to read.
+  const logoImg = logo === CROO_EMAIL_LOGO
+    ? `<img class="croo-fallback-logo" src="${escapeEmailHtml(logo)}" alt="${escapeEmailHtml(opts.alt || "CrooHQ")}" width="96" style="display:block;width:96px;max-width:100%;height:auto;"/>`
+    : `<img src="${escapeEmailHtml(logo)}" alt="${escapeEmailHtml(opts.alt || "Logo")}" width="48" height="48" style="display:block;width:48px;height:48px;max-width:100%;border-radius:10px;object-fit:contain;"/>`;
   const bg = /^#[0-9a-fA-F]{3,8}$/.test(opts.background || "") ? opts.background : HEADER_BG;
   const rightLabel = String(opts.location ?? opts.line1 ?? "").trim();
   const right = rightLabel
     ? `<p style="color:#fff;font-size:14px;line-height:19px;font-weight:600;margin:0;text-align:right;font-family:${HEADER_FONT};overflow-wrap:break-word;word-break:normal;">${escapeEmailHtml(rightLabel)}</p>`
     : "";
   return `<tr><td class="croo-header" style="background-color:${bg};border-radius:16px 16px 0 0;padding:22px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;border-collapse:collapse;"><tr>
-<td class="croo-side" width="27%" align="left" style="width:27%;vertical-align:middle;text-align:left;"><img src="${escapeEmailHtml(logo)}" alt="${escapeEmailHtml(opts.alt || "Logo")}" width="48" height="48" style="display:block;width:48px;height:48px;max-width:100%;border-radius:10px;object-fit:contain;"/></td>
+<td class="croo-side" width="27%" align="left" style="width:27%;vertical-align:middle;text-align:left;">${logoImg}</td>
 <td class="croo-middle" width="46%" align="center" style="width:46%;vertical-align:middle;text-align:center;padding:0 4px;"><h1 class="croo-email-title" style="color:#fff;font-size:24px;line-height:30px;font-weight:700;margin:0;letter-spacing:0.3px;text-align:center;font-family:${HEADER_FONT};overflow-wrap:break-word;word-break:normal;">${escapeEmailHtml(opts.title)}</h1></td>
 <td class="croo-side" width="27%" align="right" style="width:27%;vertical-align:middle;text-align:right;">${right}</td>
 </tr></table></td></tr>`;
@@ -166,8 +170,10 @@ img{border:0;}
 .croo-email-title{font-size:17px !important;line-height:22px !important;}
 .croo-side p{font-size:12px !important;line-height:16px !important;}
 .croo-side img{width:44px !important;height:44px !important;}
+.croo-side img.croo-fallback-logo{width:88px !important;height:auto !important;}
 }
 @media only screen and (max-width:360px){
+.croo-side img.croo-fallback-logo{width:72px !important;height:auto !important;}
 .croo-header{padding:16px 12px !important;}
 .croo-content{padding:20px 14px !important;}
 .croo-email-title{font-size:15px !important;line-height:20px !important;}
