@@ -125,7 +125,7 @@ Deno.test("assigns: bcrypt hash in pin_pending, readable copy in pin_pending_pla
   assertEquals(out.status, "assigned");
   if (out.status === "assigned") {
     assertEquals(out.pin, "640287"); // skipped OTHER's readable PIN, INACTIVE's hash-only PIN, and a weak PIN
-    assertEquals(out.scope, "stores");
+    assertEquals(out.scope, "database");
   }
   const me = db.profiles.find((p) => p.id === NEW)!;
   assert(typeof me.pin_pending === "string" && me.pin_pending.startsWith("$2a$10$"));
@@ -138,13 +138,65 @@ Deno.test("assigns: bcrypt hash in pin_pending, readable copy in pin_pending_pla
   assert(bcrypt.compareSync(db.writes[0].patch.pin_pending_plaintext, db.writes[0].patch.pin_pending));
 });
 
-Deno.test("store scope: a PIN used only at another store is allowed", async () => {
-  const db = baseDb();
-  const out = await assignNewUserSixDigitPin(mockAdmin(db), { userId: NEW, actorId: INVITER, generate: () => "260481" });
+Deno.test("DB-wide: a collision with an ACTIVE user at ANOTHER store triggers retry", async () => {
+  const db = baseDb(); // ELSEWHERE (active, readable copy "260481") is only at STORE_B; NEW is at STORE_A
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), {
+    userId: NEW, actorId: INVITER, generate: sequence(["260481", "371950"]),
+  });
   assertEquals(out.status, "assigned");
+  if (out.status === "assigned") { assertEquals(out.pin, "371950"); assertEquals(out.attempts, 2); }
 });
 
-Deno.test("no store yet: checks database-wide", async () => {
+Deno.test("DB-wide: a collision with an INACTIVE user at the same store triggers retry (hash-only)", async () => {
+  const db = baseDb(); // INACTIVE (is_active false, hash-only "735190") is at STORE_A with NEW
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), {
+    userId: NEW, actorId: INVITER, generate: sequence(["735190", "371950"]),
+  });
+  assertEquals(out.status, "assigned");
+  if (out.status === "assigned") assertEquals(out.pin, "371950");
+});
+
+Deno.test("DB-wide: a collision with an INACTIVE user at a DIFFERENT store triggers retry", async () => {
+  const db = baseDb();
+  db.profiles.push({ id: "aaaaaaaa-0000-4000-8000-000000000005", pin_pending: hashSixDigitPin("593028"), pin_pending_plaintext: "593028", deleted_at: null, is_active: false });
+  db.user_locations.push({ user_id: "aaaaaaaa-0000-4000-8000-000000000005", location_id: STORE_B });
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), {
+    userId: NEW, actorId: INVITER, generate: sequence(["593028", "371950"]),
+  });
+  assertEquals(out.status, "assigned");
+  if (out.status === "assigned") assertEquals(out.pin, "371950");
+});
+
+Deno.test("DB-wide: a collision with a hash-only row (pin_pending_plaintext IS NULL) at another store triggers retry", async () => {
+  const db = baseDb();
+  db.profiles.push({ id: "aaaaaaaa-0000-4000-8000-000000000006", pin_pending: hashSixDigitPin("814620"), pin_pending_plaintext: null, deleted_at: null, is_active: true });
+  db.user_locations.push({ user_id: "aaaaaaaa-0000-4000-8000-000000000006", location_id: STORE_B });
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), {
+    userId: NEW, actorId: INVITER, generate: sequence(["814620", "371950"]),
+  });
+  assertEquals(out.status, "assigned");
+  if (out.status === "assigned") assertEquals(out.pin, "371950");
+});
+
+Deno.test("DB-wide: a holder with no store assignment still counts", async () => {
+  const db = baseDb();
+  db.profiles.push({ id: "aaaaaaaa-0000-4000-8000-000000000007", pin_pending: hashSixDigitPin("460273"), pin_pending_plaintext: "460273", deleted_at: null, is_active: true });
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), {
+    userId: NEW, actorId: INVITER, generate: sequence(["460273", "371950"]),
+  });
+  assertEquals(out.status, "assigned");
+  if (out.status === "assigned") assertEquals(out.pin, "371950");
+});
+
+Deno.test("DB-wide: a DELETED person's PIN is not counted (same as pin6_is_taken)", async () => {
+  const db = baseDb();
+  db.profiles.push({ id: "aaaaaaaa-0000-4000-8000-000000000008", pin_pending: hashSixDigitPin("460273"), pin_pending_plaintext: "460273", deleted_at: "2026-12-01T00:00:00Z", is_active: false });
+  const out = await assignNewUserSixDigitPin(mockAdmin(db), { userId: NEW, actorId: INVITER, generate: () => "460273" });
+  assertEquals(out.status, "assigned");
+  if (out.status === "assigned") assertEquals(out.pin, "460273");
+});
+
+Deno.test("no store yet: still checks database-wide", async () => {
   const db = baseDb();
   db.user_locations = db.user_locations.filter((r) => r.user_id !== NEW);
   const out = await assignNewUserSixDigitPin(mockAdmin(db), {
@@ -193,7 +245,11 @@ Deno.test("skips punch-device accounts (metadata flag, device row, or no profile
 
 Deno.test("read error: fails without writing and without throwing", async () => {
   const db = baseDb();
-  const out = await assignNewUserSixDigitPin(mockAdmin(db, "user_locations"), { userId: NEW, actorId: INVITER });
+  const admin = mockAdmin(db);
+  const origFrom = admin.from;
+  let profileReads = 0;
+  admin.from = (t: any) => (t === "profiles" && ++profileReads > 1 ? mockAdmin(db, "profiles").from(t) : origFrom(t));
+  const out = await assignNewUserSixDigitPin(admin, { userId: NEW, actorId: INVITER });
   assertEquals(out, { status: "failed", reason: "read_error" });
   assertEquals(db.writes.length, 0);
 });

@@ -8,8 +8,9 @@
 // pin_pending_plaintext = the PIN (same as admin_save_six_digit_pin), pin_pending_set_at, pin_pending_set_by.
 // Generation matches admin_generate_six_digit_pin (0135): crypto random 6 digits, zero-padded,
 // must pass validate_6_digit_pin (same 17-item easy-guess list), up to 25 tries.
-// Uniqueness matches pin6_is_taken (0135): every non-deleted person (active AND inactive) at the
-// checked store(s); readable copies compare directly, hash-only rows compare with bcrypt.
+// Uniqueness matches pin6_is_taken (0135) database-wide, as admin_save_six_digit_pin calls it:
+// every non-deleted person (active AND inactive) across ALL stores; readable copies compare
+// directly, hash-only rows compare with bcrypt.
 // The PIN is never logged. Callers decide whether to show it once.
 
 import bcrypt from "npm:bcryptjs@2.4.3";
@@ -95,7 +96,7 @@ export function pickFreeSixDigitPin(
 }
 
 export type AssignOutcome =
-  | { status: "assigned"; pin: string; attempts: number; scope: "stores" | "database" }
+  | { status: "assigned"; pin: string; attempts: number; scope: "database" }
   | { status: "skipped"; reason: "no_profile" | "punch_device" | "already_set" | "deleted" | "raced" }
   | { status: "failed"; reason: "exhausted" | "read_error" | "write_error" };
 
@@ -149,38 +150,15 @@ export async function assignNewUserSixDigitPin(admin: any, input: AssignInput): 
     .limit(1);
   if (Array.isArray(dev) && dev.length > 0) return { status: "skipped", reason: "punch_device" };
 
-  // Stores the new user belongs to (written by handleInvite before this runs).
-  const locs = await readAll((a, b) =>
-    admin.from("user_locations").select("location_id").eq("user_id", userId).order("location_id").range(a, b));
-  if (locs.error) return { status: "failed", reason: "read_error" };
-  const locationIds = [...new Set(locs.rows.map((r: any) => r.location_id).filter(Boolean))] as string[];
-
-  // Non-deleted PIN holders (active and inactive, per the Dec 8 lifecycle rule).
-  // With stores: anyone at any of those stores. With no store yet: database-wide (stricter, safe).
-  let scopeIds: string[] | null = null;
-  if (locationIds.length > 0) {
-    const members = await readAll((a, b) =>
-      admin.from("user_locations").select("user_id").in("location_id", locationIds).order("user_id").range(a, b));
-    if (members.error) return { status: "failed", reason: "read_error" };
-    scopeIds = [...new Set(members.rows.map((r: any) => r.user_id).filter((id: any) => id && id !== userId))] as string[];
-  }
-
-  const holders: PinHolder[] = [];
-  if (scopeIds === null) {
-    const all = await readAll((a, b) =>
-      admin.from("profiles").select("id, pin_pending, pin_pending_plaintext")
-        .is("deleted_at", null).not("pin_pending", "is", null).neq("id", userId).order("id").range(a, b));
-    if (all.error) return { status: "failed", reason: "read_error" };
-    holders.push(...all.rows);
-  } else {
-    for (let i = 0; i < scopeIds.length; i += 200) {
-      const chunk = scopeIds.slice(i, i + 200);
-      const { data, error } = await admin.from("profiles").select("id, pin_pending, pin_pending_plaintext")
-        .is("deleted_at", null).not("pin_pending", "is", null).in("id", chunk);
-      if (error) return { status: "failed", reason: "read_error" };
-      holders.push(...(data ?? []));
-    }
-  }
+  // Database-wide uniqueness, same as pin6_is_taken(_pin, _exclude) with no store (0135), which
+  // admin_save_six_digit_pin uses: every non-deleted profile (active AND inactive) in every store,
+  // excluding the new user. Readable copies compare directly; hash-only rows compare with bcrypt.
+  const all = await readAll((a, b) =>
+    admin.from("profiles").select("id, pin_pending, pin_pending_plaintext")
+      .is("deleted_at", null).neq("id", userId).order("id").range(a, b));
+  if (all.error) return { status: "failed", reason: "read_error" };
+  const holders: PinHolder[] = all.rows.filter((r: any) =>
+    (r.pin_pending_plaintext !== null && r.pin_pending_plaintext !== undefined) || r.pin_pending);
 
   const picked = pickFreeSixDigitPin(holders, { maxAttempts: input.maxAttempts, generate: input.generate });
   if (!picked) return { status: "failed", reason: "exhausted" };
@@ -201,5 +179,5 @@ export async function assignNewUserSixDigitPin(admin: any, input: AssignInput): 
   if (uErr) return { status: "failed", reason: "write_error" };
   if (!Array.isArray(updated) || updated.length === 0) return { status: "skipped", reason: "raced" };
 
-  return { status: "assigned", pin: picked.pin, attempts: picked.attempts, scope: scopeIds === null ? "database" : "stores" };
+  return { status: "assigned", pin: picked.pin, attempts: picked.attempts, scope: "database" };
 }

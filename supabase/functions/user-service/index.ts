@@ -375,7 +375,8 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
   }
 
   // New users get a 6-digit punch PIN automatically (Jordan, Dec 25 2026). Runs after user_locations
-  // so the store(s) are known for the uniqueness check. Stores the bcrypt hash in pin_pending and the
+  // is written. Uniqueness is database-wide (all stores, active and inactive), like admin_save_six_digit_pin.
+  // Stores the bcrypt hash in pin_pending and the
   // readable copy in pin_pending_plaintext, same as admin_save_six_digit_pin. Never blocks the invite,
   // never emails the PIN, never logs it.
   let assignedPunchPin: string | null = null;
