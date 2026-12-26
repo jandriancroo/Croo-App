@@ -1058,6 +1058,13 @@
       "when": 1798316608846,
       "tag": "0150_0176_restore_staff_on_store_on",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1798319524321,
+      "tag": "0151_customer_review_notice_unified_template",
+      "breakpoints": true
     }
   ]
 }
