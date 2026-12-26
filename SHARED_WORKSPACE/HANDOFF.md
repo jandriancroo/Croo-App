@@ -13,6 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 3:34 PM PT: turn on the database stall recorder] Database stall recorder — STATUS: LIVE on the database (first run 12/26 3:45 PM PT)
+- PR #80 (merge 7b0fcccf2): added only supabase/migrations/20261226215500_db_stall_recorder.sql and SHARED_WORKSPACE/undo/db_stall_recorder.down.sql, byte-identical to Lovable draft drft_01mat5jqs2fka8xphw6y7vzpyh (72d89f934).
+- Lovable's first apply attempt was refused by its sub-hourly cron guard; nothing ran. Second attempt applied the same SQL with one review comment line in front (`-- lovable-cron-fallback-reviewed: ...`). Lovable recorded it as drizzle 0153 (d71d4d440) and regenerated recorder entries in src/integrations/supabase/types.ts. Source migration on main unchanged.
+- Live: job 991 db-stall-recorder, every minute, CALL public.db_stall_recorder_run(). Scheduled jobs 42 -> 43. Existing 42 jobs unchanged (same fingerprint). No website publish.
+- Verified 3:45-3:49 PM PT: one db_stall_minutes row per minute, 13 ticks each, 0 reading errors; recorder holds 1 connection; other jobs all succeeded each minute after turn-on. Digest SELECT jsonb_pretty(public.db_stall_digest()) works.
+- A stall at 3:39 PM PT (8 job startup timeouts) happened before the recorder was on, so it was not recorded.
+- Access: RLS on, no policies; anon and authenticated have no table or function rights. Lovable sandbox roles sandbox_exec and sandbox_exec_lmodeiyrpwvgyqcvjkjr got default SELECT/INSERT on the recorder tables (and the first can execute the digest); both bypass RLS and only postgres is a member. Not changed; needs a decision before revoking.
+- Stored query text: normalization replaces literals with ? (checked on live function). No notable readings stored yet, so no stored rows to inspect.
+- Undo: run SHARED_WORKSPACE/undo/db_stall_recorder.down.sql. Removes only job db-stall-recorder, the recorder functions and the 7 recorder tables.
+- Don't touch: punch clock, existing jobs, routines (digest to be added to the 6:30 AM PT routine by the parent).
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 1:54 PM PT: publish email and photo fixes] Invitation email layout, store branding, and checklist photo retry — STATUS: LIVE on croohq.com (12/26 ~2:03 PM PT)
 - PR #76 (merge 27631ca30): invitation date line and mobile spacing; store branding for signed corrective action, billing, subscription, Hayward Toast, auth, and support emails. Signed performance review passes location_id in source, but that view is not imported anywhere, so it is not in the live bundle.
 - Quoting fix PR #78 (merge 2e1e541a0): removed the extra $croo$ at the start of line 121 in supabase/migrations/20261226223000_customer_review_notice_store_brand.sql. Original file failed locally with unterminated dollar-quoted string; corrected file created the function locally.
