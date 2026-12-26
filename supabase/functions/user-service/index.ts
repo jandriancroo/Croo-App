@@ -426,7 +426,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
         subject: `Welcome to ${branding.displayName}${branding.locName ? ` - ${branding.locName}` : ''}!`,
         html: wrapEmail(`
           ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
-          <tr><td style="padding:28px 32px;">
+          <tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">
             ${renderEmailDateLine(inviteDate)}
             <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
             <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullName)}!</p>
@@ -567,7 +567,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
       subject: `Your CrooHQ Invite - ${branding.displayName}`,
       html: wrapEmail(`
         ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
-        <tr><td style="padding:28px 32px;">
+        <tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">
           ${renderEmailDateLine(resendDate)}
           <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullNameForEmail)}!</p>
           <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${escapeEmailHtml(branding.displayName)}</strong>. Click below to set your password and get started.</p>

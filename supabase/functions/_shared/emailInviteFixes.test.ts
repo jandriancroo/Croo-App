@@ -25,3 +25,14 @@ Deno.test('store date uses the store timezone and falls back when lookup fails',
   assert(fallback.includes('2026'));
   assert(renderEmailDateLine(ny).includes('croo-date'));
 });
+
+Deno.test('invitation body uses shared croo-content spacing so phones shrink the padding', async () => {
+  const src = await Deno.readTextFile(new URL('../user-service/index.ts', import.meta.url));
+  const blocks = src.split('html: wrapEmail(`').slice(1);
+  assertEquals(blocks.length, 2);
+  for (const block of blocks) {
+    assert(block.includes('class="croo-content"'));
+    assert(block.includes('padding:30px 32px'));
+    assert(!block.includes('<td style="padding:28px 32px;">'));
+  }
+});
