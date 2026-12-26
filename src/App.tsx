@@ -33,6 +33,7 @@ import { KioskAutoRestore } from "@/components/KioskAutoRestore";
 import { TabletSessionShell } from "@/components/tablet/TabletSessionShell";
 import { TapSafetyNet } from "@/components/TapSafetyNet";
 import { ClientErrorLogger } from "@/components/ClientErrorLogger";
+import { PunchClockErrorBoundary } from "@/components/punchclock/PunchClockErrorBoundary";
 
 
 // Critical routes - loaded eagerly (auth flow)
@@ -267,7 +268,7 @@ const AppContent = () => {
         <Route path="/week-template/:id" element={<ProtectedRoute><WeekTemplateBuilder /></ProtectedRoute>} />
         <Route path="/availability" element={<ProtectedRoute><Availability /></ProtectedRoute>} />
         <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-        <Route path="/punch-clock" element={<PunchClock />} />
+        <Route path="/punch-clock" element={<PunchClockErrorBoundary><PunchClock /></PunchClockErrorBoundary>} />
         <Route path="/time-tracking" element={<ProtectedRoute><PayrollReview /></ProtectedRoute>} />
         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
         <Route path="/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />

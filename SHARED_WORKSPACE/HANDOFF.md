@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call: start punch clock React #300 crash guard] Punch clock crash guard boundary — STATUS: WORK IN PROGRESS on branch fix/punch-clock-crash-guard; NOT merged, NOT published
+- Commit 1: new `src/components/punchclock/PunchClockErrorBoundary.tsx` wraps only the `/punch-clock` route in `src/App.tsx`. On a render crash (incl. React #300) it saves a row for `client_debug_logs` (tag `punch_clock_render_crash`) with message, stack, `componentStack`, route, build, shell, location_id (pairing store, else `currentLocationId`, else null). Row is kept in localStorage first and sent once a signed-in session exists (table insert = authenticated only), including after the reload. Auto-reloads once per 30 s cooldown (`sessionStorage` `croo_punch_clock_crash_reload_ts`); inside the cooldown it shows a dark fallback with a big "Reload punch clock" button. Never a blank screen.
+- Commit 2: audit found one real conditional-hook bug: `ManagerDashboardOverlay.tsx` returned early when Team Tasks was open, skipping `useRef` + `useSwipe` below that return (React #300). Fix moves those two hooks above the early return; swipe-right callback is undefined while Team Tasks is open so the swipe re-attaches on Back.
+- Not changed: punch recording, PIN lookup, pairing, DB, edge functions.
+- Waiting for Jordan to name the ship before merge/Publish; Andy ping happens before that named ship.
+- Do NOT touch: punch clock punch recording / PIN lookup / pairing.
+
 ## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan: Joey six-hour meal waiver toggle, Palm Desert + Palm Springs only] Six-hour meal waiver override (flag only) — STATUS: committed on branch ryan/daily-pulse-labor-badges; NOT merged; migration 0172 NOT APPLIED
 - DB file (NOT APPLIED): `supabase/migrations/0172_six_hour_meal_waiver_flag.sql` (same file in `drizzle/migrations/`), undo `SHARED_WORKSPACE/undo/0172_six_hour_meal_waiver_flag.down.sql`. New `labor_rules.six_hour_meal_waiver_flag boolean NOT NULL DEFAULT false`; set true only where location name matches Palm Desert or Palm Springs. No policy changes: stays under existing labor_rules policies; anon kiosk read unchanged.
 - Flags: `_shift_flags_with_rules` (body = 0005 plus two lines) skips `no_meal_break` when the flag is on and paid minutes are over 300 and up to 360 (over 5 h, up to 6 h). Past 6 h the flag stays. `meal_late`, 2nd meal and every other flag unchanged.
