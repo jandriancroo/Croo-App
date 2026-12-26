@@ -13,6 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved merge to main only] Email invitation layout and store branding fixes — STATUS: MERGED to main; NOT deployed, NOT published, migration NOT applied
+- Invitation emails in user-service now include the shared date line (store timezone from location_settings, Pacific fallback) and shared croo-content body spacing so padding shrinks on phones.
+- Demo generator /workspace/email-template/scripts/demo_user_service.ts extracted only the inner invitation HTML. Fixed generator: demo_user_service_fixed.ts wraps with wrapEmail. Original sent demos in /workspace/email-template/demos are unchanged. Corrected demos: /workspace/email-template/demos-fixed/.
+- Branding: signed corrective action and signed performance review now pass location_id. Billing activation and new subscription pass the store id. Hayward Toast failure uses the Hayward store brand. Auth emails and support ticket emails use the recipient or ticket owner's brand only when all of that person's stores share one brand; multiple brands stay CrooHQ. Lookup failures fall back to CrooHQ and do not block sending.
+- Customer review approval notice: migration supabase/migrations/20261226223000_customer_review_notice_store_brand.sql prepared, not applied. Uses the reviewed restaurant's brand when exactly one brand or store name matches. Recipient stays jordan@croohq.com. Undo: SHARED_WORKSPACE/undo/customer_review_notice_store_brand.down.sql.
+- Parked: intake questionnaire branding. No UI trigger, sent manually. Left unchanged.
+- Still CrooHQ: utility diagnostics (platform-wide), intake questionnaire (parked).
+- Equipment check and other notifyEmail alerts already resolve the store logo. Their earlier demos were generic because the demo fixture had no brand.
+- Do not deploy, publish, apply the migration, or send emails until Jordan says so.
+- Don't touch: checklist photo fix in progress, punch recording, blog PR #67.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 12:26 PM PT: unified email template] Unify CrooHQ email templates — STATUS: LIVE on croohq.com (12/26 ~1:15 PM PT)
 - One shared template in `supabase/functions/_shared/emailHeader.ts`: `renderEmailHeader` (brand logo left, title centered across the whole header, location right, all vertically centered; 27/46/27 columns; long locations wrap between words), `renderEmailDateLine` (date at top of body, divider below), `renderEmailFooter` (Powered by + CrooHQ logo, "© 2026 Croo of Six LLC. All rights reserved."), `wrapEmail` (beige page, rounded white card, phone styles). No logo → CrooHQ logo; no location → right cell stays empty so the title stays centered.
 - Converted: notifyEmail alerts (announcements now include the full stored announcement body, escaped, plus the existing link), Daily Pulse, Weekly Pulse, support ticket + resolved, weekly schedule, auth emails, welcome/invite/resend invite (user-service + hiring-email-service), rejection, interview invite, new application (hiring-email-service + notify-new-application), new team member, hiring message, interview response, corrective action / waste / billing / subscription notices, report email, overdue checklist digest, availability insights, Hayward Toast check, intake questionnaire, in-app /email-preview page.
