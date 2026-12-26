@@ -1055,6 +1055,8 @@ export type Database = {
           at: string
           id: string
           location_id: string | null
+          restored_at: string | null
+          restored_by: string | null
           user_id: string
         }
         ComputedFields: never
@@ -1063,6 +1065,8 @@ export type Database = {
           at?: string
           id?: string
           location_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
           user_id: string
         }
         Update: {
@@ -1070,6 +1074,8 @@ export type Database = {
           at?: string
           id?: string
           location_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
           user_id?: string
         }
         Relationships: []
@@ -18498,6 +18504,10 @@ export type Database = {
         Args: { _actor: string; _location_ids: string[] }
         Returns: number
       }
+      _auto_reactivate_restored_staff: {
+        Args: { _actor: string; _location_ids: string[] }
+        Returns: number
+      }
       _can_access_profile_gender: {
         Args: { _caller: string; _target: string }
         Returns: boolean
@@ -19016,6 +19026,10 @@ export type Database = {
           salary_id: string
           user_id: string
         }[]
+      }
+      _salary_start_bounds: {
+        Args: { _location_ids: string[]; _user_id: string }
+        Returns: Json
       }
       _salary_store_open: {
         Args: { _date: string; _location_id: string }
@@ -20839,6 +20853,10 @@ export type Database = {
       run_due_checklist_swaps: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      salary_start_bounds: {
+        Args: { _location_ids: string[]; _user_id: string }
+        Returns: Json
       }
       sales_pace_today: {
         Args: {
