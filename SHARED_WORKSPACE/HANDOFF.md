@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan on call: remove Team Tasks] Team Tasks removed from UI — STATUS: committed on branch ryan/remove-team-tasks (pushed); NOT merged, NOT published
+- `ManagerDashboardOverlay.tsx`: removed the Team Tasks button, `showTeamTasks` state, the Team Tasks early return and `TeamTasksView` render. `overlayRef` + `useSwipe` stay above every return; swipe right always calls `onClose`. Quick Tasks / checklists list in the overlay unchanged.
+- `CreateTemporaryTaskDialog.tsx` (Create Quick Task): removed only the Team tab; Standard, Alarm, QR stay, grid `grid-cols-4` -> `grid-cols-3`. A saved Team template now opens as Standard. Unused `Users` icon import removed.
+- `TemporaryTasksSection.tsx`: Duplicate on a historical Team task is refused with a toast, so no new Team task can be made that way.
+- Left alone: `TeamTasksView.tsx` (now unused), `EditTemporaryTaskDialog.tsx` (historical Team rows still open safely), DB tables/rows, punch recording / PIN / break logic, `/dashboard-preview` design mock (static "Manage Team Tasks" label, no action).
+- Tests: punchclock + tasks suites 12 files / 79 tests passed (overlay test now checks Team Tasks button gone + swipe-right close; new `CreateTemporaryTaskDialog.noTeam.test.tsx` 3 tests). tsc -p tsconfig.app.json clean; npm run build ok.
+- Waiting for Jordan to name the ship before merge/Publish.
+- Do NOT touch: punch clock punch recording / PIN lookup / pairing.
+
 ## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan on call: new users automatically get a 6-digit PIN at creation] New-user automatic 6-digit PIN — STATUS: BUILT on branch feat/new-user-6digit-pin (pushed); NOT merged, NOT deployed
 - Edge only, NO DB migration. New `supabase/functions/_shared/newUserSixDigitPin.ts`; `user-service` `handleInvite` (Users invite + hiring Hire applicant) calls it AFTER `user_locations` is written.
 - Generates a crypto-random 6-digit PIN like `admin_generate_six_digit_pin` (zero-padded, skips the `validate_6_digit_pin` easy-guess list, max 25 tries). Uniqueness (Jordan approved Dec 25, widened before merge): DB-wide like `pin6_is_taken` with no store, the check `admin_save_six_digit_pin` uses. Every non-deleted profile across ALL stores, active AND inactive, excluding the new user. Readable copies compare directly, hash-only rows compare with bcrypt (bcryptjs).

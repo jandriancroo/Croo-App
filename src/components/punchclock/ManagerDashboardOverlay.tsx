@@ -61,7 +61,6 @@ import { resolveProjection, ProjectionSource } from '@/hooks/useResolvedProjecti
 import { ProjectionIcon } from '@/components/ui/projection-tag';
 import type { AppRole } from '@/hooks/useUserRole';
 import { AlarmTaskOverlay } from './AlarmTaskOverlay';
-import { TeamTasksView } from './TeamTasksView';
 import { ThemeToggleIcons } from './ThemeToggleIcons';
 
 interface ManagerDashboardOverlayProps {
@@ -223,7 +222,6 @@ export function ManagerDashboardOverlay({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [customTime, setCustomTime] = useState('');
   const [selectedHour, setSelectedHour] = useState<SelectedHourInfo | null>(null);
-  const [showTeamTasks, setShowTeamTasks] = useState(false);
 
   // Build storage key for labor cuts persistence
   const laborCutsStorageKey = useMemo(() => 
@@ -1039,30 +1037,11 @@ export function ManagerDashboardOverlay({
   const hasAnyCuts = laborCuts.length > 0;
 
   // Swipe RIGHT on the dashboard to return to the punch clock.
-  // These hooks must stay ABOVE the Team Tasks early return below: when they sat under it,
-  // opening Team Tasks skipped them and React threw #300 ("Rendered fewer hooks than expected"),
-  // blanking the punch clock. While Team Tasks is open the swipe is off; changing the callback
-  // on Back makes useSwipe re-attach to the dashboard element that mounts again.
+  // These hooks used to sit below a Team Tasks early return, which skipped them and threw
+  // React #300 ("Rendered fewer hooks than expected"). Team Tasks is removed; keep them here,
+  // above every return, so the hook order stays constant.
   const overlayRef = useRef<HTMLDivElement>(null);
-  useSwipe(overlayRef, { onSwipeRight: showTeamTasks ? undefined : onClose });
-
-  if (showTeamTasks) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className={`fixed inset-0 z-[100] ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`}
-      >
-        <TeamTasksView
-          locationId={locationId}
-          timezone={timezone}
-          onBack={() => setShowTeamTasks(false)}
-          isDayMode={isDayMode}
-        />
-      </motion.div>
-    );
-  }
+  useSwipe(overlayRef, { onSwipeRight: onClose });
 
   return (
     <>
@@ -1458,14 +1437,6 @@ export function ManagerDashboardOverlay({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onPointerDown={(e) => { e.stopPropagation(); }}
-                      onClick={(e) => { e.stopPropagation(); setShowTeamTasks(true); }}
-                      className={`mt-3 w-full rounded-full min-h-11 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] transition-all ${isDayMode ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-white text-neutral-900 hover:bg-neutral-200'}`}
-                    >
-                      Team Tasks
-                    </button>
                   </div>
                 </div>
               </div>
