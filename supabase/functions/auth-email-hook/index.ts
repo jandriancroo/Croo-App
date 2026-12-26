@@ -1,4 +1,4 @@
-import { renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -42,9 +42,9 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
         html: wrapEmail(`
           ${getHeader('Reset Your Password')}
           <tr><td style="padding:28px 32px;">
-            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 20px;">We received a request to reset the password for your CrooHQ account (<strong>${email}</strong>).</p>
+            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 20px;">We received a request to reset the password for your CrooHQ account (<strong>${escapeEmailHtml(email)}</strong>).</p>
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to set a new password:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Reset Password</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Reset Password</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -57,7 +57,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
           ${getHeader('Sign In to CrooHQ')}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to sign in to your CrooHQ account:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Sign In</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Sign In</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 1 hour.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -70,8 +70,8 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
         html: wrapEmail(`
           ${getHeader('Confirm Your Email')}
           <tr><td style="padding:28px 32px;">
-            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Please confirm your email address (<strong>${email}</strong>) to complete your CrooHQ account setup:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email</a></div>
+            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Please confirm your email address (<strong>${escapeEmailHtml(email)}</strong>) to complete your CrooHQ account setup:</p>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -84,7 +84,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
           ${getHeader('You\'re Invited!')}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You've been invited to join CrooHQ. Click the button below to accept the invitation and set up your account:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Accept Invitation</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Accept Invitation</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -97,7 +97,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
           ${getHeader('Confirm Email Change')}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You requested to change your email address. Click below to confirm:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email Change</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email Change</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">If you didn't request this, you can safely ignore this email.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -111,7 +111,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
           ${getHeader('Action Required')}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to continue:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Continue</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Continue</a></div>
           </td></tr>
           ${getEmailFooter()}`),
       };

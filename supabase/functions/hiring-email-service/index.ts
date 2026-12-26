@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
 import { loadInterview, buildIcs, calendarButtonsHtml, interviewJoinUrl } from "../_shared/interviewCalendar.ts";
-import { renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { applicantFullName, fillHiringTokens } from "../_shared/hiringNames.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
@@ -366,13 +366,13 @@ async function sendInviteEmail(payload: any): Promise<Response> {
       ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: logo.logoUrl, alt: logo.alt, location: locName || displayName })}
       <tr><td style="padding:28px 32px;">
         <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
-        <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
-        <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;"><strong>Congratulations!</strong> You've been invited to join <strong style="color:${primaryColor};">${displayName}</strong>${locName ? ` at the <strong>${locName}</strong> location` : ''}.</p>
+        <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullName)}!</p>
+        <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;"><strong>Congratulations!</strong> You've been invited to join <strong style="color:${primaryColor};">${escapeEmailHtml(displayName)}</strong>${locName ? ` at the <strong>${escapeEmailHtml(locName)}</strong> location` : ''}.</p>
         <div style="background:#fafaf8;border-radius:16px;padding:24px;margin-bottom:24px;">
           <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Next Steps</p>
           <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">Click the button below to set your password and get started. Once you're in, your manager will add you to the schedule.</p>
         </div>
-        <div style="text-align:center;margin:28px 0;"><a href="${resetLink}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
+        <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(resetLink)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
         <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
       </td></tr>
       ${getEmailFooter()}`),
@@ -414,9 +414,9 @@ async function resendInviteEmail(payload: any): Promise<Response> {
     html: wrapEmail(`
       ${renderEmailHeader({ title: "Set Your Password", logoUrl: logo.logoUrl, alt: logo.alt, location: locName || displayName })}
       <tr><td style="padding:28px 32px;">
-        <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
-        <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${displayName}</strong>. Click below to set your password and get started.</p>
-        <div style="text-align:center;margin:28px 0;"><a href="${resetLink}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
+        <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullName)}!</p>
+        <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${escapeEmailHtml(displayName)}</strong>. Click below to set your password and get started.</p>
+        <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(resetLink)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
         <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
       </td></tr>
       ${getEmailFooter()}`),
@@ -460,7 +460,7 @@ async function sendRejectionEmail(payload: any): Promise<Response> {
 
   const tokens = { name: applicantFullName(app.full_name), organization: orgName };
   const subject = fillHiringTokens(template.subject, tokens);
-  const body = fillHiringTokens(template.body, tokens).replace(/\n/g, "<br>");
+  const body = escapeEmailHtml(fillHiringTokens(template.body, tokens)).replace(/\n/g, "<br>");
 
 
   await queueEmail({
@@ -544,7 +544,7 @@ async function sendInterviewInvite(payload: any): Promise<Response> {
     ? `<p style="color:#666;font-size:14px;margin:0 0 12px;">Virtual interview</p><a href="${escH(meetingUrl)}" style="display:inline-block;background:${primaryColor};color:#fff;text-decoration:none;padding:10px 22px;border-radius:10px;font-weight:600;font-size:14px;">Join meeting</a><p style="color:#888;font-size:12px;margin:10px 0 0;word-break:break-all;">${escH(meetingUrl)}</p>`
     : modality === 'phone'
       ? `<p style="color:#666;font-size:14px;margin:0;">Phone interview — a manager will reach out by phone.</p>`
-      : `<p style="color:#666;font-size:14px;margin:0;">${locationName}</p>${locationAddress ? `<p style="color:#888;font-size:13px;margin:4px 0 0;">${locationAddress}</p>` : ''}`;
+      : `<p style="color:#666;font-size:14px;margin:0;">${escapeEmailHtml(locationName)}</p>${locationAddress ? `<p style="color:#888;font-size:13px;margin:4px 0 0;">${escapeEmailHtml(locationAddress)}</p>` : ''}`;
 
   await queueEmail({
     from: "CrooHQ Hiring <hiring@croohq.email>",
@@ -554,7 +554,7 @@ async function sendInterviewInvite(payload: any): Promise<Response> {
       ${renderEmailHeader({ title: "Interview Invitation", logoUrl: logo.logoUrl, alt: logo.alt, location: locationName || orgName })}
       <tr><td style="padding:28px 32px;">
         <p style="color:${textColor};font-size:15px;margin:0 0 20px;">Hi ${escH(applicantName)},</p>
-        <p style="color:${textColor};font-size:15px;margin:0 0 24px;"><strong>${scheduledByName}</strong> would like to invite you for an interview at <strong>${orgName}</strong>.</p>
+        <p style="color:${textColor};font-size:15px;margin:0 0 24px;"><strong>${escapeEmailHtml(scheduledByName)}</strong> would like to invite you for an interview at <strong>${escapeEmailHtml(orgName)}</strong>.</p>
         <div style="background:#fafaf8;border-radius:16px;padding:24px;margin:0 0 24px;text-align:center;">
           <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Interview Details</p>
           <p style="color:${textColor};font-size:20px;font-weight:700;margin:0 0 4px;">${formattedDate}</p>
@@ -563,8 +563,8 @@ async function sendInterviewInvite(payload: any): Promise<Response> {
         </div>
         ${calButtons}
         <div style="text-align:center;margin:24px 0;">
-          <a href="${chatUrl}?action=accept" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Accept Interview</a>
-          <div style="margin-top:14px;"><a href="${chatUrl}?action=reschedule" style="color:#999;font-size:13px;text-decoration:underline;">Schedule another time</a></div>
+          <a href="${escapeEmailHtml(chatUrl)}?action=accept" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Accept Interview</a>
+          <div style="margin-top:14px;"><a href="${escapeEmailHtml(chatUrl)}?action=reschedule" style="color:#999;font-size:13px;text-decoration:underline;">Schedule another time</a></div>
         </div>
       </td></tr>
       ${getEmailFooter()}`),
@@ -675,7 +675,7 @@ async function notifyNewApplication(payload: any): Promise<Response> {
   }
 
   const reviewUrl = "https://croohq.com/hiring";
-  const emailHtml = wrapEmail(`${renderEmailHeader({ title: "New Job Application", logoUrl: logo.logoUrl, alt: logo.alt, location: locationId ? locationName : orgDisplayName })}<tr><td style="padding:30px 40px;"><h2 style="color:${textColor};font-size:18px;font-weight:600;margin:0 0 20px;">Applicant Details</h2><div style="background:${backgroundColor};border-radius:10px;padding:20px;margin-bottom:24px;"><table style="width:100%;"><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${applicantName}</strong></td></tr><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><a href="mailto:${applicantEmail}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantEmail}</a></td></tr>${applicantPhone ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Phone</span><br/><a href="tel:${applicantPhone}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantPhone}</a></td></tr>` : ''}<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Position</span><br/><strong style="color:${textColor};font-size:14px;">${templateName}</strong></td></tr><tr><td style="padding:8px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${locationName}</strong></td></tr></table></div>${getCTAButton(reviewUrl, "Review Application")}</td></tr>${getEmailFooter()}`);
+  const emailHtml = wrapEmail(`${renderEmailHeader({ title: "New Job Application", logoUrl: logo.logoUrl, alt: logo.alt, location: locationId ? locationName : orgDisplayName })}<tr><td style="padding:30px 40px;"><h2 style="color:${textColor};font-size:18px;font-weight:600;margin:0 0 20px;">Applicant Details</h2><div style="background:${backgroundColor};border-radius:10px;padding:20px;margin-bottom:24px;"><table style="width:100%;"><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${escapeEmailHtml(applicantName)}</strong></td></tr><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><a href="mailto:${escapeEmailHtml(applicantEmail)}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${escapeEmailHtml(applicantEmail)}</a></td></tr>${applicantPhone ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Phone</span><br/><a href="tel:${escapeEmailHtml(applicantPhone)}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${escapeEmailHtml(applicantPhone)}</a></td></tr>` : ''}<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Position</span><br/><strong style="color:${textColor};font-size:14px;">${escapeEmailHtml(templateName)}</strong></td></tr><tr><td style="padding:8px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${escapeEmailHtml(locationName)}</strong></td></tr></table></div>${getCTAButton(reviewUrl, "Review Application")}</td></tr>${getEmailFooter()}`);
 
   const emailPromises = uniqueEmails.map(email => queueEmail({
     from: "CrooHQ Hiring <hiring@croohq.email>",
@@ -747,12 +747,12 @@ async function notifyEmployeeJoined(payload: any): Promise<Response> {
   const emailHtml = wrapEmail(`
     ${renderEmailHeader({ title: "New Team Member", logoUrl: logo.logoUrl, alt: logo.alt, line1: locationNames })}
     <tr><td style="padding:30px 40px;">
-      <p style="color:${textColor};font-size:15px;margin:0 0 20px;"><strong style="color:${primaryColor};">${employeeName}</strong> just logged in to Croo for the first time!</p>
+      <p style="color:${textColor};font-size:15px;margin:0 0 20px;"><strong style="color:${primaryColor};">${escapeEmailHtml(employeeName)}</strong> just logged in to Croo for the first time!</p>
       <div style="background:${backgroundColor};border-radius:10px;padding:20px;margin-bottom:24px;">
         <table style="width:100%;">
-          <tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${employeeName}</strong></td></tr>
-          ${profile.email ? `<tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><span style="color:${textColor};font-size:14px;">${profile.email}</span></td></tr>` : ''}
-          <tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${locationNames}</strong></td></tr>
+          <tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${escapeEmailHtml(employeeName)}</strong></td></tr>
+          ${profile.email ? `<tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><span style="color:${textColor};font-size:14px;">${escapeEmailHtml(profile.email)}</span></td></tr>` : ''}
+          <tr><td style="padding:6px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${escapeEmailHtml(locationNames)}</strong></td></tr>
         </table>
       </div>
       <p style="color:#666;font-size:13px;">They're ready to be added to schedules and assigned tasks.</p>

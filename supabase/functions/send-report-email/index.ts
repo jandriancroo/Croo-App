@@ -63,7 +63,7 @@ ${renderEmailHeader({ title: reportTitle || "Report", logoUrl: logo.logoUrl, alt
     <p style="font-size:15px;color:#0f1215;margin:0 0 18px;">Your CrooHQ report is ready.</p>
     ${author ? `<p style="font-size:13px;color:#666;margin:0 0 24px;">Prepared by ${escapeHtml(author)}</p>` : ""}
     <div style="text-align:center;margin:28px 0;">
-      <a href="${downloadUrl}" style="display:inline-block;background:#f58220;color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Download PDF</a>
+      <a href="${escapeHtml(downloadUrl)}" style="display:inline-block;background:#f58220;color:#fff;text-decoration:none;padding:14px 32px;border-radius:10px;font-weight:600;">Download PDF</a>
     </div>
     <p style="font-size:12px;color:#999;margin:24px 0 0;">Link expires in 14 days.</p>
   </td></tr>

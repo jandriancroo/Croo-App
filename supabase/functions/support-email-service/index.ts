@@ -1,5 +1,5 @@
 import { resolveGoal } from "../_shared/cubeMetrics.ts";
-import { renderEmailDateLine, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailDateLine, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 // @ts-nocheck
 import { aiFetchWithShadow } from "../_shared/ai-shadow.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
@@ -303,11 +303,11 @@ async function notifySupportTicket(payload: any): Promise<Response> {
               </td>
               <td style="vertical-align:top;width:33%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Category</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${categoryLabel}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(categoryLabel)}</p>
               </td>
               <td style="vertical-align:top;width:33%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${userName}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(userName)}</p>
               </td>
             </tr>
           </table>
@@ -315,7 +315,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
         <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Description</p>
         <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
-          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${ticket.description}</p>
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.description)}</p>
         </div>
        `;
       break;
@@ -334,7 +334,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
               </td>
               <td style="vertical-align:top;width:50%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${sender_name || userName}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(sender_name || userName)}</p>
               </td>
             </tr>
           </table>
@@ -342,7 +342,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
         <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Message</p>
         <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
-          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${message_content || "(no content)"}</p>
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(message_content || "(no content)")}</p>
         </div>
        `;
       break;
@@ -407,7 +407,7 @@ async function sendSupportResolution(payload: any): Promise<Response> {
       from: "CrooHQ Support <support@croohq.email>",
       to: [userEmail],
       subject: `Your support ticket ${ticketNumber} has been resolved`,
-      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved")}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${firstName}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${ticket.description}</p></div>${getCTAButton(`https://croohq.com/settings?support_ticket=${encodeURIComponent(ticket.id)}`, "Open Croo")}</td></tr>${getEmailFooter()}`),
+      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved")}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${escapeEmailHtml(firstName)}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${escapeEmailHtml(ticket.description)}</p></div>${getCTAButton(`https://croohq.com/settings?support_ticket=${encodeURIComponent(ticket.id)}`, "Open Croo")}</td></tr>${getEmailFooter()}`),
       source: 'support_resolution',
       dedupKey: `support_resolution_${ticketId}`,
     });
@@ -783,11 +783,11 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         ? `<span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span>`
         : `<span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#ef4444;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✗</span>`;
       const itemsColor = c.pct >= 100 ? '#22c55e' : '#ef4444';
-      const statusText = c.completed ? (c.completers.length > 0 ? c.completers.join(', ') : '') : '<span style="color:#ef4444;">Not Started</span>';
+      const statusText = c.completed ? (c.completers.length > 0 ? c.completers.map((n) => escapeEmailHtml(n)).join(', ') : '') : '<span style="color:#ef4444;">Not Started</span>';
       const border = i < checklistRows.length - 1 ? 'border-bottom:1px solid #e8e5df;' : '';
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;">${statusIcon}</td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${c.title}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(c.title)}</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${itemsColor};font-weight:600;">${c.itemsCompleted}/${c.itemsTotal}</span></td>
         <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${timeStr ? `${statusText ? statusText.replace(/<[^>]*>/g, '') + ' · ' : ''}${timeStr}` : statusText}</span></td>
       </tr>`;
@@ -807,9 +807,9 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       const completedTime = c.completedAt ? formatTimePST(c.completedAt) : "";
       rows.push(`<tr style="border-bottom:1px solid #e8e5df;">
         <td style="padding:8px 12px;width:20px;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span></td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Safe Count — ${shiftVal}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Safe Count — ${escapeEmailHtml(shiftVal)}</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:#22c55e;font-weight:600;">Completed</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
     if (safeCounts.length === 0) {
@@ -834,7 +834,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         <td style="padding:8px 12px;width:20px;">${statusIcon}</td>
         <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Drawer Count</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${varianceColor};font-weight:600;">${varianceStr}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
     if (drawerCounts.length === 0) {
@@ -852,8 +852,8 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       rows.push(`<tr>
         <td style="padding:8px 12px;width:20px;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span></td>
         <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Bank Deposit</span></td>
-        <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${textColor};font-weight:600;">${amountField?.value || ""}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${textColor};font-weight:600;">${escapeEmailHtml(amountField?.value || "")}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
 
@@ -875,8 +875,8 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       const iconBg = categoryName.toLowerCase().includes('complaint') ? '#ef4444' : categoryName.toLowerCase().includes('equipment') ? '#f59e0b' : primaryColor;
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;vertical-align:top;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${iconBg};text-align:center;line-height:18px;color:#fff;font-size:10px;font-weight:700;">${icon}</span></td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${categoryName}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${authorName}${timeStr ? ` · ${timeStr}` : ""}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(categoryName)}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(authorName)}${timeStr ? ` · ${timeStr}` : ""}</span></td>
       </tr>`;
     }).join("")}
   </table>` : '';
@@ -933,7 +933,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         ${topItems.map((item, i) => `
         <tr style="border-bottom:1px solid #f0ebe1;">
           <td style="padding:6px 0;color:${primaryColor};font-weight:700;font-size:14px;width:24px;">${i + 1}</td>
-          <td style="padding:6px 0;color:${textColor};font-size:13px;">${item.name}</td>
+          <td style="padding:6px 0;color:${textColor};font-size:13px;">${escapeEmailHtml(item.name)}</td>
           <td style="padding:6px 0;color:#888;font-size:13px;text-align:center;width:50px;">${item.qty}</td>
           <td style="padding:6px 0;color:${textColor};font-size:13px;text-align:right;font-weight:600;width:70px;">$${item.sales.toLocaleString()}</td>
         </tr>`).join("")}
@@ -1460,7 +1460,7 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
       const border = i < weeklyChecklistData.length - 1 ? 'border-bottom:1px solid #e8e5df;' : '';
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;">${icon}</td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${c.title}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(c.title)}</span></td>
         <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:${statusColor};font-weight:600;">${c.daysCompleted}/${c.totalDays} days</span></td>
       </tr>`;
     }).join("")}

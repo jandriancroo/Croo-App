@@ -211,7 +211,7 @@ serve(async (req) => {
         ${renderEmailHeader({ title: response === "accept" ? "Interview Accepted" : response === "decline" ? "Interview Declined" : "Reschedule Requested", logoUrl: logo.logoUrl, alt: logo.alt, location: locName })}
         <tr><td style="padding:28px 32px;"><p style="color:${textColor};font-size:16px;margin:0 0 24px;line-height:1.5;"><strong>${esc(headline)}</strong></p>
         ${response === "reschedule" ? `<p style="color:#555;font-size:14px;margin:0 0 24px;">Open the chat to send a new time.</p>` : ""}
-        <div style="text-align:center;"><a href="${link}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:600;">Open hiring chat</a></div>${calButtons}</td></tr>
+        <div style="text-align:center;"><a href="${esc(link)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:600;">Open hiring chat</a></div>${calButtons}</td></tr>
         ${renderEmailFooter()}`);
 
       for (const p of active) {

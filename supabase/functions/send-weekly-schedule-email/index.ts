@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { requireCaller } from "../_shared/callerAuth.ts";
-import { renderEmailHeader, renderEmailDateLine, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailHeader, renderEmailDateLine, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { deliverableEmail, suppressedEmailSet } from '../_shared/emailRecipients.ts';
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -275,7 +275,7 @@ return async (req: Request) => {
          ${renderEmailHeader({ title: "Your Schedule", logoUrl: logo.logoUrl, alt: logo.alt, location: locationName })}
         <tr><td class="croo-content" style="padding:28px 32px;">
           ${renderEmailDateLine(weekLabel)}
-          <p style="color:${textColor};font-size:15px;margin:0 0 20px;">Hey ${firstName}! Your schedule for the week has been published.</p>
+          <p style="color:${textColor};font-size:15px;margin:0 0 20px;">Hey ${escapeEmailHtml(firstName)}! Your schedule for the week has been published.</p>
           <div style="background:#fafaf8;border-radius:16px;padding:16px;margin-bottom:20px;">
             <table style="width:100%;">${shiftRows}</table>
           </div>
