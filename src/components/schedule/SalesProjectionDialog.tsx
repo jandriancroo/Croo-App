@@ -15,6 +15,8 @@ import { canEditDailyGoal } from '@/lib/goalResolver';
 import { ProjectionTag } from '@/components/ui/projection-tag';
 import { projectionGoalValue, resolveProjection } from '@/hooks/useResolvedProjection';
 import { finishedSameWeekdayHistory } from '../../../supabase/functions/_shared/finishedSameWeekdayHistory';
+import { fetchStoreClosures } from '@/hooks/useStoreClosures';
+import { isDateClosed, NO_CLOSURES, type StoreClosures } from '@/lib/storeClosures';
 
 interface SalesProjectionDialogProps {
   open: boolean;
@@ -107,9 +109,19 @@ export function SalesProjectionDialog({
   // Same weekday, 4 most recent FULLY CLOSED days (strictly before store-local today,
   // and before the viewed day), plus the same weekday one year back (-364d).
   // todayStr is the store's local today from the caller (store timezone).
+  // Marked store closures (Jordan, Dec 25 2026) are skipped, same rule as the goal engine.
+  const [closures, setClosures] = useState<StoreClosures>(NO_CLOSURES);
+  useEffect(() => {
+    if (!open || !locationId) return;
+    let cancelled = false;
+    fetchStoreClosures(locationId)
+      .then(result => { if (!cancelled) setClosures({ oneOff: result.oneOff, holidayKeys: result.holidayKeys }); })
+      .catch(() => { if (!cancelled) setClosures(NO_CLOSURES); });
+    return () => { cancelled = true; };
+  }, [open, locationId]);
   const historyDates = useMemo(
-    () => finishedSameWeekdayHistory(dateStr, todayStr),
-    [dateStr, todayStr]
+    () => finishedSameWeekdayHistory(dateStr, todayStr, 4, date => isDateClosed(date, closures)),
+    [dateStr, todayStr, closures]
   );
   const lastYearDate = useMemo(() => fromBusinessDate(dateStr).minus({ days: 364 }).toFormat('yyyy-MM-dd'), [dateStr]);
 
@@ -118,8 +130,8 @@ export function SalesProjectionDialog({
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      const annotationStart = fromBusinessDate(historyDates[historyDates.length - 1]).minus({ days: 3 }).toFormat('yyyy-MM-dd');
-      const annotationEnd = fromBusinessDate(historyDates[0]).plus({ days: 3 }).toFormat('yyyy-MM-dd');
+      const annotationStart = fromBusinessDate(historyDates[historyDates.length - 1] ?? dateStr).minus({ days: 3 }).toFormat('yyyy-MM-dd');
+      const annotationEnd = fromBusinessDate(historyDates[0] ?? dateStr).plus({ days: 3 }).toFormat('yyyy-MM-dd');
       const annotationYears = Array.from(new Set([fromBusinessDate(annotationStart).year, fromBusinessDate(annotationEnd).year]));
       const [rowRes, histRes, holidayRes, eventRes] = await Promise.all([
         supabase

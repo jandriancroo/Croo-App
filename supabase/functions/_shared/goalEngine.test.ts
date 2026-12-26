@@ -53,7 +53,7 @@ Deno.test('daily goal never falls back to current actual sales', () => {
   assertEquals(result.todayProjected, 0);
 });
 
-Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure only fills null Living', async () => {
+Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure only fills missing/$0 goals', async () => {
   const rows = new Map<string, Record<string, unknown>>([
     ['2026-11-09', { sale_date: '2026-11-09', net_sales: 412, initial_projection: 0, living_projection: 999, override_projection: 700 }],
     ['2026-11-10', { sale_date: '2026-11-10', net_sales: 10, initial_projection: 555, living_projection: null }],
@@ -70,6 +70,16 @@ Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure on
       gte: (key: string, value: string) => { filters.push(row => String(row[key]) >= value); return query; },
       lt: (key: string, value: string) => { filters.push(row => String(row[key]) < value); return query; },
       is: (key: string, value: unknown) => { filters.push(row => (row[key] ?? null) === value); return query; },
+      or: (expr: string) => {
+        const parts = expr.split(',').map(part => part.split('.'));
+        filters.push(row => parts.some(([key, op, value]) => {
+          const current = row[key] ?? null;
+          if (op === 'is') return current === null;
+          if (op === 'lte') return current !== null && Number(current) <= Number(value);
+          return false;
+        }));
+        return query;
+      },
       upsert: (value: Record<string, unknown>, opts: { ignoreDuplicates?: boolean }) => { operation = 'upsert'; payload = value; ignore = opts.ignoreDuplicates === true; return query; },
       update: (value: Record<string, unknown>) => { operation = 'update'; payload = value; return query; },
       then: (resolve: (value: unknown) => unknown) => {
@@ -95,7 +105,8 @@ Deno.test('runner preserves actuals, overrides, and non-null Planning; ensure on
   await runGoalEngine(fake, 'store', { T: '2026-11-02', tz: 'America/Los_Angeles', source: 'ensure',
     writePlanning: false, onlyNullLiving: true, livingStart: '2026-11-09', horizonEnd: '2026-11-15' });
   assertEquals(rows.get('2026-11-09')?.living_projection, 999);
-  assertEquals(rows.get('2026-11-10')?.living_projection, 0);
+  // Safety net: a day with a non-zero Planning goal is not missing, so ensure leaves it alone.
+  assertEquals(rows.get('2026-11-10')?.living_projection, null);
   assertEquals(rows.get('2026-11-09')?.initial_projection, 0);
   assertEquals(rows.get('2026-11-10')?.initial_projection, 555);
   assertEquals(rows.get('2026-11-09')?.net_sales, 412);

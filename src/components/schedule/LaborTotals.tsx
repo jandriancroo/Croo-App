@@ -143,7 +143,7 @@ export function LaborTotals({
         
         // PHASE 1: Batch fetch from sales_cache (FAST - ~200ms)
         // Fetch both past actuals and future projections in parallel
-        const [pastResponse, futureResponse, todayCacheResponse] = await Promise.all([
+        const [pastResponse, futureResponse, todayCacheInitial] = await Promise.all([
           pastDates.length > 0 
             ? supabase.from('sales_cache').select('sale_date, net_sales').eq('location_id', currentLocation.id).in('sale_date', pastDates)
             : Promise.resolve({ data: null }),
@@ -161,8 +161,15 @@ export function LaborTotals({
         // Any future day still missing a projection is filled by the shared,
         // POS-neutral projection service (works for every brand and POS).
         let futureRows = futureResponse.data;
-        const missingProjection = futureDates.filter(dateStr => {
-          const row = (futureRows || []).find(r => r.sale_date === dateStr);
+        let todayCacheResponse: typeof todayCacheInitial = todayCacheInitial;
+        // Safety net: today counts too (current week), never past days.
+        const ensureDates = todayIndex !== null ? [todayPST, ...futureDates] : futureDates;
+        const ensureRows = () => [
+          ...(futureRows ?? []),
+          ...(todayIndex !== null && todayCacheResponse.data ? [todayCacheResponse.data] : []),
+        ];
+        const missingProjection = ensureDates.filter(dateStr => {
+          const row = ensureRows().find(r => r.sale_date === dateStr);
           if (!row) return true;
           return !resolveProjection({
             initial_projection: row.initial_projection,
@@ -173,7 +180,7 @@ export function LaborTotals({
         
         if (missingProjection.length > 0) {
           try {
-            await ensureFutureWeekLiving(currentLocation.id, format(weekDays[0], 'yyyy-MM-dd'), todayPST, futureRows ?? []);
+            await ensureFutureWeekLiving(currentLocation.id, format(weekDays[0], 'yyyy-MM-dd'), todayPST, ensureRows());
             {
               const { data: refreshed } = await supabase
                 .from('sales_cache')
@@ -182,6 +189,15 @@ export function LaborTotals({
                 .in('sale_date', futureDates);
               if (refreshed) futureRows = refreshed;
             }
+              if (todayIndex !== null) {
+                const { data: refreshedToday } = await supabase
+                  .from('sales_cache')
+                  .select('sale_date, net_sales, initial_projection, living_projection, override_projection')
+                  .eq('location_id', currentLocation.id)
+                  .eq('sale_date', todayPST)
+                  .maybeSingle();
+                if (refreshedToday) todayCacheResponse = { ...todayCacheResponse, data: refreshedToday };
+              }
           } catch (seedErr) {
             console.warn('[LaborTotals] shared week projection seed failed:', seedErr);
           }
@@ -351,7 +367,7 @@ export function LaborTotals({
         setTodayGoal({ date: dateStr, value: goal.value, source: goal.source });
       }
       let reloadCache = cacheData;
-      if (!isPast && !isTodayDate && !resolveProjection(reloadCache).value) {
+      if (!isPast && !resolveProjection(reloadCache).value) {
         await ensureFutureWeekLiving(currentLocation.id, format(weekDays[0], 'yyyy-MM-dd'), todayPST,
           [{ ...reloadCache, sale_date: dateStr }]);
         const { data: refreshed } = await supabase.from('sales_cache')

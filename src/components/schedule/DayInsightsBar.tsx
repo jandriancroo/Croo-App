@@ -167,13 +167,22 @@ export function DayInsightsBar({
 
         if (phase === 'today') {
           // Today: the daily goal / projection, never partial live sales (same as Week Insights).
-          apply(row);
+          // Safety net: a missing / $0 goal on today is filled by the goal engine (NULL/$0-only).
+          if (apply(row).source !== 'none') return;
+          await ensureFutureWeekLiving(locationId, weekStart, todayStr, [{ ...row, sale_date: dateStr }]);
+          const { data: seededToday } = await supabase
+            .from('sales_cache')
+            .select('net_sales, initial_projection, living_projection, override_projection')
+            .eq('location_id', locationId)
+            .eq('sale_date', dateStr)
+            .maybeSingle();
+          apply(seededToday);
           return;
         }
 
         // Future day: goal / projection; seed via the shared service only when missing.
         if (apply(row).source !== 'none') return;
-        // Only a future WEEK may request NULL-only Living from the goal engine.
+        // The current week or a future week may request the NULL/$0-only Living fill.
         await ensureFutureWeekLiving(locationId, weekStart, todayStr, [{ ...row, sale_date: dateStr }]);
         const { data: seeded } = await supabase
           .from('sales_cache')

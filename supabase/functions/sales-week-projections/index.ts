@@ -42,6 +42,6 @@ Deno.serve(async req => {
     return reply({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return reply({ success: false, error: message }, /future Monday|Invalid local date/.test(message) ? 400 : 500);
+    return reply({ success: false, error: message }, /Monday|Invalid local date/.test(message) ? 400 : 500);
   }
 });

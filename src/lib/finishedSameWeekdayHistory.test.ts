@@ -86,3 +86,18 @@ describe('finishedSameWeekdayHistory', () => {
     expect(() => finishedSameWeekdayHistory('12/16/2026', '2026-12-16')).toThrow();
   });
 });
+
+describe('finishedSameWeekdayHistory skips marked store closures (Jordan Dec 25)', () => {
+  it('reaches back past a closed Thursday to get 4 open Thursdays', () => {
+    const closed = (d: string) => d === '2026-12-10';
+    expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, closed))
+      .toEqual(['2026-12-17', '2026-12-03', '2026-11-26', '2026-11-19']);
+  });
+  it('still never counts today or future days', () => {
+    expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-16', 4, () => false))
+      .toEqual(['2026-12-10', '2026-12-03', '2026-11-26', '2026-11-19']);
+  });
+  it('returns fewer than 4 when the lookback is exhausted', () => {
+    expect(finishedSameWeekdayHistory('2026-12-24', '2026-12-18', 4, () => true)).toEqual([]);
+  });
+});

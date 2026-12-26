@@ -3,9 +3,15 @@ import { calculateDailyGoal, computeAndSavePace, getHolidayAwareComparison } fro
 import { getLocationTimezone, todayInTimezone, weekStartFor } from './weekProjections.ts';
 import { getActivePosSource } from './posSources.ts';
 import { finishedSameWeekdayHistory } from './finishedSameWeekdayHistory.ts';
+import { isDateClosed, isHolidayKey, type HolidayKey, type StoreClosures } from './storeClosures.ts';
 
 export interface SalesDay { sale_date: string; net_sales: number | null }
-export interface GoalHistory { windowStart: string; windowEnd: string; sales: Map<string, number>; today: string }
+export interface GoalHistory {
+  windowStart: string; windowEnd: string; sales: Map<string, number>; today: string;
+  // Store closures (Jordan, Dec 25 2026): marked full-day closed dates are skipped in the
+  // 4-week same-weekday history and never get a projection written.
+  closures?: StoreClosures;
+}
 export interface GoalRunOptions {
   T: string; tz: string; source: 'tick' | 'manual' | 'ensure'; writePlanning: boolean;
   planningWeekStart?: string; horizonEnd?: string;
@@ -41,7 +47,8 @@ export function defaultGoalHorizon(T: string): string {
 export function goalForDate(D: string, locationId: string, history: GoalHistory): number {
   // Jordan Dec 16 2026: average the 4 most recent FULLY CLOSED same weekdays
   // (strictly before store-local today and before D). Same helper as the popup.
-  const values = finishedSameWeekdayHistory(D, history.today)
+  const closed = closedPredicate(history.closures);
+  const values = finishedSameWeekdayHistory(D, history.today, 4, closed)
     .map(date => history.sales.get(date) ?? 0).filter(sales => sales > 0);
   const dowAverage = values.length ? values.reduce((sum, sales) => sum + sales, 0) / values.length : 0;
   const lyDate = addGoalDays(D, -364);
@@ -63,11 +70,50 @@ export function currentWeekAdjustment(T: string, rows: SalesDay[], goals: Map<st
 export function livingGoal(D: string, T: string, goal: number, adjustment: number): number {
   return Math.round(goal * (D >= T && D <= addGoalDays(weekStartFor(T), 6) ? adjustment : 1));
 }
+export function closedPredicate(closures: StoreClosures | null | undefined): ((date: string) => boolean) | undefined {
+  if (!closures || (closures.oneOff.length === 0 && closures.holidayKeys.length === 0)) return undefined;
+  return (date: string) => isDateClosed(date, closures);
+}
+
+function missingTable(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === '42P01' || error.code === 'PGRST205' || error.code === 'PGRST204') return true;
+  return /does not exist|could not find the table|schema cache/i.test(error.message ?? '');
+}
+
+/** One store's marked full-day closures (location_closures + location_holiday_closures). Missing tables = none. */
+export async function loadStoreClosures(supabase: any, locationId: string): Promise<StoreClosures> {
+  const [one, hol] = await Promise.all([
+    supabase.from('location_closures').select('closure_date, label').eq('location_id', locationId),
+    supabase.from('location_holiday_closures').select('holiday_key').eq('location_id', locationId),
+  ]);
+  for (const res of [one, hol]) {
+    if (res.error && !missingTable(res.error)) throw new Error(`Store closures: ${res.error.message}`);
+  }
+  return {
+    oneOff: one.error ? [] : ((one.data ?? []) as { closure_date: string; label: string | null }[])
+      .map(row => ({ closure_date: String(row.closure_date).slice(0, 10), label: row.label })),
+    holidayKeys: hol.error ? [] : ((hol.data ?? []) as { holiday_key: string }[]).map(row => row.holiday_key).filter(isHolidayKey) as HolidayKey[],
+  };
+}
+
+/** A stored projection counts as present only when it is a finite number above 0. */
+function positive(value: unknown): boolean {
+  return value != null && Number.isFinite(Number(value)) && Number(value) > 0;
+}
+/** Missing or $0 goal: override, living and planning are all null / <= 0. */
+export function goalMissing(row: Record<string, unknown> | null | undefined): boolean {
+  if (!row) return true;
+  return !positive(row.override_projection) && !positive(row.living_projection) && !positive(row.initial_projection);
+}
+
 export async function loadGoalHistory(supabase: any, locationId: string, T: string, targets: string[]): Promise<GoalHistory> {
   const window = goalHistoryWindow(T); // kept for the run log only
+  const closures = await loadStoreClosures(supabase, locationId);
+  const closed = closedPredicate(closures);
   const dates = new Set<string>();
   for (const target of targets) {
-    for (const day of finishedSameWeekdayHistory(target, T)) dates.add(day);
+    for (const day of finishedSameWeekdayHistory(target, T, 4, closed)) dates.add(day);
     const lyDate = addGoalDays(target, -364);
     dates.add(lyDate);
     const comparison = getHolidayAwareComparison(target, lyDate).comparisonDate;
@@ -82,7 +128,7 @@ export async function loadGoalHistory(supabase: any, locationId: string, T: stri
     if (error) throw new Error(`Goal history: ${error.message}`);
     for (const row of data ?? []) sales.set(row.sale_date, Number(row.net_sales) || 0);
   }
-  return { ...window, today: T, sales };
+  return { ...window, today: T, sales, closures };
 }
 
 export async function runGoalEngine(supabase: any, locationId: string, options: GoalRunOptions) {
@@ -116,7 +162,20 @@ export async function runGoalEngine(supabase: any, locationId: string, options: 
       .eq('location_id', locationId).gte('sale_date', weekStartFor(T)).lt('sale_date', T);
     if (readError) throw new Error(`Finished sales: ${readError.message}`);
     adjustment = currentWeekAdjustment(T, finished ?? [], goals);
+    const isClosedDay = (date: string) => closedPredicate(history.closures)?.(date) === true;
+    // ensure: read the stored goals once so only missing/$0 days are filled.
+    const stored = new Map<string, Record<string, unknown>>();
+    if (options.onlyNullLiving && livingDates.length) {
+      const { data: existing, error: existingError } = await supabase.from('sales_cache')
+        .select('sale_date, override_projection, living_projection, initial_projection')
+        .eq('location_id', locationId).in('sale_date', livingDates);
+      if (existingError) throw new Error(`Stored goals: ${existingError.message}`);
+      for (const row of existing ?? []) stored.set(row.sale_date, row);
+    }
     for (const date of livingDates) {
+      // Marked closed days never get a projection written or backfilled.
+      if (isClosedDay(date)) continue;
+      if (options.onlyNullLiving && !goalMissing(stored.get(date))) continue;
       const value = livingGoal(date, T, goals.get(date) ?? 0, adjustment);
       const row = { location_id: locationId, sale_date: date, pos_source: posSource, living_projection: value };
       if (options.onlyNullLiving) {
@@ -126,7 +185,9 @@ export async function runGoalEngine(supabase: any, locationId: string, options: 
         if (error) throw new Error(`Living insert: ${error.message}`);
         const { data: updated, error: updateError } = await supabase.from('sales_cache')
           .update({ living_projection: value }).eq('location_id', locationId).eq('sale_date', date)
-          .is('living_projection', null).select('sale_date');
+          .or('living_projection.is.null,living_projection.lte.0')
+          .or('override_projection.is.null,override_projection.lte.0')
+          .or('initial_projection.is.null,initial_projection.lte.0').select('sale_date');
         if (updateError) throw new Error(`Living fill: ${updateError.message}`);
         daysWritten += (inserted?.length ?? 0) + (updated?.length ?? 0);
       } else {
@@ -136,6 +197,7 @@ export async function runGoalEngine(supabase: any, locationId: string, options: 
       }
     }
     for (const date of planningDates) {
+      if (isClosedDay(date)) continue;
       const value = goals.get(date) ?? 0;
       const { data: inserted, error } = await supabase.from('sales_cache').upsert({
         location_id: locationId, sale_date: date, pos_source: posSource, initial_projection: value,
@@ -179,9 +241,11 @@ export async function ensureLivingWeek(supabase: any, locationId: string, weekSt
   localDate(weekStart);
   const tz = await getLocationTimezone(supabase, locationId);
   const T = todayInTimezone(tz);
-  if (weekStartFor(weekStart) !== weekStart || weekStart <= weekStartFor(T)) {
-    throw new Error('weekStart must be a future Monday');
+  // Safety net (Jordan, Dec 25 2026): the current week OR any future week.
+  if (weekStartFor(weekStart) !== weekStart || weekStart < weekStartFor(T)) {
+    throw new Error('weekStart must be the current or a future Monday');
   }
+  // runGoalEngine starts Living at max(livingStart, T): past days of the current week are never written.
   return runGoalEngine(supabase, locationId, {
     T, tz, source: 'ensure', writePlanning: false, onlyNullLiving: true,
     livingStart: weekStart, horizonEnd: addGoalDays(weekStart, 6),

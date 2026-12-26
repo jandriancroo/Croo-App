@@ -13,6 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan on call: sales projection safety net] Scheduling & Labor #6 Sales projection safety net — STATUS: BUILT on branch feat/sales-projection-safety-net (pushed); NOT merged, NOT deployed, NOT published
+- Store closures (Jordan Dec 25): closures = location_closures (one-off) + location_holiday_closures (ticked repeating holidays), per location, full-day only. src/lib/storeClosures.ts moved to supabase/functions/_shared/storeClosures.ts; src path re-exports it (one copy).
+- 4-week history: finishedSameWeekdayHistory takes optional isClosed; marked closed same-weekdays are skipped and it steps back to up to 4 open finished same-weekdays (52-week cap). Goal engine and SalesProjectionDialog popup both use it with the store's closures.
+- Writes: runGoalEngine (nightly tick, manual, ensure) never writes living_projection or initial_projection on a marked closed day. Existing values on closed days are left as they are.
+- Safety net: goal-engine ensure_living (and the sales-week-projections seed_week compat entry) now accepts the CURRENT week or a future week; past weeks refused. Fills only today..end of that week, only days where override, living and planning are all null/<=0, never past days, never closed days. ensure now also fills a stored living_projection of $0 when the day is otherwise missing (conditional update re-checks all three columns).
+- App: ensureFutureWeekLiving allows the current week, ignores past days and closed days (reads closures before calling), keeps the pending-request dedupe. LaborTotals checks today too on the current week and reloads today's row after a fill; DayInsightsBar fills a missing/$0 goal on today.
+- No SQL migration.
+- Tests: vitest goalEngineSafetyNet 9, ensureFutureWeekLiving, finishedSameWeekdayHistory 12; deno goalEngine 13. tsc --noEmit clean, build passes.
+- Deploy needed later: goal-engine and sales-week-projections edge functions (via Lovable), then Publish. Do after #5 ships.
+- Don't touch: punch clock.
+
 ## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan on call "Build it"] Direct shift offer (Pool or one person) — STATUS: BUILT on branch feat/direct-shift-offer (pushed); NOT merged, NOT published; migration 0174 NOT applied
 - Offer Up pop-up: Pool (preselected, today's insert, unchanged) or One person (store crew list from `loadAssignCandidates`, owner hidden, flags shown as warnings). One person calls RPC `offer_shift_direct`; only that person is pinged.
 - Locked rules (Jordan Dec 17): a direct offer is visible only to the recipient, the offerer, and manager+ at the store (client filter in `useOpenShiftOffers` + RLS). Recipient Deny pings the offerer only, never managers; managers still see the card in Chat as "{Name} passed" / "Declined by manager".

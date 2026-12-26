@@ -44,8 +44,9 @@ Deno.serve(async req => {
       }
       const tz = await getLocationTimezone(supabase, body.locationId);
       const T = todayInTimezone(tz);
-      if (weekStartFor(body.weekStart) !== body.weekStart || body.weekStart <= weekStartFor(T)) {
-        return reply({ error: 'weekStart must be a future Monday' }, 400);
+      // Safety net: the current week or any future week (past weeks are refused).
+      if (weekStartFor(body.weekStart) !== body.weekStart || body.weekStart < weekStartFor(T)) {
+        return reply({ error: 'weekStart must be the current or a future Monday' }, 400);
       }
       const result = await ensureLivingWeek(supabase, body.locationId, body.weekStart);
       return reply({ success: true, ...result });

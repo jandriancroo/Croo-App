@@ -37,8 +37,20 @@ export function calendarWeekday(date: string): number {
  *   store-local `today` AND strictly before `viewedDate`.
  * - Result = anchor, anchor-7, anchor-14, anchor-21.
  * When `viewedDate` is in the past this is exactly viewedDate minus 7/14/21/28.
+ *
+ * Store closures (Jordan, Dec 25 2026): pass `isClosed`; a marked closed
+ * same-weekday is skipped entirely (it neither counts as $0 nor takes one of the
+ * slots), and the walk steps back another week to find up to `count` OPEN
+ * finished same-weekdays. Without `isClosed` the result is unchanged.
+ * The walk stops after MAX_LOOKBACK_WEEKS so an always-closed store can't loop.
  */
-export function finishedSameWeekdayHistory(viewedDate: string, today: string, count = 4): string[] {
+export const MAX_LOOKBACK_WEEKS = 52;
+export function finishedSameWeekdayHistory(
+  viewedDate: string,
+  today: string,
+  count = 4,
+  isClosed?: (date: string) => boolean,
+): string[] {
   toUtc(viewedDate);
   toUtc(today);
   // Days must be strictly before both the viewed date and today.
@@ -46,5 +58,11 @@ export function finishedSameWeekdayHistory(viewedDate: string, today: string, co
   const viewedDow = calendarWeekday(viewedDate);
   let anchor = addCalendarDays(limit, -1);
   while (calendarWeekday(anchor) !== viewedDow) anchor = addCalendarDays(anchor, -1);
-  return Array.from({ length: count }, (_, i) => addCalendarDays(anchor, -7 * i));
+  if (!isClosed) return Array.from({ length: count }, (_, i) => addCalendarDays(anchor, -7 * i));
+  const out: string[] = [];
+  for (let i = 0; i < MAX_LOOKBACK_WEEKS && out.length < count; i++) {
+    const date = addCalendarDays(anchor, -7 * i);
+    if (!isClosed(date)) out.push(date);
+  }
+  return out;
 }
