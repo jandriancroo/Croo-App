@@ -1072,6 +1072,13 @@
       "when": 1798322426027,
       "tag": "0152_customer_review_notice_store_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1798328641411,
+      "tag": "0153_db_stall_recorder",
+      "breakpoints": true
     }
   ]
 }
