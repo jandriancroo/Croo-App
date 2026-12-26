@@ -24,7 +24,7 @@
 //     must never fail because notification failed.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
-import { escapeEmailHtml as escapeHtml, renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml as escapeHtml, renderEmailHeader, renderEmailFooter, resolveEmailLogo } from "../_shared/emailHeader.ts";
 import { applicantFullName } from "../_shared/hiringNames.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -59,7 +59,7 @@ function buildEmailHtml(args: {
   const locationName = escapeHtml(args.locationName);
 
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:640px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">
-${renderEmailHeader({ title: "New Application", logoUrl: args.logoUrl, alt: args.logoAlt, line1: args.orgName })}
+${renderEmailHeader({ title: "New Application", logoUrl: args.logoUrl, alt: args.logoAlt, location: args.locationName || args.orgName })}
 <tr><td style="padding:32px 40px;">
 <p style="color:${textColor};font-size:15px;margin:0 0 20px;line-height:1.6;"><strong>${applicantName}</strong> just applied.</p>
 <div style="background:${backgroundColor};border-radius:12px;padding:20px 24px;margin-bottom:26px;">
@@ -73,7 +73,7 @@ ${renderEmailHeader({ title: "New Application", logoUrl: args.logoUrl, alt: args
 </div>
 <p style="color:#999;font-size:12px;text-align:center;margin:0;line-height:1.6;">Contact details and the full application stay in CrooHQ — sign in to view them.</p>
 </td></tr>
-<tr><td style="background-color:${backgroundColor};padding:28px 40px;border-top:1px solid #e8e5df;text-align:center;"><span style="color:#3a5f7d;font-size:15px;">Powered by</span> <strong style="color:#1a1a1a;font-size:17px;letter-spacing:-0.5px;">croo</strong></td></tr>
+${renderEmailFooter()}
 </table></td></tr></table></body></html>`;
 }
 

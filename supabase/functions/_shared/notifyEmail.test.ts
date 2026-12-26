@@ -206,3 +206,33 @@ Deno.test('equipment_check: email on by default, subject + both readings from th
   g.input.notification_type='equipment_check';g.input.data={equipment_alert_id:REF};
   assertEquals((await g.run()).emailed,0);
 });
+
+Deno.test('announcement email carries the full stored announcement, escaped, with the existing link', async () => {
+  const f = fixture();
+  f.rows.announcement_posts[0].subject = 'Holiday <hours>';
+  f.rows.announcement_posts[0].body = 'Hi team,\nwe close at <3pm> & reopen Monday.';
+  f.rows.announcement_posts[0].created_at = '2026-12-24T18:00:00Z';
+  f.input.data.body = 'CLIENT_BODY';
+  await f.run();
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('Holiday &lt;hours&gt;'));
+  assert(html.includes('Hi team,<br>we close at &lt;3pm&gt; &amp; reopen Monday.'));
+  assert(!html.includes('CLIENT_BODY'));
+  assert(html.includes('/messages?post=' + REF));
+  assert(html.includes('View Announcement'));
+  assert(html.includes('Thursday, December 24, 2026'));
+  assert(html.includes('&copy; 2026 Croo of Six LLC. All rights reserved.'));
+  assert(html.includes('>Seeded Store<'));
+});
+
+Deno.test('non-announcement alerts use the unified template and keep their paragraph and link', async () => {
+  const f = fixture();
+  f.input.notification_type = 'schedule_updates';
+  f.input.data = { schedule_id: REF };
+  await f.run();
+  const html = f.rows.email_queue[0].html;
+  assert(html.includes('croo-header'));
+  assert(html.includes('Your schedule has an update.'));
+  assert(html.includes('https://croohq.com/schedule'));
+  assert(html.includes('Open CrooHQ'));
+});

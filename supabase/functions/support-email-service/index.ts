@@ -1,4 +1,5 @@
 import { resolveGoal } from "../_shared/cubeMetrics.ts";
+import { renderEmailDateLine, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 // @ts-nocheck
 import { aiFetchWithShadow } from "../_shared/ai-shadow.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
@@ -189,20 +190,21 @@ const WHITE_LOGO = "https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/p
 const TRANSPARENT_LOGO = "https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
-function getUnifiedHeader(title: string): string {
-  return `<tr><td style="background:${primaryColor};border-radius:16px 16px 0 0;padding:18px 16px;position:relative;"><div style="position:absolute;left:16px;top:50%;transform:translateY(-50%);"><div style="width:36px;height:36px;background:#fff;border-radius:8px;text-align:center;line-height:36px;"><img src="${WHITE_LOGO}" alt="CrooHQ" style="height:24px;vertical-align:middle;" /></div></div><h1 style="color:#fff;font-size:18px;font-weight:500;margin:0;font-family:${systemFontStack};letter-spacing:-0.2px;text-align:center;padding:8px 0;">${title}</h1></td></tr>`;
+function getUnifiedHeader(title: string, location?: string | null): string {
+  return renderEmailHeader({ title, location });
 }
 
 // Pulse-specific header with brand logo and location info
-function getPulseHeader(title: string, brandLogoUrl: string | null, locationName: string, storeNumber: string | null, dateInfo: string): string {
-  return `<tr><td style="background:${primaryColor};border-radius:16px 16px 0 0;padding:24px 24px 20px;"><table style="width:100%;border-collapse:collapse;"><tr><td style="vertical-align:middle;text-align:left;">${brandLogoUrl ? `<img src="${brandLogoUrl}" alt="Brand" style="height:40px;width:40px;border-radius:10px;object-fit:contain;background:#fff;" />` : `<div style="width:36px;height:36px;background:#fff;border-radius:8px;text-align:center;line-height:36px;"><img src="${WHITE_LOGO}" alt="CrooHQ" style="height:24px;vertical-align:middle;" /></div>`}</td><td style="vertical-align:middle;text-align:right;"><p style="color:#fff;font-size:13px;font-weight:600;margin:0;font-family:${systemFontStack};">${locationName}${storeNumber ? ` #${storeNumber}` : ''}</p><p style="color:rgba(255,255,255,0.65);font-size:12px;margin:2px 0 0;font-family:${systemFontStack};">${dateInfo}</p></td></tr></table><h1 style="color:#fff;font-size:22px;font-weight:700;margin:14px 0 0;letter-spacing:0.3px;font-family:${systemFontStack};">${title}</h1></td></tr>`;
+function getPulseHeader(title: string, brandLogoUrl: string | null, locationName: string, storeNumber: string | null, _dateInfo: string): string {
+  // Unified header (Jordan, Dec 26, 2026): logo left, title centered, location right. Date moves to the body.
+  return renderEmailHeader({ title, logoUrl: brandLogoUrl, alt: "Brand", location: `${locationName ?? ""}${storeNumber ? ` #${storeNumber}` : ""}` });
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:12px 24px;border-top:1px solid #e8e5df;border-radius:0 0 16px 16px;"><table role="presentation" style="width:100%;"><tr><td style="text-align:left;vertical-align:middle;"><div style="display:inline-flex;align-items:center;gap:6px;"><span style="color:#3a5f7d;font-size:12px;font-weight:400;">Powered by</span><img src="${TRANSPARENT_LOGO}" alt="CrooHQ" style="height:28px;" /></div></td><td style="text-align:right;vertical-align:middle;"><p style="color:#999;font-size:11px;margin:0;">&copy; ${new Date().getFullYear()} Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 function getCTAButton(url: string, text: string): string {
@@ -881,7 +883,8 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
 
   const emailHtml = wrapEmail(`
     ${getPulseHeader("Daily Pulse", brandLogoUrl, location.name, location.store_number, displayDate)}
-    <tr><td style="padding:24px;">
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine(displayDate)}
 
       <!-- SALES + LABOR ROW -->
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
@@ -991,7 +994,7 @@ async function sendTestEmail(payload: any): Promise<Response> {
     from: "CrooHQ <hello@croohq.email>",
     to: [to],
     subject,
-    html: wrapEmail(`<tr><td style="background:${primaryColor};padding:40px;text-align:center;"><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-white.webp" alt="Croo" style="height:80px;margin-bottom:16px;"/><h1 style="color:#fff;font-size:28px;margin:0;">Welcome to Croo!</h1></td></tr><tr><td style="padding:40px;"><p style="color:${textColor};font-size:16px;">Hey there! 👋</p><p style="color:${textColor};font-size:16px;">This is a test email from <strong style="color:${primaryColor};">Croo</strong>.</p></td></tr>`),
+    html: wrapEmail(`${getUnifiedHeader("Welcome to Croo!")}<tr><td class="croo-content" style="padding:40px;"><p style="color:${textColor};font-size:16px;">Hey there! 👋</p><p style="color:${textColor};font-size:16px;">This is a test email from <strong style="color:${primaryColor};">Croo</strong>.</p></td></tr>${getEmailFooter()}`),
   });
 
   return new Response(JSON.stringify({ success: true, data: emailResponse }), { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } });
@@ -1465,7 +1468,8 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
 
   const emailHtml = wrapEmail(`
     ${getPulseHeader("Weekly Pulse", brandLogoUrl, location.name, location.store_number, displayRange)}
-    <tr><td style="padding:24px;">
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine(displayRange)}
 
       <!-- SALES + LABOR ROW -->
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">

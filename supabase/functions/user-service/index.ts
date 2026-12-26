@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
 import { setUserRole } from "../_shared/userRoleWrite.ts";
 import { assignNewUserSixDigitPin } from "../_shared/newUserSixDigitPin.ts";
@@ -26,11 +26,11 @@ const textColor = "#0f1215";
 const systemFontStack = "'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:30px 40px;border-top:1px solid #e8e5df;"><table role="presentation" style="width:100%;"><tr><td style="text-align:center;padding-bottom:12px;"><div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;"><span style="color:#3a5f7d;font-size:16px;font-weight:400;letter-spacing:-0.2px;">Powered by</span><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp" alt="CrooHQ" style="height:44px;" /></div></td></tr><tr><td style="text-align:center;"><p style="color:#999;font-size:12px;margin:0;">&copy; 2026 Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 async function queueEmailDirect(supabaseAdmin: any, opts: { from: string; to: string[]; subject: string; html: string; source: string; dedupKey?: string }) {
@@ -424,7 +424,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
         to: [email],
         subject: `Welcome to ${branding.displayName}${branding.locName ? ` - ${branding.locName}` : ''}!`,
         html: wrapEmail(`
-          ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, line1: branding.displayName, line2: branding.locName })}
+          ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
           <tr><td style="padding:28px 32px;">
             <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
             <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
@@ -563,7 +563,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
       to: [emailToUse],
       subject: `Your CrooHQ Invite - ${branding.displayName}`,
       html: wrapEmail(`
-        ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, line1: branding.displayName, line2: branding.locName })}
+        ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
         <tr><td style="padding:28px 32px;">
           <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullNameForEmail}!</p>
           <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${branding.displayName}</strong>. Click below to set your password and get started.</p>

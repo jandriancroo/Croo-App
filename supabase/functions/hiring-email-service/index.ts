@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
 import { loadInterview, buildIcs, calendarButtonsHtml, interviewJoinUrl } from "../_shared/interviewCalendar.ts";
-import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { applicantFullName, fillHiringTokens } from "../_shared/hiringNames.ts";
 
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
@@ -287,11 +287,11 @@ async function sendWebPushNotification(
 const systemFontStack = "'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:30px 40px;border-top:1px solid #e8e5df;"><table role="presentation" style="width:100%;"><tr><td style="text-align:center;padding-bottom:12px;"><div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;"><span style="color:#3a5f7d;font-size:16px;font-weight:400;letter-spacing:-0.2px;">Powered by</span><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp" alt="CrooHQ" style="height:44px;" /></div></td></tr><tr><td style="text-align:center;"><p style="color:#999;font-size:12px;margin:0;">&copy; 2026 Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 function getCTAButton(url: string, text: string): string {
@@ -319,7 +319,7 @@ function generateICS(date: string, time: string, orgName: string, locationName: 
 async function sendInviteEmail(payload: any): Promise<Response> {
   if (payload.preview) {
     const html = wrapEmail(`
-      ${renderEmailHeader({ title: "Welcome to the Team!", line1: "Sample Organization", line2: "Sample Location" })}
+      ${renderEmailHeader({ title: "Welcome to the Team!", location: "Sample Location" })}
       <tr><td style="padding:28px 32px;">
         <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
         <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey Jane!</p>
@@ -363,7 +363,7 @@ async function sendInviteEmail(payload: any): Promise<Response> {
     to: [to],
     subject: `Welcome to ${displayName}${locName ? ` - ${locName}` : ''}!`,
     html: wrapEmail(`
-      ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: logo.logoUrl, alt: logo.alt, line1: displayName, line2: locName })}
+      ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: logo.logoUrl, alt: logo.alt, location: locName || displayName })}
       <tr><td style="padding:28px 32px;">
         <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
         <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
@@ -412,7 +412,7 @@ async function resendInviteEmail(payload: any): Promise<Response> {
     to: [to],
     subject: `Your CrooHQ Invite - ${displayName}`,
     html: wrapEmail(`
-      ${renderEmailHeader({ title: "Set Your Password", logoUrl: logo.logoUrl, alt: logo.alt, line1: displayName, line2: locName })}
+      ${renderEmailHeader({ title: "Set Your Password", logoUrl: logo.logoUrl, alt: logo.alt, location: locName || displayName })}
       <tr><td style="padding:28px 32px;">
         <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
         <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${displayName}</strong>. Click below to set your password and get started.</p>
@@ -432,7 +432,7 @@ async function sendRejectionEmail(payload: any): Promise<Response> {
     const orgName = "Blaze Pizza";
     const sampleBody = "Dear Jane,<br><br>Thank you for taking the time to apply to Blaze Pizza. After careful consideration, we have decided to move forward with other candidates whose experience more closely matches our current needs.<br><br>We appreciate your interest in our team and encourage you to apply again in the future.<br><br>Best regards,<br>The Blaze Pizza Team";
     const html = wrapEmail(`
-      ${renderEmailHeader({ title: "Application Update", line1: orgName, line2: "Standard Template" })}
+      ${renderEmailHeader({ title: "Application Update", location: orgName })}
       <tr><td style="padding:28px 32px;">
         <div style="background:#fafaf8;border-radius:16px;padding:24px;margin-bottom:20px;">
           <div style="color:${textColor};font-size:15px;line-height:1.7;">${sampleBody}</div>
@@ -487,7 +487,7 @@ async function sendRejectionEmail(payload: any): Promise<Response> {
 async function sendInterviewInvite(payload: any): Promise<Response> {
   if (payload.preview) {
     const html = wrapEmail(`
-      ${renderEmailHeader({ title: "Interview Invitation", line1: "Sample Organization", line2: "Sample Location" })}
+      ${renderEmailHeader({ title: "Interview Invitation", location: "Sample Location" })}
       <tr><td style="padding:28px 32px;">
         <p style="color:${textColor};font-size:15px;margin:0 0 20px;">Hi Jane,</p>
         <p style="color:${textColor};font-size:15px;margin:0 0 24px;"><strong>John Manager</strong> would like to invite you for an interview at <strong>Sample Organization</strong>.</p>
@@ -551,7 +551,7 @@ async function sendInterviewInvite(payload: any): Promise<Response> {
     to: [applicantEmail],
     subject: `Interview Invitation - ${orgName} on ${formattedDate}`,
     html: wrapEmail(`
-      ${renderEmailHeader({ title: "Interview Invitation", logoUrl: logo.logoUrl, alt: logo.alt, line1: orgName, line2: locationName })}
+      ${renderEmailHeader({ title: "Interview Invitation", logoUrl: logo.logoUrl, alt: logo.alt, location: locationName || orgName })}
       <tr><td style="padding:28px 32px;">
         <p style="color:${textColor};font-size:15px;margin:0 0 20px;">Hi ${escH(applicantName)},</p>
         <p style="color:${textColor};font-size:15px;margin:0 0 24px;"><strong>${scheduledByName}</strong> would like to invite you for an interview at <strong>${orgName}</strong>.</p>
@@ -675,7 +675,7 @@ async function notifyNewApplication(payload: any): Promise<Response> {
   }
 
   const reviewUrl = "https://croohq.com/hiring";
-  const emailHtml = wrapEmail(`${renderEmailHeader({ title: "New Job Application", logoUrl: logo.logoUrl, alt: logo.alt, line1: orgDisplayName })}<tr><td style="padding:30px 40px;"><h2 style="color:${textColor};font-size:18px;font-weight:600;margin:0 0 20px;">Applicant Details</h2><div style="background:${backgroundColor};border-radius:10px;padding:20px;margin-bottom:24px;"><table style="width:100%;"><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${applicantName}</strong></td></tr><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><a href="mailto:${applicantEmail}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantEmail}</a></td></tr>${applicantPhone ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Phone</span><br/><a href="tel:${applicantPhone}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantPhone}</a></td></tr>` : ''}<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Position</span><br/><strong style="color:${textColor};font-size:14px;">${templateName}</strong></td></tr><tr><td style="padding:8px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${locationName}</strong></td></tr></table></div>${getCTAButton(reviewUrl, "Review Application")}</td></tr>${getEmailFooter()}`);
+  const emailHtml = wrapEmail(`${renderEmailHeader({ title: "New Job Application", logoUrl: logo.logoUrl, alt: logo.alt, location: locationId ? locationName : orgDisplayName })}<tr><td style="padding:30px 40px;"><h2 style="color:${textColor};font-size:18px;font-weight:600;margin:0 0 20px;">Applicant Details</h2><div style="background:${backgroundColor};border-radius:10px;padding:20px;margin-bottom:24px;"><table style="width:100%;"><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Name</span><br/><strong style="color:${textColor};font-size:16px;">${applicantName}</strong></td></tr><tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Email</span><br/><a href="mailto:${applicantEmail}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantEmail}</a></td></tr>${applicantPhone ? `<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Phone</span><br/><a href="tel:${applicantPhone}" style="color:${primaryColor};font-size:14px;text-decoration:none;">${applicantPhone}</a></td></tr>` : ''}<tr><td style="padding:8px 0;border-bottom:1px solid #e8e5df;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Position</span><br/><strong style="color:${textColor};font-size:14px;">${templateName}</strong></td></tr><tr><td style="padding:8px 0;"><span style="color:#666;font-size:12px;text-transform:uppercase;">Location</span><br/><strong style="color:${textColor};font-size:14px;">${locationName}</strong></td></tr></table></div>${getCTAButton(reviewUrl, "Review Application")}</td></tr>${getEmailFooter()}`);
 
   const emailPromises = uniqueEmails.map(email => queueEmail({
     from: "CrooHQ Hiring <hiring@croohq.email>",
