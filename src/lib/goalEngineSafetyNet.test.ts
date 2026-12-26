@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('npm:luxon@3.7.2', async () => await import('luxon'));
 import { finishedSameWeekdayHistory } from '../../supabase/functions/_shared/finishedSameWeekdayHistory';
-import { ensureLivingWeek, goalForDate, loadGoalHistory, runGoalEngine } from '../../supabase/functions/_shared/goalEngine';
+import { ensureLivingWeek, goalForDate, historyStandIn, loadGoalHistory, runGoalEngine } from '../../supabase/functions/_shared/goalEngine';
 
 type Row = Record<string, any>;
 
@@ -136,7 +136,7 @@ describe('safety net ensure_living on current and future weeks', () => {
   beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-25T20:00:00Z')); });
   afterAll(() => { vi.useRealTimers(); });
 
-  it('current week: fills today..Sunday missing/$0 open days; skips past, closed, non-zero goals and overrides', async () => {
+  it('current week: fills today..Sunday missing/$0 open days; skips past, closed, and overrides', async () => {
     const db = fakeDb({
       oneOff: ['2026-12-26'],
       sales: [
@@ -146,13 +146,13 @@ describe('safety net ensure_living on current and future weeks', () => {
         { sale_date: '2026-12-23', living_projection: null },     // past Wednesday
         { sale_date: '2026-12-24', living_projection: null },     // past Thursday
         { sale_date: '2026-12-25', living_projection: 0 },        // today $0 -> filled
-        { sale_date: '2026-12-27', initial_projection: 444 },     // planning goal -> kept
+        { sale_date: '2026-12-27', initial_projection: 444 },     // planning-only day gets living refreshed
       ],
     });
     await ensureLivingWeek(db, 'store', '2026-12-21');
     expect(Number(db.rows.get('2026-12-25')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.has('2026-12-26')).toBe(false);                 // closed Saturday
-    expect(db.rows.get('2026-12-27')?.living_projection ?? null).toBeNull();
+    expect(Number(db.rows.get('2026-12-27')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.get('2026-12-27')?.initial_projection).toBe(444);
     for (const past of ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) {
       expect(db.rows.get(past)?.living_projection ?? null).toBeNull();
@@ -160,20 +160,21 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(db.writes.every(w => String(w.sale_date) >= '2026-12-25')).toBe(true);
   });
 
-  it('current week: a missing future day is filled while an existing goal and a manager override stay', async () => {
+  it('current week: a stale auto goal is recalculated while a manager override stays', async () => {
     const db = fakeDb({ sales: [
       ...history,
       { sale_date: '2026-12-25', living_projection: 777 },
       { sale_date: '2026-12-26', override_projection: 650 },
     ] });
     await ensureLivingWeek(db, 'store', '2026-12-21');
-    expect(db.rows.get('2026-12-25')?.living_projection).toBe(777);
+    expect(Number(db.rows.get('2026-12-25')?.living_projection)).toBeGreaterThan(0);
+    expect(db.rows.get('2026-12-25')?.living_projection).not.toBe(777);
     expect(db.rows.get('2026-12-26')?.override_projection).toBe(650);
     expect(db.rows.get('2026-12-26')?.living_projection ?? null).toBeNull();
     expect(Number(db.rows.get('2026-12-27')?.living_projection)).toBeGreaterThan(0);
   });
 
-  it('future week: fills missing/$0 open days only', async () => {
+  it('future week: recalculates stale auto living and leaves overrides and closed days alone', async () => {
     const db = fakeDb({
       oneOff: ['2026-12-30'],
       sales: [
@@ -187,11 +188,15 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(Number(db.rows.get('2026-12-28')?.living_projection)).toBeGreaterThan(0);
     expect(Number(db.rows.get('2026-12-29')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.has('2026-12-30')).toBe(false);
-    expect(db.rows.get('2026-12-31')?.living_projection).toBe(888);
+    expect(Number(db.rows.get('2026-12-31')?.living_projection)).toBeGreaterThan(0);
+    expect(db.rows.get('2026-12-31')?.living_projection).not.toBe(888);
     expect(db.rows.get('2027-01-01')?.override_projection).toBe(500);
     expect(db.rows.get('2027-01-01')?.living_projection ?? null).toBeNull();
     expect(Number(db.rows.get('2027-01-02')?.living_projection)).toBeGreaterThan(0);
     expect(Number(db.rows.get('2027-01-03')?.living_projection)).toBeGreaterThan(0);
+    const writesAfterFirst = db.writes.length;
+    await ensureLivingWeek(db, 'store', '2026-12-28');
+    expect(db.writes.length).toBe(writesAfterFirst);
   });
 
   it('refuses a past week and a non-Monday', async () => {
@@ -201,3 +206,68 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(db.writes.length).toBe(0);
   });
 });
+
+describe('today\'s partial sales never enter projection history', () => {
+  it('a later Saturday uses today\'s saved projection, not today\'s partial sales', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(3500);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    // avg(3500, 1000, 2000, 3000) = 2375; $8,888 partial sales are ignored
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 2375, 0));
+    const leaked = { ...history, sales: new Map(history.sales).set('2026-12-26', 8888) };
+    expect(goalForDate('2027-01-02', 'store', leaked)).toBe(calculateDailyGoal('2027-01-02', 'store', 2375, 0));
+  });
+
+  it('a later Saturday does not fall back to today\'s partial sales when today has no projection', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(0);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    // avg(1000, 2000, 3000) = 2000; today is excluded rather than using $8,888
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 2000, 0));
+  });
+
+  it('after the store-local day finishes, that Saturday uses actual sales', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-27', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(8888);
+    const { calculateDailyGoal } = await import('../../supabase/functions/_shared/projections');
+    expect(goalForDate('2027-01-02', 'store', history)).toBe(calculateDailyGoal('2027-01-02', 'store', 3722, 0));
+  });
+
+  it('override wins over living when today is a Goal stand-in', async () => {
+    const db = fakeDb({
+      sales: [
+        { sale_date: '2026-12-26', net_sales: 8888, override_projection: 4100, living_projection: 3500 },
+        { sale_date: '2026-12-19', net_sales: 1000 },
+        { sale_date: '2026-12-12', net_sales: 2000 },
+        { sale_date: '2026-12-05', net_sales: 3000 },
+      ],
+    });
+    const history = await loadGoalHistory(db, 'store', '2026-12-26', ['2027-01-02']);
+    expect(historyStandIn('2026-12-26', history)).toBe(4100);
+  });
+});
+

@@ -14,9 +14,10 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { canEditDailyGoal } from '@/lib/goalResolver';
 import { ProjectionTag } from '@/components/ui/projection-tag';
 import { projectionGoalValue, resolveProjection } from '@/hooks/useResolvedProjection';
-import { finishedSameWeekdayHistory } from '../../../supabase/functions/_shared/finishedSameWeekdayHistory';
+import { finishedSameWeekdayHistory, finishedSameWeekdayHistoryDisplay } from '../../../supabase/functions/_shared/finishedSameWeekdayHistory';
 import { fetchStoreClosures } from '@/hooks/useStoreClosures';
 import { isDateClosed, NO_CLOSURES, type StoreClosures } from '@/lib/storeClosures';
+import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
 
 interface SalesProjectionDialogProps {
   open: boolean;
@@ -97,7 +98,7 @@ export function SalesProjectionDialog({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [row, setRow] = useState<CacheRow | null>(null);
-  const [history, setHistory] = useState<{ date: string; net_sales: number | null }[]>([]);
+  const [history, setHistory] = useState<{ date: string; net_sales: number | null; closed: boolean; standIn: number; goalRow: boolean }[]>([]);
   const [lastYear, setLastYear] = useState<{ date: string; net_sales: number | null } | null>(null);
   const [includedDates, setIncludedDates] = useState<Set<string>>(new Set());
   const [nearbyEvents, setNearbyEvents] = useState<NearbyEvent[]>([]);
@@ -106,10 +107,10 @@ export function SalesProjectionDialog({
   const isPast = dateStr < todayStr;
   const isToday = dateStr === todayStr;
 
-  // Same weekday, 4 most recent FULLY CLOSED days (strictly before store-local today,
-  // and before the viewed day), plus the same weekday one year back (-364d).
+  // Same weekday history, plus the same weekday one year back (-364d).
   // todayStr is the store's local today from the caller (store timezone).
-  // Marked store closures (Jordan, Dec 25 2026) are skipped, same rule as the goal engine.
+  // Future viewed days count back from the viewed day; today/future rows use saved goals.
+  // Marked store closures stay out of the average and still show as Closed.
   const [closures, setClosures] = useState<StoreClosures>(NO_CLOSURES);
   useEffect(() => {
     if (!open || !locationId) return;
@@ -119,9 +120,14 @@ export function SalesProjectionDialog({
       .catch(() => { if (!cancelled) setClosures(NO_CLOSURES); });
     return () => { cancelled = true; };
   }, [open, locationId]);
+  const isClosedDay = useMemo(() => (date: string) => isDateClosed(date, closures), [closures]);
   const historyDates = useMemo(
-    () => finishedSameWeekdayHistory(dateStr, todayStr, 4, date => isDateClosed(date, closures)),
-    [dateStr, todayStr, closures]
+    () => finishedSameWeekdayHistory(dateStr, todayStr, 4, isClosedDay),
+    [dateStr, todayStr, isClosedDay]
+  );
+  const historyDisplay = useMemo(
+    () => finishedSameWeekdayHistoryDisplay(dateStr, todayStr, 4, isClosedDay),
+    [dateStr, todayStr, isClosedDay]
   );
   const lastYearDate = useMemo(() => fromBusinessDate(dateStr).minus({ days: 364 }).toFormat('yyyy-MM-dd'), [dateStr]);
 
@@ -130,8 +136,13 @@ export function SalesProjectionDialog({
     let cancelled = false;
     const load = async () => {
       setLoading(true);
-      const annotationStart = fromBusinessDate(historyDates[historyDates.length - 1] ?? dateStr).minus({ days: 3 }).toFormat('yyyy-MM-dd');
-      const annotationEnd = fromBusinessDate(historyDates[0] ?? dateStr).plus({ days: 3 }).toFormat('yyyy-MM-dd');
+      if (dateStr >= todayStr) {
+        const weekStart = fromBusinessDate(dateStr).startOf('week').toFormat('yyyy-MM-dd');
+        await ensureFutureWeekLiving(locationId, weekStart, todayStr, []).catch(() => {});
+        if (cancelled) return;
+      }
+      const annotationStart = fromBusinessDate(historyDisplay[historyDisplay.length - 1]?.date ?? dateStr).minus({ days: 3 }).toFormat('yyyy-MM-dd');
+      const annotationEnd = fromBusinessDate(historyDisplay[0]?.date ?? dateStr).plus({ days: 3 }).toFormat('yyyy-MM-dd');
       const annotationYears = Array.from(new Set([fromBusinessDate(annotationStart).year, fromBusinessDate(annotationEnd).year]));
       const [rowRes, histRes, holidayRes, eventRes] = await Promise.all([
         supabase
@@ -142,9 +153,9 @@ export function SalesProjectionDialog({
           .maybeSingle(),
         supabase
           .from('sales_cache')
-          .select('sale_date, net_sales')
+          .select('sale_date, net_sales, initial_projection, living_projection, override_projection')
           .eq('location_id', locationId)
-          .in('sale_date', [...historyDates, lastYearDate]),
+          .in('sale_date', [...historyDisplay.map(row => row.date), lastYearDate]),
         supabase
           .from('holidays')
           .select('id, holiday_date, holiday_name, holiday_type, is_recurring')
@@ -164,10 +175,18 @@ export function SalesProjectionDialog({
       if (cancelled) return;
       setRow((rowRes.data as unknown as CacheRow) || null);
       const rows = histRes.data || [];
-      const nextHistory = historyDates.map(d => ({
-          date: d,
-          net_sales: rows.find(r => r.sale_date === d)?.net_sales ?? null,
-        }));
+      const nextHistory = historyDisplay.map(row => {
+          const match = rows.find(r => r.sale_date === row.date);
+          const goalRow = row.date >= todayStr;
+          const standIn = row.closed ? 0 : goalRow ? (resolveProjection(match).value ?? 0) : (match?.net_sales ?? 0);
+          return {
+            date: row.date,
+            net_sales: match?.net_sales ?? null,
+            closed: row.closed,
+            standIn,
+            goalRow,
+          };
+        });
       setHistory(nextHistory);
       const savedExcluded = new Set<string>(
         Array.isArray(rowRes.data?.override_excluded_dates)
@@ -177,7 +196,7 @@ export function SalesProjectionDialog({
       setIncludedDates(
         new Set(
           nextHistory
-            .filter(item => (item.net_sales ?? 0) > 0 && !savedExcluded.has(item.date))
+            .filter(item => historyDates.includes(item.date) && item.standIn > 0 && !savedExcluded.has(item.date))
             .map(item => item.date)
         )
       );
@@ -207,11 +226,11 @@ export function SalesProjectionDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, locationId, dateStr, historyDates, lastYearDate, currentValue, currentSource, todayStr]);
+  }, [open, locationId, dateStr, historyDates, historyDisplay, lastYearDate, currentValue, currentSource, todayStr]);
 
-  const usableHistory = history.filter(h => (h.net_sales ?? 0) > 0 && includedDates.has(h.date));
+  const usableHistory = history.filter(h => historyDates.includes(h.date) && h.standIn > 0 && includedDates.has(h.date));
   const fourWeekAvg = usableHistory.length
-    ? usableHistory.reduce((s, h) => s + (h.net_sales || 0), 0) / usableHistory.length
+    ? usableHistory.reduce((s, h) => s + h.standIn, 0) / usableHistory.length
     : 0;
 
   const resolved = resolveProjection(row || undefined);
@@ -227,13 +246,14 @@ export function SalesProjectionDialog({
     .sort((a, b) => Math.abs(a.offset) - Math.abs(b.offset));
 
   const toggleHistoryDate = (historyDate: string, checked: boolean) => {
+    if (history.find(item => item.date === historyDate)?.closed) return;
     const next = new Set(includedDates);
     if (checked) next.add(historyDate);
     else next.delete(historyDate);
     setIncludedDates(next);
-    const included = history.filter(item => (item.net_sales ?? 0) > 0 && next.has(item.date));
+    const included = history.filter(item => historyDates.includes(item.date) && item.standIn > 0 && next.has(item.date));
     const average = included.length
-      ? included.reduce((sum, item) => sum + (item.net_sales || 0), 0) / included.length
+      ? included.reduce((sum, item) => sum + item.standIn, 0) / included.length
       : 0;
     setDraft(average > 0 ? String(Math.round(average)) : '');
   };
@@ -246,7 +266,7 @@ export function SalesProjectionDialog({
     setSaving(true);
     try {
       const excludedDates = history
-        .filter(item => (item.net_sales ?? 0) > 0 && !includedDates.has(item.date))
+        .filter(item => historyDates.includes(item.date) && item.standIn > 0 && !includedDates.has(item.date))
         .map(item => item.date);
       await onSaveOverride(Math.round(value), excludedDates);
       onOpenChange(false);
@@ -302,27 +322,30 @@ export function SalesProjectionDialog({
                 Same weekday history
               </p>
                {history.map(h => {
-                 const hasSales = (h.net_sales ?? 0) > 0;
+                 const usable = h.standIn > 0;
                  const annotations = annotationsFor(h.date);
                  const annotation = annotations[0];
                  return (
-                   <div key={h.date} className="flex items-center gap-2 rounded-md px-1 py-1.5">
+                   <div key={h.date} className="flex items-center gap-2 rounded-md px-1 py-1.5" data-closed-history={h.closed ? 'true' : undefined} data-goal-history={h.goalRow && !h.closed ? 'true' : undefined}>
                      {canEdit && !isPast && (
                        <Checkbox
-                         checked={includedDates.has(h.date)}
-                         disabled={!hasSales}
+                         checked={!h.closed && includedDates.has(h.date)}
+                         disabled={h.closed || !usable}
                          onCheckedChange={checked => toggleHistoryDate(h.date, checked === true)}
-                         aria-label={`${includedDates.has(h.date) ? 'Exclude' : 'Include'} ${displayDate(h.date)} in goal math`}
+                         aria-label={h.closed ? `${displayDate(h.date)} closed` : `${includedDates.has(h.date) ? 'Exclude' : 'Include'} ${displayDate(h.date)} in goal math`}
                        />
                      )}
-                     <span className="min-w-0 shrink-0 text-muted-foreground">{displayDate(h.date)}</span>
+                     <span className={`min-w-0 shrink-0 text-muted-foreground ${h.closed ? 'line-through' : ''}`}>{displayDate(h.date)}</span>
+                     {h.goalRow && !h.closed && (
+                       <Badge variant="outline" className="shrink-0 px-1.5 font-normal">Goal</Badge>
+                     )}
                      {annotation && (
                        <Badge variant="secondary" className="min-w-0 max-w-[45%] flex-1 justify-start whitespace-nowrap px-1.5 font-normal">
                          <span className="truncate">{annotation.offset < 0 && `${Math.abs(annotation.offset)}d ← `}{annotation.name}{annotation.offset > 0 && ` → ${annotation.offset}d`}</span>
                        </Badge>
                      )}
-                     <span className={`min-w-0 ml-auto shrink-0 ${hasSales && includedDates.has(h.date) ? '' : 'text-muted-foreground line-through'}`}>
-                       {hasSales ? money(h.net_sales as number) : 'no sales'}
+                     <span className={`min-w-0 ml-auto shrink-0 ${h.closed || !(usable && includedDates.has(h.date)) ? 'text-muted-foreground line-through' : ''}`}>
+                       {h.closed ? 'Closed' : usable ? money(h.standIn) : h.goalRow ? 'no goal' : 'no sales'}
                      </span>
                    </div>
                  );
