@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { escapeEmailHtml, renderEmailHeader, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailHeader, renderEmailDateLine, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail, formatEmailDateForLocation } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
 import { setUserRole } from "../_shared/userRoleWrite.ts";
 import { assignNewUserSixDigitPin } from "../_shared/newUserSixDigitPin.ts";
@@ -418,6 +418,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
   if (resetLink && !demoOrg) {
     try {
       const branding = await getOrgBranding(supabaseAdmin, locationId);
+      const inviteDate = await formatEmailDateForLocation(supabaseAdmin, locationId);
 
       await queueEmailDirect(supabaseAdmin, {
         from: "CrooHQ Hiring <hiring@croohq.email>",
@@ -426,6 +427,7 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
         html: wrapEmail(`
           ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
           <tr><td style="padding:28px 32px;">
+            ${renderEmailDateLine(inviteDate)}
             <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
             <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullName)}!</p>
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;"><strong>Congratulations!</strong> You've been invited to join <strong style="color:${primaryColor};">${escapeEmailHtml(branding.displayName)}</strong>${branding.locName ? ` at the <strong>${escapeEmailHtml(branding.locName)}</strong> location` : ''}.</p>
@@ -556,6 +558,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
     console.log(`[demo] Stubbed resend-invite email for ${emailToUse} (location ${locationId})`);
   } else try {
     const branding = await getOrgBranding(supabaseAdmin, locationId);
+    const resendDate = await formatEmailDateForLocation(supabaseAdmin, locationId);
     const fullNameForEmail = (profile.full_name || '').trim() || 'there';
 
     await queueEmailDirect(supabaseAdmin, {
@@ -565,6 +568,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
       html: wrapEmail(`
         ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
         <tr><td style="padding:28px 32px;">
+          ${renderEmailDateLine(resendDate)}
           <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullNameForEmail)}!</p>
           <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${escapeEmailHtml(branding.displayName)}</strong>. Click below to set your password and get started.</p>
           <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(resetLink)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>

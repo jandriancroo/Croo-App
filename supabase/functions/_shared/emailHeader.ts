@@ -185,3 +185,84 @@ img{border:0;}
 export function escapeEmailTextWithBreaks(v: unknown): string {
   return escapeEmailHtml(v).replace(/\r\n|\r|\n/g, "<br>");
 }
+
+export interface EmailBrand {
+  logoUrl: string;
+  alt: string;
+  location: string;
+  source: "brand" | "organization" | "croo";
+}
+
+const CROO_BRAND: EmailBrand = { logoUrl: CROO_EMAIL_LOGO, alt: "CrooHQ", location: "", source: "croo" };
+
+/**
+ * Brand for an account-level email.
+ * One store brand across the person's stores → that brand.
+ * More than one brand → CrooHQ, because no single store brand applies.
+ * Lookup errors return CrooHQ and never throw.
+ */
+export async function resolveEmailBrandForUser(
+  supabase: any,
+  who: { userId?: string | null; email?: string | null },
+): Promise<EmailBrand> {
+  try {
+    let userId = who.userId ?? null;
+    if (!userId && who.email) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id")
+        .ilike("email", String(who.email).trim().replace(/[\\%_]/g, "\\$&"))
+        .limit(2);
+      const rows = Array.isArray(profile) ? profile : profile ? [profile] : [];
+      if (rows.length !== 1) return { ...CROO_BRAND };
+      userId = rows[0].id;
+    }
+    if (!userId) return { ...CROO_BRAND };
+    const { data: links } = await supabase.from("user_locations").select("location_id").eq("user_id", userId);
+    const locationIds = [...new Set((links ?? []).map((r: any) => r.location_id).filter(Boolean))];
+    if (locationIds.length === 0) return { ...CROO_BRAND };
+    const { data: locs } = await supabase
+      .from("locations")
+      .select("id, name, brand_id, organization_id")
+      .in("id", locationIds);
+    const locations = locs ?? [];
+    if (locations.length === 0) return { ...CROO_BRAND };
+    const orgIds = [...new Set(locations.map((l: any) => l.organization_id).filter(Boolean))];
+    const orgBrand = new Map<string, string | null>();
+    if (orgIds.length) {
+      const { data: orgs } = await supabase.from("organizations").select("id, brand_id").in("id", orgIds);
+      for (const o of orgs ?? []) orgBrand.set(o.id, o.brand_id ?? null);
+    }
+    const keys = new Set<string>();
+    for (const loc of locations) {
+      const brandId = loc.brand_id || (loc.organization_id ? orgBrand.get(loc.organization_id) : null);
+      keys.add(brandId ? `brand:${brandId}` : loc.organization_id ? `org:${loc.organization_id}` : `loc:${loc.id}`);
+    }
+    if (keys.size !== 1) return { ...CROO_BRAND };
+    const chosen = locations.slice().sort((a: any, b: any) => String(a.id).localeCompare(String(b.id)))[0];
+    const logo = await resolveEmailLogo(supabase, { locationId: chosen.id });
+    const location = locations.length === 1 ? (chosen.name || "") : "";
+    return { logoUrl: logo.logoUrl, alt: logo.alt, location, source: logo.source };
+  } catch (e) {
+    console.error("[emailHeader] user brand lookup failed:", e);
+    return { ...CROO_BRAND };
+  }
+}
+
+/** Store-local date for the shared date line. Falls back to Pacific time. Never throws. */
+export async function formatEmailDateForLocation(supabase: any, locationId?: string | null, at: Date = new Date()): Promise<string> {
+  let zone = "America/Los_Angeles";
+  try {
+    if (locationId && supabase) {
+      const { data } = await supabase.from("location_settings").select("timezone").eq("location_id", locationId).maybeSingle();
+      if (data?.timezone) zone = data.timezone;
+    }
+  } catch (e) {
+    console.error("[emailHeader] timezone lookup failed:", e);
+  }
+  try {
+    return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: zone }).format(at);
+  } catch {
+    return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }).format(at);
+  }
+}
