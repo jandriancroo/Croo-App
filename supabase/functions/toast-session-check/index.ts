@@ -6,6 +6,7 @@
 // report, it queues one email to jordan@croohq.com via email_queue — the same
 // path as new-review notices. Success queues nothing. Normal 9 AM–11 PM CT
 // polling is unchanged.
+import { resolveEmailLogo } from "../_shared/emailHeader.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { requireInternalCaller } from "../_shared/callerAuth.ts";
 import {
@@ -45,7 +46,7 @@ async function queueFailEmail(
     from_address: FROM_ADDRESS,
     to_addresses: [TO_ADDRESS],
     subject: test ? TEST_SUBJECT : SUBJECT,
-    html: failEmailHtml(reason, test),
+    html: failEmailHtml(reason, test, await resolveEmailLogo(supabase, { locationId: HAYWARD_LOCATION_ID })),
     source: SOURCE,
     dedup_key: failDedupKey(now, test),
     metadata: { location_id: HAYWARD_LOCATION_ID, test, reason },

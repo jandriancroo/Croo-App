@@ -112,12 +112,12 @@ export function escapeEmailHtml(v: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-export function failEmailHtml(reason: string, test = false): string {
+export function failEmailHtml(reason: string, test = false, logo?: { logoUrl?: string | null; alt?: string | null }): string {
   const lead = test
     ? "<p><b>TEST</b> — this is a simulated failure, not a real outage.</p>"
     : "";
   return wrapEmail(
-    renderEmailHeader({ title: test ? "TEST: Toast Check Failed" : "Toast Check Failed", location: "Hayward" }) +
+    renderEmailHeader({ title: test ? "TEST: Toast Check Failed" : "Toast Check Failed", logoUrl: logo?.logoUrl, alt: logo?.alt || "Hayward", location: "Hayward" }) +
     '<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">' +
     lead +
     "<p style=\"margin:0 0 12px;\">The 5:00 AM PT Hayward Toast session check failed.</p>" +
