@@ -50,6 +50,10 @@ describe('salary client helpers (server does the math)', () => {
     expect(salaryFormError({ ...base, weekly: '200000' })).toMatch(/too high/);
     expect(salaryFormError({ ...base, startDate: '2026-12-10' })).toMatch(/today or later/);
     expect(salaryFormError({ ...base, locationId: null })).toMatch(/store/);
+    // #10: a first-time salary may go back to the current open pay period start.
+    expect(salaryFormError({ ...base, startDate: '2026-12-07', earliestStart: '2026-12-07' })).toBeNull();
+    expect(salaryFormError({ ...base, startDate: '2026-12-06', earliestStart: '2026-12-07' })).toMatch(/start of the current pay period/);
+    expect(salaryFormError({ ...base, startDate: '2026-12-10', earliestStart: '2026-12-11' })).toMatch(/today or later/);
     expect(yearlyFromWeekly(1057.69)).toBe(54999.88);
     expect(shiftDate('2026-12-01', -1)).toBe('2026-11-30');
   });
