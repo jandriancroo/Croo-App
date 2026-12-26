@@ -34,6 +34,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { formatTime12Hour } from '@/lib/utils';
 import { compressImage, uploadWithRetry } from '@/utils/imageCompression';
+import { isStorageDuplicateError, newChecklistPhotoFileName, storedChecklistPhotoMatches, storedChecklistPhotoName } from '@/utils/checklistPhotoRetry';
 import { setChecklistLock } from '@/utils/deferrableReload';
 import { checklistDraftKeys, saveChecklistDraftValue, clearChecklistDraftValue, loadChecklistDraft, pruneOldChecklistDrafts } from '@/utils/checklistDraft';
 import { useUserShiftContext } from '@/hooks/useUserShiftContext';
@@ -994,7 +995,7 @@ export default function CompleteChecklist() {
     }
   };
 
-  const handleImageUpload = async (itemId: string, file: File, photoIndex?: number): Promise<{ becameDone: boolean } | void> => {
+  const handleImageUpload = async (itemId: string, file: File, photoIndex?: number, retryOf?: { fileName: string; uploadFile: File }): Promise<{ becameDone: boolean } | void> => {
     // Guard: if an upload is already in flight for this item, ignore the second tap.
     // Prevents duplicate photos when users tap again thinking nothing happened.
     if (uploadingItems[itemId]) {
@@ -1084,12 +1085,26 @@ export default function CompleteChecklist() {
 
     try {
       // Compress image to reduce memory usage on mobile devices
-      const compressedFile = precompressed ?? await compressImage(file, 1200, 1200, 0.8);
-      
-      const fileName = `${user?.id}/${Date.now()}.jpg`;
-      
+      // A Retry of the same failed photo re-sends the same bytes under the same filename.
+      const compressedFile = retryOf?.uploadFile ?? precompressed ?? await compressImage(file, 1200, 1200, 0.8);
+
+      // One filename per photo, reused by every Retry of that photo.
+      const fileName = retryOf?.fileName ?? newChecklistPhotoFileName(user?.id);
+
       // Use retry logic for flaky Android connections
-      const { publicUrl } = await uploadWithRetry(supabase, 'checklist-images', fileName, compressedFile, 3);
+      let publicUrl: string;
+      try {
+        ({ publicUrl } = await uploadWithRetry(supabase, 'checklist-images', fileName, compressedFile, 3));
+      } catch (uploadError: any) {
+        // An earlier attempt of THIS photo may have landed even though the phone saw an error.
+        // Accept it only if the stored file is exactly this photo.
+        if (!isStorageDuplicateError(uploadError)) throw uploadError;
+        const storedName = storedChecklistPhotoName(fileName, compressedFile);
+        const same = await storedChecklistPhotoMatches(supabase, 'checklist-images', storedName, compressedFile);
+        if (!same) throw uploadError;
+        publicUrl = supabase.storage.from('checklist-images').getPublicUrl(storedName).data.publicUrl;
+        console.log('Photo was already uploaded by an earlier attempt; using it:', publicUrl);
+      }
       console.log('Image uploaded successfully:', publicUrl);
       
       const data = { publicUrl };
