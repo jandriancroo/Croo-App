@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Plus, X, Trash2, Camera, CheckSquare, AlarmClock, ClipboardList, Bell, QrCode, Send, Users } from "lucide-react";
+import { Plus, X, Trash2, Camera, CheckSquare, AlarmClock, ClipboardList, Bell, QrCode, Send } from "lucide-react";
 import { AccentColorPicker } from "./AccentColorPicker";
 import { supabase } from "@/integrations/supabase/client";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
@@ -190,7 +190,8 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
       } else if (initialTemplate.task_style === "alarm") {
         setTaskStyle("alarm");
       } else if (initialTemplate.task_style === "team") {
-        setTaskStyle("team");
+        // Team tasks can no longer be created; a saved Team template opens as Standard.
+        setTaskStyle("standard");
       } else {
         setTaskStyle("standard");
       }
@@ -446,7 +447,7 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
           {/* Task Style Toggle */}
           <div className="space-y-2">
             <Label>Task Style</Label>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               <Button
                 type="button"
                 variant={taskStyle === "standard" ? "default" : "outline"}
@@ -466,16 +467,6 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
               >
                 <AlarmClock className="h-3.5 w-3.5" />
                 Alarm
-              </Button>
-              <Button
-                type="button"
-                variant={taskStyle === "team" ? "default" : "outline"}
-                size="sm"
-                className="gap-1 text-xs"
-                onClick={() => setTaskStyle("team")}
-              >
-                <Users className="h-3.5 w-3.5" />
-                Team
               </Button>
               <Button
                 type="button"

@@ -133,6 +133,11 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
 
   const handleDuplicate = async (task: any) => {
     if (!currentLocation?.id || !user?.id) return;
+    // Team tasks can no longer be created, so a historical Team task cannot be duplicated.
+    if (task.task_style === 'team') {
+      toast.error("Team tasks can no longer be created");
+      return;
+    }
 
     try {
       // Create duplicate task
