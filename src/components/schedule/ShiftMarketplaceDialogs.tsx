@@ -105,6 +105,10 @@ export function ShiftOfferConfirmDialog(props: {
 export function AssignShiftDialog(props: {
   open: boolean; shiftId: string; claimerIds: string[]; onClose: () => void;
   onPick: (p: { id: string; name: string }, info: { flags: string[]; claimed: boolean }) => void;
+  /** Direct offer reuse: custom title, hide some people (owner, current recipient), mark people who passed earlier. */
+  title?: string;
+  excludeIds?: string[];
+  passedIds?: string[];
 }) {
   const [rows, setRows] = useState<AssignCandidate[] | null>(null);
   const [shift, setShift] = useState<OfferShift | null>(null);
@@ -123,7 +127,9 @@ export function AssignShiftDialog(props: {
     return () => { live = false; };
   }, [props.open, props.shiftId]);
 
-  const { claimers, others } = rows ? splitClaimersFirst(rows, props.claimerIds) : { claimers: [], others: [] };
+  const visible = rows && props.excludeIds?.length ? rows.filter((c) => !props.excludeIds!.includes(c.id)) : rows;
+  const { claimers, others } = visible ? splitClaimersFirst(visible, props.claimerIds) : { claimers: [], others: [] };
+  const listLength = visible?.length ?? 0;
   const rowCls = 'flex min-h-[60px] w-full shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left active:bg-muted hover:bg-muted/60';
   const groupLabel = 'sticky top-0 z-10 shrink-0 bg-background px-1 py-1 text-[12px] font-bold uppercase tracking-wide text-muted-foreground';
   const person = (c: AssignCandidate, claimed: boolean) => {
@@ -133,7 +139,7 @@ export function AssignShiftDialog(props: {
         onClick={() => props.onPick({ id: c.id, name: c.name }, { flags, claimed })}>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16px] font-extrabold">{c.name}</div>
-          <div className="truncate text-[13px] text-muted-foreground">{claimed ? `Claimed · ${c.line}` : c.line}</div>
+          <div className="truncate text-[13px] text-muted-foreground">{props.passedIds?.includes(c.id) ? 'Passed earlier · ' : ''}{claimed ? `Claimed · ${c.line}` : c.line}</div>
         </div>
         <span className="flex shrink-0 flex-wrap justify-end gap-1">{flags.map((f) => <FlagTag key={f} label={f} />)}</span>
         <ChevronRight aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-muted-foreground" />
@@ -145,7 +151,7 @@ export function AssignShiftDialog(props: {
     <Dialog open={props.open} onOpenChange={(o) => { if (!o) props.onClose(); }}>
       <AppDialogContent className="max-w-md grid-cols-[minmax(0,1fr)]">
         <AppDialogHeader>
-          <DialogTitle>Assign to…</DialogTitle>
+          <DialogTitle>{props.title ?? 'Assign to…'}</DialogTitle>
           <DialogDescription>
             {shift ? DateTime.fromFormat(shift.shift_date, 'yyyy-MM-dd').toFormat('cccc, LLL d') : 'Store crew, checked against availability, time off and other shifts.'}
           </DialogDescription>
@@ -154,8 +160,8 @@ export function AssignShiftDialog(props: {
         <div className="flex max-h-[60vh] min-h-0 flex-col">
           {err && <p className="text-sm text-destructive">{err}</p>}
           {!rows && !err && <p className="text-sm text-muted-foreground">Loading crew…</p>}
-          {rows && rows.length === 0 && <p className="text-sm text-muted-foreground">No one else on this store's schedule.</p>}
-          {rows && rows.length > 0 && (
+          {visible && listLength === 0 && <p className="text-sm text-muted-foreground">No one else on this store's schedule.</p>}
+          {visible && listLength > 0 && (
             <CoverListScroller>
               {claimers.length > 0 && <div className={groupLabel}>Claimed · {claimers.length}</div>}
               {claimers.map((c) => person(c, true))}
