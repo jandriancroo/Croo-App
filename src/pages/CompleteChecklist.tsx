@@ -34,7 +34,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { formatTime12Hour } from '@/lib/utils';
 import { compressImage, uploadWithRetry } from '@/utils/imageCompression';
-import { isStorageDuplicateError, newChecklistPhotoFileName, storedChecklistPhotoMatches, storedChecklistPhotoName } from '@/utils/checklistPhotoRetry';
+import { isStorageDuplicateError, newChecklistPhotoFileName, storedChecklistPhotoMatches, storedChecklistPhotoName, sameChecklistPhotoScope, type ChecklistPhotoScope } from '@/utils/checklistPhotoRetry';
 import { setChecklistLock } from '@/utils/deferrableReload';
 import { checklistDraftKeys, saveChecklistDraftValue, clearChecklistDraftValue, loadChecklistDraft, pruneOldChecklistDrafts } from '@/utils/checklistDraft';
 import { useUserShiftContext } from '@/hooks/useUserShiftContext';
@@ -112,6 +112,16 @@ interface ResponseWithCompleter {
     completedAt: string;
   };
 }
+
+interface FailedChecklistPhoto {
+  file: File;
+  uploadFile: File;
+  blobUrl: string;
+  fileName: string;
+  photoIndex?: number;
+  scope: ChecklistPhotoScope;
+}
+
 export default function CompleteChecklist() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -147,6 +157,12 @@ export default function CompleteChecklist() {
   const borderlineRetakeUsed = useRef<Record<string, boolean>>({});
   const [manualTempValue, setManualTempValue] = useState<Record<string, string>>({});
   const [uploadingItems, setUploadingItems] = useState<Record<string, boolean>>({});
+  // Photos whose upload failed, kept on screen with Retry. Memory only: never saved,
+  // never written to the database or the local draft, never counted as done.
+  const [failedPhotos, setFailedPhotos] = useState<Record<string, FailedChecklistPhoto>>({});
+  const failedPhotosRef = useRef<Record<string, FailedChecklistPhoto>>({});
+  failedPhotosRef.current = failedPhotos;
+  const photoScopeRef = useRef<ChecklistPhotoScope>({ userId: null, locationId: null, submissionId: null });
   // ---------- background temp reads (location_settings.background_temp_reads_enabled, default off) ----------
   const [bgEnabled, setBgEnabled] = useState(false);
   const bgEnabledRef = useRef(false);
@@ -995,6 +1011,34 @@ export default function CompleteChecklist() {
     }
   };
 
+  photoScopeRef.current = {
+    userId: user?.id ?? null,
+    locationId: checklist?.location_id || currentLocation?.id || null,
+    submissionId: submissionId ?? null,
+  };
+  const dropFailedPhoto = (itemId: string) => {
+    const kept = failedPhotosRef.current[itemId];
+    if (!kept) return;
+    try { URL.revokeObjectURL(kept.blobUrl); } catch { /* ignore */ }
+    const next = { ...failedPhotosRef.current };
+    delete next[itemId];
+    failedPhotosRef.current = next;
+    setFailedPhotos(next);
+  };
+  // Drop kept photos that belong to another person, store or submission, and free memory on leave.
+  useEffect(() => {
+    const now = photoScopeRef.current;
+    for (const [itemId, kept] of Object.entries(failedPhotosRef.current)) {
+      if (!sameChecklistPhotoScope(kept.scope, now)) dropFailedPhoto(itemId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, submissionId, checklist?.location_id, currentLocation?.id]);
+  useEffect(() => () => {
+    for (const kept of Object.values(failedPhotosRef.current)) {
+      try { URL.revokeObjectURL(kept.blobUrl); } catch { /* ignore */ }
+    }
+  }, []);
+
   const handleImageUpload = async (itemId: string, file: File, photoIndex?: number, retryOf?: { fileName: string; uploadFile: File }): Promise<{ becameDone: boolean } | void> => {
     // Guard: if an upload is already in flight for this item, ignore the second tap.
     // Prevents duplicate photos when users tap again thinking nothing happened.
@@ -1083,13 +1127,24 @@ export default function CompleteChecklist() {
     setUploadingItems(prev => ({ ...prev, [itemId]: true }));
     setTempRetakeTip(prev => { if (!(itemId in prev)) return prev; const next = { ...prev }; delete next[itemId]; return next; });
 
+    const scopeAtStart: ChecklistPhotoScope = {
+      userId: user?.id ?? null,
+      locationId: checklist?.location_id || currentLocation?.id || null,
+      submissionId: submissionId ?? null,
+    };
+    let uploadFileUsed: File = retryOf?.uploadFile ?? precompressed ?? file;
+    let fileNameUsed: string | null = retryOf?.fileName ?? null;
+    let keptForRetry = false;
+
     try {
       // Compress image to reduce memory usage on mobile devices
       // A Retry of the same failed photo re-sends the same bytes under the same filename.
       const compressedFile = retryOf?.uploadFile ?? precompressed ?? await compressImage(file, 1200, 1200, 0.8);
+      uploadFileUsed = compressedFile;
 
       // One filename per photo, reused by every Retry of that photo.
       const fileName = retryOf?.fileName ?? newChecklistPhotoFileName(user?.id);
+      fileNameUsed = fileName;
 
       // Use retry logic for flaky Android connections
       let publicUrl: string;
@@ -1268,6 +1323,7 @@ export default function CompleteChecklist() {
 
       // Silent success — the user already saw the photo appear optimistically.
       revokeBlob();
+      dropFailedPhoto(itemId);
       if (bgMode && responseId && bgToken) {
         enqueueBgKick({ itemId, responseId, token: bgToken, imageUrl: data.publicUrl, itemName: item?.question ?? null, equipmentType: asEquipmentType(item?.equipment_type) });
       }
@@ -1282,7 +1338,29 @@ export default function CompleteChecklist() {
       // Revert the optimistic update so the user knows to retry.
       setResponses(previousResponses);
       setResponsesWithCompleters(previousResponsesWithCompleters);
-      revokeBlob();
+
+      // Keep the failed photo on screen (separate from saved answers) so the
+      // employee can Retry this same photo. Only while still the same person/store/submission.
+      if (sameChecklistPhotoScope(scopeAtStart, photoScopeRef.current)) {
+        const prevKept = failedPhotosRef.current[itemId];
+        if (prevKept && prevKept.blobUrl !== blobUrl) {
+          try { URL.revokeObjectURL(prevKept.blobUrl); } catch { /* ignore */ }
+        }
+        const kept: FailedChecklistPhoto = {
+          file,
+          uploadFile: uploadFileUsed,
+          blobUrl,
+          fileName: fileNameUsed ?? newChecklistPhotoFileName(scopeAtStart.userId),
+          photoIndex,
+          scope: scopeAtStart,
+        };
+        const next = { ...failedPhotosRef.current, [itemId]: kept };
+        failedPhotosRef.current = next;
+        setFailedPhotos(next);
+        keptForRetry = true;
+      } else {
+        revokeBlob();
+      }
 
       const msg = String(error?.message || '').toLowerCase();
       if (isTempPhotoRequiredError(error)) {
@@ -1294,7 +1372,8 @@ export default function CompleteChecklist() {
       }
     } finally {
       // Release the blob URL after a beat so the <img> has time to swap sources.
-      setTimeout(revokeBlob, 5000);
+      // A kept failed photo still shows this blob URL, so it is freed when removed/replaced.
+      if (!keptForRetry) setTimeout(revokeBlob, 5000);
       setUploadingItems(prev => {
         const next = { ...prev };
         delete next[itemId];
@@ -1623,6 +1702,17 @@ export default function CompleteChecklist() {
     if (item.item_type === 'confirmation' || item.item_type === 'CHECKMARK' || item.item_type === 'CHECKBOX') return responses[item.id] === true;
     return responses[item.id] !== undefined && responses[item.id] !== '' && responses[item.id] !== null;
   };
+  const retryFailedPhoto = (itemId: string) => {
+    const kept = failedPhotosRef.current[itemId];
+    if (!kept) return;
+    if (!sameChecklistPhotoScope(kept.scope, photoScopeRef.current)) {
+      dropFailedPhoto(itemId);
+      toast.error('This photo was taken under a different sign-in or checklist. Please take it again.');
+      return;
+    }
+    void handleImageUpload(itemId, kept.file, kept.photoIndex, { fileName: kept.fileName, uploadFile: kept.uploadFile });
+  };
+
   const photosFor = (it: ChecklistItem) => getPhotosForItem(it.id).filter((p) => typeof p === 'string' && (p.startsWith('http') || p.startsWith('blob:')));
   const answerable = items.filter((it) => it.item_type !== 'section_header' && it.item_type !== 'manager_approval');
   const doneCount = answerable.filter(isItemDone).length;
@@ -1745,6 +1835,12 @@ export default function CompleteChecklist() {
     choose: (id, v) => { setResponses(prev => ({ ...prev, [id]: v })); autoSaveResponse(id, v, false); },
     submit: (id, v) => autoSaveResponse(id, v, false),
     upload: (id, file, index) => handleImageUpload(id, file, index),
+    failedPhoto: (id) => {
+      const kept = failedPhotos[id];
+      return kept ? { url: kept.blobUrl, photoIndex: kept.photoIndex } : null;
+    },
+    retryFailedPhoto,
+    removeFailedPhoto: (id) => dropFailedPhoto(id),
     reading: (id) => ({ temp: responsesWithCompleters[id]?.extractedTemperature, valid: responsesWithCompleters[id]?.temperatureValid, editedBy: responsesWithCompleters[id]?.tempEditedBy, unconfirmed: !!(responsesWithCompleters[id] as any)?.temperatureUnconfirmed, readStatus: responsesWithCompleters[id]?.readStatus ?? null, readReason: responsesWithCompleters[id]?.readReason ?? null }),
     tempOpen: (id) => !!manualTempOpen[id],
     setTempOpen: (id, open) => setManualTempOpen(prev => ({ ...prev, [id]: open })),

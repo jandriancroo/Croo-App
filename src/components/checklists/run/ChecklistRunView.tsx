@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { DateTime } from 'luxon';
 import { PhotoPickerButton } from '@/components/PhotoPickerButton';
+import { FailedPhotoNotice, type FailedPhotoView } from './FailedPhotoNotice';
 import { TempRetakeTip } from './TempRetakeTip';
 import { ChecklistQuestionText } from '@/components/tasks/ChecklistQuestionText';
 import { InlineVideoPlayer } from '@/components/ui/inline-video-player';
@@ -64,6 +65,10 @@ export interface RunCtx {
   submit: (id: string, v: string) => void;
   /** Resolves with becameDone when the photo save made the item done for the first time (auto-advance). */
   upload: (id: string, file: File, index?: number) => void | Promise<{ becameDone: boolean } | void>;
+  /** Photo whose upload failed and is kept on screen (not saved, not counted). */
+  failedPhoto?: (id: string) => FailedPhotoView | null;
+  retryFailedPhoto?: (id: string) => void;
+  removeFailedPhoto?: (id: string) => void;
   reading: (id: string) => { temp: number | null | undefined; valid: boolean | null | undefined; editedBy?: string | null; unconfirmed?: boolean; readStatus?: string | null; readReason?: string | null };
   tempOpen: (id: string) => boolean;
   setTempOpen: (id: string, open: boolean) => void;
@@ -809,6 +814,20 @@ function GuidedBody({ it, ctx }: { it: RunItem; ctx: RunCtx }) {
   );
 }
 
+function FailedPhotoSlot({ it, ctx }: { it: RunItem; ctx: RunCtx }) {
+  const failed = ctx.failedPhoto?.(it.id) ?? null;
+  if (!failed || !ctx.retryFailedPhoto || !ctx.removeFailedPhoto) return null;
+  return (
+    <FailedPhotoNotice
+      photo={failed}
+      uploading={ctx.uploading(it.id)}
+      onRetry={() => ctx.retryFailedPhoto!(it.id)}
+      onRetake={(f) => ctx.upload(it.id, f, failed.photoIndex)}
+      onRemove={() => ctx.removeFailedPhoto!(it.id)}
+    />
+  );
+}
+
 // ---------- read-only completed card ----------
 function CompletedBody({ it, ctx }: { it: RunItem; ctx: RunCtx }) {
   const c = ctx.completer(it.id);
@@ -1122,6 +1141,7 @@ export function ChecklistRunView({ ctx }: { ctx: RunCtx }) {
       <Name it={current} ctx={ctx} className="block break-words text-2xl font-bold leading-tight" />
       <ShiftTag it={current} />
       <GuidedBody it={current} ctx={ctxWithFlash} />
+      <FailedPhotoSlot it={current} ctx={ctxWithFlash} />
     </div>
   );
 
@@ -1231,6 +1251,7 @@ export function ChecklistRunView({ ctx }: { ctx: RunCtx }) {
         {reviewBad && <span className="shrink-0 rounded-full bg-destructive px-2.5 py-1 text-xs font-semibold text-destructive-foreground">Out of range</span>}
       </div>
       <CompletedBody key={reviewCurrent.id} it={reviewCurrent} ctx={ctx} />
+      <FailedPhotoSlot it={reviewCurrent} ctx={ctx} />
       {twoPane ? reviewNav : (
         <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+88px)] z-20 -mx-1 rounded-2xl border bg-background/95 p-2 backdrop-blur">{reviewNav}</div>
       )}

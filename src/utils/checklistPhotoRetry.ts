@@ -9,7 +9,7 @@
  */
 
 export function isStorageDuplicateError(error: unknown): boolean {
-  const e = error as any;
+  const e = error as { message?: unknown; error?: unknown; statusCode?: unknown; status?: unknown } | null;
   if (!e) return false;
   const msg = String(e?.message || e?.error || '').toLowerCase();
   const status = String(e?.statusCode ?? e?.status ?? '');
@@ -49,7 +49,7 @@ async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
  * to upload. Any error, missing file, or difference returns false.
  */
 export async function storedChecklistPhotoMatches(
-  supabase: any,
+  supabase: { storage: { from: (bucket: string) => { download: (name: string) => Promise<{ data: Blob | null; error: unknown }> } } },
   bucket: string,
   objectName: string,
   file: Blob,
