@@ -118,7 +118,7 @@ img{border:0;}
 <td class="croo-side" width="27%" align="left" style="width:27%;vertical-align:middle;text-align:left;">$croo$ || '<img ' || _logo_attrs || ' src="' || public.customer_review_html_escape(_logo) || '" alt="' || public.customer_review_html_escape(_logo_alt) || '"/>' || $croo$</td>
 <td class="croo-middle" width="46%" align="center" style="width:46%;vertical-align:middle;text-align:center;padding:0 4px;"><h1 class="croo-email-title" style="color:#fff;font-size:24px;line-height:30px;font-weight:700;margin:0;letter-spacing:0.3px;text-align:center;font-family:'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;overflow-wrap:break-word;word-break:normal;">Customer Review</h1></td>
 $croo$ || '<td class="croo-side" width="27%" align="right" style="width:27%;vertical-align:middle;text-align:right;">' || case when coalesce(_location, '') <> '' then '<p style="color:#fff;font-size:14px;line-height:19px;font-weight:600;margin:0;text-align:right;font-family:Manrope, Arial, sans-serif;">' || public.customer_review_html_escape(_location) || '</p>' else '' end || '</td>' || $croo$
-$croo$</tr></table></td></tr><tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">$croo$
+</tr></table></td></tr><tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">$croo$
         || _heads_up
         || '<p>A new customer review is waiting for approval.</p>'
         || '<blockquote style="margin:16px 0;padding:12px 16px;border-left:4px solid #f15a24;background:#f7f7f7">'
