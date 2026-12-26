@@ -1,4 +1,4 @@
-import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, resolveEmailBrandForUser, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -29,18 +29,20 @@ function getEmailFooter(): string {
   return renderEmailFooter();
 }
 
-function getHeader(title: string): string {
-  // No store on auth emails: CrooHQ logo left, title centered, right side empty.
-  return renderEmailHeader({ title });
+type AuthBrand = { logoUrl?: string | null; alt?: string | null; location?: string | null };
+
+function getHeader(title: string, brand?: AuthBrand): string {
+  // Store brand when the account belongs to exactly one brand; otherwise CrooHQ.
+  return renderEmailHeader({ title, logoUrl: brand?.logoUrl, alt: brand?.alt || undefined, location: brand?.location || undefined });
 }
 
-function buildAuthEmail(type: string, actionUrl: string, email: string): { subject: string; html: string } {
+function buildAuthEmail(type: string, actionUrl: string, email: string, brand?: AuthBrand): { subject: string; html: string } {
   switch (type) {
     case 'recovery':
       return {
         subject: 'Reset Your CrooHQ Password',
         html: wrapEmail(`
-          ${getHeader('Reset Your Password')}
+          ${getHeader('Reset Your Password', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 20px;">We received a request to reset the password for your CrooHQ account (<strong>${escapeEmailHtml(email)}</strong>).</p>
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to set a new password:</p>
@@ -54,7 +56,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Your CrooHQ Login Link',
         html: wrapEmail(`
-          ${getHeader('Sign In to CrooHQ')}
+          ${getHeader('Sign In to CrooHQ', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to sign in to your CrooHQ account:</p>
             <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Sign In</a></div>
@@ -68,7 +70,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Confirm Your CrooHQ Email',
         html: wrapEmail(`
-          ${getHeader('Confirm Your Email')}
+          ${getHeader('Confirm Your Email', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Please confirm your email address (<strong>${escapeEmailHtml(email)}</strong>) to complete your CrooHQ account setup:</p>
             <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email</a></div>
@@ -81,7 +83,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'You\'ve Been Invited to CrooHQ',
         html: wrapEmail(`
-          ${getHeader('You\'re Invited!')}
+          ${getHeader('You\'re Invited!', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You've been invited to join CrooHQ. Click the button below to accept the invitation and set up your account:</p>
             <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Accept Invitation</a></div>
@@ -94,7 +96,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Confirm Your New Email - CrooHQ',
         html: wrapEmail(`
-          ${getHeader('Confirm Email Change')}
+          ${getHeader('Confirm Email Change', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You requested to change your email address. Click below to confirm:</p>
             <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email Change</a></div>
@@ -108,7 +110,7 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'CrooHQ - Action Required',
         html: wrapEmail(`
-          ${getHeader('Action Required')}
+          ${getHeader('Action Required', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to continue:</p>
             <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Continue</a></div>
@@ -147,10 +149,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { subject, html } = buildAuthEmail(emailType, actionUrl, recipientEmail);
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const brand = await resolveEmailBrandForUser(supabase, { email: recipientEmail });
+    const { subject, html } = buildAuthEmail(emailType, actionUrl, recipientEmail, brand);
 
     // Queue directly to email_queue for Resend delivery
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { error: queueError } = await supabase.from('email_queue').insert({
       from_address: 'CrooHQ <noreply@croohq.email>',
       to_addresses: [recipientEmail],
