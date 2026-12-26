@@ -20,6 +20,17 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Waiting for Jordan to name the ship before merge/Publish; Andy ping happens before that named ship.
 - Do NOT touch: punch clock punch recording / PIN lookup / pairing.
 
+## [2026-12-25 · Author: Ryan (Grok Bot), direct edit, Jordan approved on call] Daily Pulse + Weekly Summary include salaried labor — STATUS: committed on branch fix/daily-pulse-salary-labor; NOT merged, NOT deployed
+- Why: Daily Pulse and Weekly Summary read raw `labor_cache`, which never holds salary. Sewell 12/24 (Aidan + Nicolena, salaried, $0 hourly) showed no labor dollars; Mullica Hill 12/24 was short $182.70. The app (dashboard / Theo) uses `get_store_labor`, which includes salary.
+- Edge: new `supabase/functions/_shared/dailyPulseLabor.ts`. `support-email-service` Daily Pulse calls `rpc("_store_labor", { _location_id, _date, _live: false })` for the day's hours + cost; Weekly Summary calls it once per date in the week (Promise.all) for the weekly total and the per-day Labor% column / AI breakdown. `_store_labor` is service_role-only and is the function `get_store_labor` loops over.
+- Labor box: `labor_cache` rows are still read for the source badge and empty-labor wording. If the server labor has hours or cost > 0, the empty-labor message is not shown (salary-only day with no cache labor).
+- Fallback: if `_store_labor` errors or returns no row, that day uses the old `labor_cache` sum and logs `[DAILY-SUMMARY]` / `[WEEKLY-SUMMARY] _store_labor failed ...`. The email still sends.
+- Per-day weekly table keeps "—" for a day with no labor_cache row and no server labor.
+- Note: `_store_labor` uses the store's configured labor source only, while the old email summed every `labor_cache` source row for the day. Stores with rows from more than one source can differ; the email now matches the dashboard.
+- Tests: `dailyPulseLabor.test.ts` 12 passed (Sewell 12/24 $182.70, Mullica Hill 12/24 $472.53, hourly-only unchanged, empty store wording, RPC failure fallback, weekly 7-day sum, weekly per-day fallback). All `supabase/functions/_shared` Deno tests 113 passed. `deno check` on support-email-service clean; `tsc -p tsconfig.app.json` clean.
+- Still open: merge to main and deploy `support-email-service` only after Andy's pre-ship security piggyback check. No DB migration. Tech Master List Scheduling and Labor #1 not marked Done yet (after ship).
+- Do NOT touch: punch clock; labor_cache writers / backfill; `_store_labor` / salary DB functions; cron.
+
 ## [2026-12-24 · Author: Ryan (Grok Bot), direct edit, Jordan: Joey six-hour meal waiver toggle, Palm Desert + Palm Springs only] Six-hour meal waiver override (flag only) — STATUS: committed on branch ryan/daily-pulse-labor-badges; NOT merged; migration 0172 NOT APPLIED
 - DB file (NOT APPLIED): `supabase/migrations/0172_six_hour_meal_waiver_flag.sql` (same file in `drizzle/migrations/`), undo `SHARED_WORKSPACE/undo/0172_six_hour_meal_waiver_flag.down.sql`. New `labor_rules.six_hour_meal_waiver_flag boolean NOT NULL DEFAULT false`; set true only where location name matches Palm Desert or Palm Springs. No policy changes: stays under existing labor_rules policies; anon kiosk read unchanged.
 - Flags: `_shift_flags_with_rules` (body = 0005 plus two lines) skips `no_meal_break` when the flag is on and paid minutes are over 300 and up to 360 (over 5 h, up to 6 h). Past 6 h the flag stays. `meal_late`, 2nd meal and every other flag unchanged.
