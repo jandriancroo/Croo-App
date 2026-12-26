@@ -34,6 +34,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { formatTime12Hour } from '@/lib/utils';
 import { compressImage, uploadWithRetry } from '@/utils/imageCompression';
+import { logChecklistPhotoUpload, startChecklistPhotoLogFlush } from '@/utils/checklistPhotoUploadLog';
 import { isStorageDuplicateError, newChecklistPhotoFileName, storedChecklistPhotoMatches, storedChecklistPhotoName, sameChecklistPhotoScope, type ChecklistPhotoScope } from '@/utils/checklistPhotoRetry';
 import { setChecklistLock } from '@/utils/deferrableReload';
 import { checklistDraftKeys, saveChecklistDraftValue, clearChecklistDraftValue, loadChecklistDraft, pruneOldChecklistDrafts } from '@/utils/checklistDraft';
@@ -1038,6 +1039,7 @@ export default function CompleteChecklist() {
       try { URL.revokeObjectURL(kept.blobUrl); } catch { /* ignore */ }
     }
   }, []);
+  useEffect(() => startChecklistPhotoLogFlush(), []);
 
   const handleImageUpload = async (itemId: string, file: File, photoIndex?: number, retryOf?: { fileName: string; uploadFile: File }): Promise<{ becameDone: boolean } | void> => {
     // Guard: if an upload is already in flight for this item, ignore the second tap.
@@ -1135,6 +1137,12 @@ export default function CompleteChecklist() {
     let uploadFileUsed: File = retryOf?.uploadFile ?? precompressed ?? file;
     let fileNameUsed: string | null = retryOf?.fileName ?? null;
     let keptForRetry = false;
+    const manualRetry = !!retryOf;
+    const logPhoto = (stage: 'upload' | 'duplicate_check' | 'save', attempt: number, outcome: 'attempt_failed' | 'final_failure' | 'recovered_retry', error: unknown) =>
+      logChecklistPhotoUpload({ userId: scopeAtStart.userId, locationId: scopeAtStart.locationId, submissionId: scopeAtStart.submissionId, itemId, stage, attempt, manualRetry, outcome, error });
+    let lastUploadAttempt = 1;
+    let logStage: 'upload' | 'duplicate_check' | 'save' = 'upload';
+    let recoveredLogged = false;
 
     try {
       // Compress image to reduce memory usage on mobile devices
@@ -1149,7 +1157,13 @@ export default function CompleteChecklist() {
       // Use retry logic for flaky Android connections
       let publicUrl: string;
       try {
-        ({ publicUrl } = await uploadWithRetry(supabase, 'checklist-images', fileName, compressedFile, 3));
+        ({ publicUrl } = await uploadWithRetry(supabase, 'checklist-images', fileName, compressedFile, 3, {
+          onAttemptFailed: ({ attempt, error, willRetry }) => {
+            lastUploadAttempt = attempt;
+            if (willRetry) logPhoto('upload', attempt, 'attempt_failed', error);
+          },
+          onRecovered: ({ attempt }) => { recoveredLogged = true; logPhoto('upload', attempt, 'recovered_retry', 'upload succeeded after a failed attempt'); },
+        }));
       } catch (uploadError: any) {
         // An earlier attempt of THIS photo may have landed even though the phone saw an error.
         // Accept it only if the stored file is exactly this photo.
@@ -1157,6 +1171,8 @@ export default function CompleteChecklist() {
         const storedName = storedChecklistPhotoName(fileName, compressedFile);
         const same = await storedChecklistPhotoMatches(supabase, 'checklist-images', storedName, compressedFile);
         if (!same) throw uploadError;
+        recoveredLogged = true;
+        logPhoto('duplicate_check', lastUploadAttempt, 'recovered_retry', uploadError);
         publicUrl = supabase.storage.from('checklist-images').getPublicUrl(storedName).data.publicUrl;
         console.log('Photo was already uploaded by an earlier attempt; using it:', publicUrl);
       }
@@ -1222,6 +1238,7 @@ export default function CompleteChecklist() {
       saveChecklistDraftValue(draftKeysRef.current, itemId, newValue);
 
       // Persist to DB
+      logStage = 'save';
       let responseId: string | undefined;
       if (submissionId && user?.id) {
         console.log('Saving response for submission:', submissionId);
@@ -1324,6 +1341,7 @@ export default function CompleteChecklist() {
       // Silent success — the user already saw the photo appear optimistically.
       revokeBlob();
       dropFailedPhoto(itemId);
+      if (manualRetry && !recoveredLogged) logPhoto('upload', lastUploadAttempt, 'recovered_retry', 'manual retry succeeded');
       if (bgMode && responseId && bgToken) {
         enqueueBgKick({ itemId, responseId, token: bgToken, imageUrl: data.publicUrl, itemName: item?.question ?? null, equipmentType: asEquipmentType(item?.equipment_type) });
       }
@@ -1335,6 +1353,7 @@ export default function CompleteChecklist() {
       const nowDone = isMultiPhotoComplete(item, newValue) && (!shouldValidateTemp || bgMode || hasNewReading || prevTemp != null);
       return { becameDone: !wasDone && nowDone };
     } catch (error: any) {
+      logPhoto(logStage === 'save' ? 'save' : isStorageDuplicateError(error) ? 'duplicate_check' : 'upload', lastUploadAttempt, 'final_failure', error);
       // Revert the optimistic update so the user knows to retry.
       setResponses(previousResponses);
       setResponsesWithCompleters(previousResponsesWithCompleters);

@@ -204,6 +204,15 @@ export async function compressImage(
   });
 }
 
+export interface UploadAttemptObserver {
+  onAttemptFailed?: (info: { attempt: number; attempts: number; error: unknown; willRetry: boolean }) => void;
+  onRecovered?: (info: { attempt: number }) => void;
+}
+
+function notifyObserver(fn: (() => void) | undefined) {
+  try { fn?.(); } catch { /* logging must never break uploads */ }
+}
+
 /**
  * Upload a file to Supabase storage with retry logic
  * Handles flaky Android/older-iPhone connections with exponential backoff
@@ -213,7 +222,9 @@ export async function uploadWithRetry(
   bucket: string,
   fileName: string,
   file: File,
-  maxRetries: number = 3
+  maxRetries: number = 3,
+  /** Optional, checklist photos only: told about each failed attempt and a success after failures. */
+  observer?: UploadAttemptObserver
 ): Promise<{ publicUrl: string }> {
   let lastError: Error | null = null;
   const attempts = Math.max(maxRetries, 4);
@@ -248,6 +259,7 @@ export async function uploadWithRetry(
       const { data } = supabase.storage.from(bucket).getPublicUrl(safeName);
       console.log(`Upload successful on attempt ${attempt}`);
       debugWatchLog('upload_success', { bucket, fileName: safeName, attempt });
+      if (attempt > 1) notifyObserver(observer?.onRecovered && (() => observer.onRecovered!({ attempt })));
       return { publicUrl: data.publicUrl };
     } catch (error: any) {
       lastError = error;
@@ -256,8 +268,10 @@ export async function uploadWithRetry(
 
       // Don't retry on certain errors
       if (error.message?.includes('duplicate') || error.message?.includes('already exists')) {
+        notifyObserver(observer?.onAttemptFailed && (() => observer.onAttemptFailed!({ attempt, attempts, error, willRetry: false })));
         throw error;
       }
+      notifyObserver(observer?.onAttemptFailed && (() => observer.onAttemptFailed!({ attempt, attempts, error, willRetry: attempt < attempts })));
 
       // Wait before retrying (exponential backoff: 1s, 2s, 4s, 8s)
       if (attempt < attempts) {
