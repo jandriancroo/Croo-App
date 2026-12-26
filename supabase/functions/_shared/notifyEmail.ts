@@ -171,6 +171,8 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
     ref = `${record.id}:${record.updated_at ?? record.published_at ?? record.created_at}`;
     paragraph = key === 'shift_approvals' ? 'Your shift offer or approval has an update.' : key === 'late_arrivals' ? 'A scheduled shift needs attention.' : 'Your schedule has an update. Check your shifts.';
     path = '/schedule';
+    // Shift offers open Messages, same as the shift-offer push (url '/messages').
+    if (d.offer_id && key === 'shift_approvals') path = '/messages';
     if (MANAGER_CLOCK_ALERT_TYPES.has(i.notification_type) && record.user_id) {
       const employee = await load('profiles', record.user_id);
       const store = await load('locations', i.location_id ?? '');
