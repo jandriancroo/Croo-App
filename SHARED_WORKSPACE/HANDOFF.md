@@ -13,7 +13,7 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 12:26 PM PT: unified email template] Unify CrooHQ email templates — STATUS: BUILT on branch ryan/email-template-unify-1226; NOT merged, NOT deployed, NOT published
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 12:26 PM PT: unified email template] Unify CrooHQ email templates — STATUS: LIVE on croohq.com (12/26 ~1:15 PM PT)
 - One shared template in `supabase/functions/_shared/emailHeader.ts`: `renderEmailHeader` (brand logo left, title centered across the whole header, location right, all vertically centered; 27/46/27 columns; long locations wrap between words), `renderEmailDateLine` (date at top of body, divider below), `renderEmailFooter` (Powered by + CrooHQ logo, "© 2026 Croo of Six LLC. All rights reserved."), `wrapEmail` (beige page, rounded white card, phone styles). No logo → CrooHQ logo; no location → right cell stays empty so the title stays centered.
 - Converted: notifyEmail alerts (announcements now include the full stored announcement body, escaped, plus the existing link), Daily Pulse, Weekly Pulse, support ticket + resolved, weekly schedule, auth emails, welcome/invite/resend invite (user-service + hiring-email-service), rejection, interview invite, new application (hiring-email-service + notify-new-application), new team member, hiring message, interview response, corrective action / waste / billing / subscription notices, report email, overdue checklist digest, availability insights, Hayward Toast check, intake questionnaire, in-app /email-preview page.
 - Also converted: customer review approval notice (migration 20261226210000, still only to jordan@croohq.com, same subject/source/dedup) and utility-service diagnostics email. Undo for the notice: SHARED_WORKSPACE/undo/customer_review_notice_unified_template.down.sql.
@@ -24,7 +24,13 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Demo emails rendered under /workspace/email-template/demos with [DEMO] subjects in DEMO-MANIFEST.json. Not sent. Later send only to jordan@croohq.com.
 - Fallback CrooHQ wordmark in the header is wide (96px, height auto) so it stays readable; brand logos stay 48px square. Branded-store announcement emails use the brand logo.
 - Rebased onto main 97f269ab3; both this entry and the next-release handoff entry are kept.
-- Still open until verified live: merge, edge deploy, apply review-notice migration, Publish. Do not resend old emails.
+- Merged via PR #74 as 37353f191. Lovable recorded the review-notice migration as drizzle 0151 (4d5ed1562).
+- Live database function public.customer_reviews_notify_pending uses the unified template and still sends only to jordan@croohq.com.
+- Edge functions deployed by Lovable from 37353f191: auth-email-hook, availability-insights, create-checkout, customer-portal, hiring-email-service, hiring-interview-response, intake-questionnaire, notify-hiring-message, notify-new-application, overdue-checklist-digest, send-notification-email, send-push-notification, send-report-email, send-weekly-schedule-email, support-email-service, toast-session-check, user-service, utility-service.
+- Published via Lovable deploy 134123e4-6928-5bf7-9780-9009fe17b4b7. croohq.com serves index-CC8Newh0.js (build 26.12.26.1314); was index-CTfT1bWr.js. Live Settings, Billing, Certifications, and EmailPreview chunks match a local build of main. Live EmailPreview includes the wide fallback logo and © 2026 Croo of Six LLC.
+- 65 [DEMO] emails queued once each through email_queue (source demo_email_release) and sent by email-queue-sender, only to jordan@croohq.com. All 65 status sent, each with a resend id, 0 failures. Log: /workspace/email-template/demo-send/SEND-LOG.json.
+- Undo: git revert -m 1 37353f191 on main, redeploy the 18 email functions, republish. Notice undo: SHARED_WORKSPACE/undo/customer_review_notice_unified_template.down.sql. Do not resend old emails or the demos.
+- Blog PR #67 was not included and is still open.
 - Don't touch: punch clock, recipients, triggers, do-not-disturb logic, Stripe data. Lovable only for migrations, edge functions, Publish.
 - Don't touch: punch clock, recipients, triggers, do-not-disturb logic. Lovable only for migrations, edge functions, Publish.
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved: next release today 12/26 right after #7 + #14] Next release: Scheduling & Labor #9, #10, #12 + Chat #4 — STATUS: LIVE on croohq.com (12/26 ~12:26 PM PT)
