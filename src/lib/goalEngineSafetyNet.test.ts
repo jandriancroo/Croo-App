@@ -136,7 +136,7 @@ describe('safety net ensure_living on current and future weeks', () => {
   beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-25T20:00:00Z')); });
   afterAll(() => { vi.useRealTimers(); });
 
-  it('current week: fills today..Sunday missing/$0 open days; skips past, closed, non-zero goals and overrides', async () => {
+  it('current week: fills today..Sunday missing/$0 open days; skips past, closed, and overrides', async () => {
     const db = fakeDb({
       oneOff: ['2026-12-26'],
       sales: [
@@ -146,13 +146,13 @@ describe('safety net ensure_living on current and future weeks', () => {
         { sale_date: '2026-12-23', living_projection: null },     // past Wednesday
         { sale_date: '2026-12-24', living_projection: null },     // past Thursday
         { sale_date: '2026-12-25', living_projection: 0 },        // today $0 -> filled
-        { sale_date: '2026-12-27', initial_projection: 444 },     // planning goal -> kept
+        { sale_date: '2026-12-27', initial_projection: 444 },     // planning-only day gets living refreshed
       ],
     });
     await ensureLivingWeek(db, 'store', '2026-12-21');
     expect(Number(db.rows.get('2026-12-25')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.has('2026-12-26')).toBe(false);                 // closed Saturday
-    expect(db.rows.get('2026-12-27')?.living_projection ?? null).toBeNull();
+    expect(Number(db.rows.get('2026-12-27')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.get('2026-12-27')?.initial_projection).toBe(444);
     for (const past of ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24']) {
       expect(db.rows.get(past)?.living_projection ?? null).toBeNull();
@@ -160,20 +160,21 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(db.writes.every(w => String(w.sale_date) >= '2026-12-25')).toBe(true);
   });
 
-  it('current week: a missing future day is filled while an existing goal and a manager override stay', async () => {
+  it('current week: a stale auto goal is recalculated while a manager override stays', async () => {
     const db = fakeDb({ sales: [
       ...history,
       { sale_date: '2026-12-25', living_projection: 777 },
       { sale_date: '2026-12-26', override_projection: 650 },
     ] });
     await ensureLivingWeek(db, 'store', '2026-12-21');
-    expect(db.rows.get('2026-12-25')?.living_projection).toBe(777);
+    expect(Number(db.rows.get('2026-12-25')?.living_projection)).toBeGreaterThan(0);
+    expect(db.rows.get('2026-12-25')?.living_projection).not.toBe(777);
     expect(db.rows.get('2026-12-26')?.override_projection).toBe(650);
     expect(db.rows.get('2026-12-26')?.living_projection ?? null).toBeNull();
     expect(Number(db.rows.get('2026-12-27')?.living_projection)).toBeGreaterThan(0);
   });
 
-  it('future week: fills missing/$0 open days only', async () => {
+  it('future week: recalculates stale auto living and leaves overrides and closed days alone', async () => {
     const db = fakeDb({
       oneOff: ['2026-12-30'],
       sales: [
@@ -187,11 +188,15 @@ describe('safety net ensure_living on current and future weeks', () => {
     expect(Number(db.rows.get('2026-12-28')?.living_projection)).toBeGreaterThan(0);
     expect(Number(db.rows.get('2026-12-29')?.living_projection)).toBeGreaterThan(0);
     expect(db.rows.has('2026-12-30')).toBe(false);
-    expect(db.rows.get('2026-12-31')?.living_projection).toBe(888);
+    expect(Number(db.rows.get('2026-12-31')?.living_projection)).toBeGreaterThan(0);
+    expect(db.rows.get('2026-12-31')?.living_projection).not.toBe(888);
     expect(db.rows.get('2027-01-01')?.override_projection).toBe(500);
     expect(db.rows.get('2027-01-01')?.living_projection ?? null).toBeNull();
     expect(Number(db.rows.get('2027-01-02')?.living_projection)).toBeGreaterThan(0);
     expect(Number(db.rows.get('2027-01-03')?.living_projection)).toBeGreaterThan(0);
+    const writesAfterFirst = db.writes.length;
+    await ensureLivingWeek(db, 'store', '2026-12-28');
+    expect(db.writes.length).toBe(writesAfterFirst);
   });
 
   it('refuses a past week and a non-Monday', async () => {

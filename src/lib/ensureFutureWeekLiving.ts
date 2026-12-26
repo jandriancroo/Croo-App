@@ -1,7 +1,5 @@
 import { DateTime } from 'luxon';
 import { supabase } from '@/integrations/supabase/client';
-import { fetchStoreClosures } from '@/hooks/useStoreClosures';
-import { isDateClosed, type StoreClosures } from '@/lib/storeClosures';
 
 interface GoalRow {
   sale_date?: string;
@@ -10,44 +8,35 @@ interface GoalRow {
   initial_projection?: number | string | null;
 }
 
-const positive = (value: unknown) => value != null && Number.isFinite(Number(value)) && Number(value) > 0;
-
 /**
- * Sales projection safety net (Jordan, Dec 25 2026): true when the CURRENT week or a
- * future week has a today-or-future day that is not a marked store closure and whose
- * goal is missing or $0 (override, living and planning all null / <= 0).
- * Past weeks, and past days of the current week, never trigger it.
+ * True for the current week or a future week. Past weeks never trigger a refresh.
+ * The engine recalculates non-overridden living from today through the opened week.
  */
-export function shouldEnsureFutureWeek(weekStart: string, today: string, rows: GoalRow[], closures?: StoreClosures | null): boolean {
+export function shouldEnsureFutureWeek(weekStart: string, today: string, _rows?: GoalRow[]): boolean {
   const T = DateTime.fromFormat(today, 'yyyy-MM-dd', { zone: 'America/Los_Angeles' });
   const start = DateTime.fromFormat(weekStart, 'yyyy-MM-dd', { zone: 'America/Los_Angeles' });
   if (!T.isValid || !start.isValid || start.weekday !== 1 || weekStart < T.startOf('week').toFormat('yyyy-MM-dd')) return false;
-  // Future week: always ask the engine so intervening weeks from today can be filled.
-  if (weekStart > T.startOf('week').toFormat('yyyy-MM-dd')) return true;
-  return Array.from({ length: 7 }, (_, i) => start.plus({ days: i }).toFormat('yyyy-MM-dd')).some(date => {
-    if (date < today) return false;
-    if (closures && isDateClosed(date, closures)) return false;
-    const row = rows.find(row => row.sale_date === date);
-    return ![row?.override_projection, row?.living_projection, row?.initial_projection].some(positive);
-  });
+  return true;
 }
 
-// Share one in-flight request across the phone day strip and desktop week totals.
+// Share one in-flight request across the phone day strip, desktop week totals, popup, and dashboard.
 const pending = new Map<string, Promise<void>>();
+const refreshedAt = new Map<string, number>();
+const REFRESH_TTL_MS = 5 * 60 * 1000;
 export async function ensureFutureWeekLiving(locationId: string, weekStart: string, today: string, rows: GoalRow[]): Promise<void> {
   if (!shouldEnsureFutureWeek(weekStart, today, rows)) return;
   const key = `${locationId}:${weekStart}`;
   const existing = pending.get(key);
   if (existing) return existing;
+  const last = refreshedAt.get(key) ?? 0;
+  if (Date.now() - last < REFRESH_TTL_MS) return;
   const request = (async () => {
-    // A marked closed day with no goal is expected, not missing: don't call the engine for it.
-    const closures = await fetchStoreClosures(locationId).catch(() => null);
-    if (closures && !closures.tableMissing && !shouldEnsureFutureWeek(weekStart, today, rows, closures)) return;
     const { data, error } = await supabase.functions.invoke('goal-engine', {
       body: { action: 'ensure_living', locationId, weekStart },
     });
     if (error) throw error;
     if (data?.error) throw new Error(data.error);
+    refreshedAt.set(key, Date.now());
   })();
   pending.set(key, request);
   try { await request; } finally { pending.delete(key); }

@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan: refresh stale future projections] Recalculate existing auto living when a future week opens — STATUS: BUILT on branch cursor/projection-closed-history-13f8 (pushed); NOT merged, NOT deployed, NOT published
+- Why: Hemet Jan 13, 2027 kept the old saved living $2,820 even after the popup started listing the new history. ensure_living only filled missing/$0 days, so already-saved future goals never moved.
+- Server: ensureLivingWeek now sets refreshUnlockedLiving. From today through the opened week's Sunday (364-day cap) it recalculates living chronologically. Manager overrides stay. Past days stay. Closed days are not written. Unchanged living is not written again. A day's own sales never enter its history; today uses the saved goal, never partial sales. Last-year weighting unchanged.
+- App: LaborTotals and DayInsightsBar refresh a current/future week even when every day already has a goal, then reread sales_cache. The popup already did that. SalesSummary still awaits ensure on a future week, but ensureFutureWeekLiving now shares one in-flight request and skips a repeat call for the same store week for 5 minutes, so dashboard cache checks do not keep blocking on the engine.
+- Read-only Hemet dry-run, no writes: opening the week of Jan 11 would rewrite Jan 13 living 2820→2931. From Dec 26 through Mar 21, 78 open days would change and 8 would stay. No overrides in that range. Today Dec 26 partial sales were $97.75; living stays $3,847 and is the Goal stand-in, not the partial sales.
+- Tests: ensureFutureWeekLiving 6, goalEngineSafetyNet 13 (second ensure writes nothing; stale 888 is recalculated; override stays), plus the prior popup/history suites. Build passes.
+- Deploy later, when Jordan names the ship: goal-engine and sales-week-projections. Then Publish. Not merged, not deployed, not published.
+- Don't touch: punch clock, kiosk, tablets. Lovable is only for migrations, edge/server functions, and Publish; app code stays in git.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan: closed-day history + future-day Goal stand-ins] Sales projection popup and engine history — STATUS: BUILT on branch cursor/projection-closed-history-13f8 (pushed); NOT merged, NOT deployed, NOT published
 - Commit 1: marked closed same-weekdays stay in the SalesProjectionDialog history list, in date order, struck through and labeled Closed. They stay out of the average; the walk still steps back to four open days.
 - Commit 2: a future viewed day counts back from that viewed day, not from the latest finished days. Finished days use actual sales. Today or a still-future day uses the saved projection (override, then living, then initial), labeled Goal. Today's incomplete sales are never used. If today has no saved projection, the row is "no goal" and is left out of the average. After the store-local day finishes, actual sales win. Never write projections into net_sales.

@@ -180,9 +180,7 @@ export function DayInsightsBar({
           return;
         }
 
-        // Future day: goal / projection; seed via the shared service only when missing.
-        if (apply(row).source !== 'none') return;
-        // The current week or a future week may request the NULL/$0-only Living fill.
+        // Future day: refresh auto living so the shown goal matches the popup history.
         await ensureFutureWeekLiving(locationId, weekStart, todayStr, [{ ...row, sale_date: dateStr }]);
         const { data: seeded } = await supabase
           .from('sales_cache')

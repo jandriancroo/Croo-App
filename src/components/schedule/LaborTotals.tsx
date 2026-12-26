@@ -168,20 +168,10 @@ export function LaborTotals({
           ...(futureRows ?? []),
           ...(todayIndex !== null && todayCacheResponse.data ? [todayCacheResponse.data] : []),
         ];
-        const missingProjection = ensureDates.filter(dateStr => {
-          const row = ensureRows().find(r => r.sale_date === dateStr);
-          if (!row) return true;
-          return !resolveProjection({
-            initial_projection: row.initial_projection,
-            living_projection: row.living_projection,
-            override_projection: row.override_projection,
-          }).value;
-        });
-        
-        if (missingProjection.length > 0) {
+        if (ensureDates.length > 0) {
           try {
             await ensureFutureWeekLiving(currentLocation.id, format(weekDays[0], 'yyyy-MM-dd'), todayPST, ensureRows());
-            {
+            if (futureDates.length > 0) {
               const { data: refreshed } = await supabase
                 .from('sales_cache')
                 .select('sale_date, initial_projection, living_projection, override_projection')

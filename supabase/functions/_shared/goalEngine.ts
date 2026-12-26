@@ -23,6 +23,8 @@ export interface GoalRunOptions {
   planningWeekStart?: string; horizonEnd?: string;
   // ensure_living is deliberately narrower than a normal engine run.
   livingStart?: string; onlyNullLiving?: boolean;
+  // Recalculate non-overridden living for today..horizon so stale future goals match the new history.
+  refreshUnlockedLiving?: boolean;
 }
 
 function localDate(value: string) {
@@ -201,10 +203,36 @@ export async function runGoalEngine(supabase: any, locationId: string, options: 
     for (const date of livingDates) {
       // Marked closed days never get a projection written or backfilled.
       if (isClosedDay(date)) continue;
-      if (options.onlyNullLiving && !goalMissing(stored.get(date))) continue;
+      const storedRow = stored.get(date);
+      const override = positive(storedRow?.override_projection) ? Number(storedRow?.override_projection) : 0;
+      if (options.refreshUnlockedLiving && override > 0) {
+        history.goals.set(date, override);
+        continue;
+      }
+      if (options.onlyNullLiving && !options.refreshUnlockedLiving && !goalMissing(storedRow)) continue;
       const value = livingGoal(date, T, goalForDate(date, locationId, history), adjustment);
       goals.set(date, value);
       const row = { location_id: locationId, sale_date: date, pos_source: posSource, living_projection: value };
+      if (options.refreshUnlockedLiving) {
+        const currentLiving = Number(storedRow?.living_projection);
+        if (storedRow && Number.isFinite(currentLiving) && currentLiving === value) {
+          history.goals.set(date, override > 0 ? override : value);
+          continue;
+        }
+        if (!storedRow) {
+          const { data: inserted, error } = await supabase.from('sales_cache')
+            .upsert(row, { onConflict: 'location_id,sale_date', ignoreDuplicates: true }).select('sale_date');
+          if (error) throw new Error(`Living insert: ${error.message}`);
+          daysWritten += inserted?.length ?? 0;
+        }
+        const { data: updated, error: updateError } = await supabase.from('sales_cache')
+          .update({ living_projection: value }).eq('location_id', locationId).eq('sale_date', date)
+          .or('override_projection.is.null,override_projection.lte.0').select('sale_date');
+        if (updateError) throw new Error(`Living refresh: ${updateError.message}`);
+        daysWritten += updated?.length ?? 0;
+        history.goals.set(date, value);
+        continue;
+      }
       if (options.onlyNullLiving) {
         // Atomic insert-ignore + conditional update protects a concurrent writer.
         const { data: inserted, error } = await supabase.from('sales_cache')
@@ -222,8 +250,8 @@ export async function runGoalEngine(supabase: any, locationId: string, options: 
         if (error) throw new Error(`Living write: ${error.message}`);
         daysWritten++;
       }
-      const override = history.overrides?.get(date) ?? 0;
-      history.goals.set(date, override > 0 ? override : value);
+      const storedOverride = history.overrides?.get(date) ?? 0;
+      history.goals.set(date, storedOverride > 0 ? storedOverride : value);
     }
     for (const date of planningDates) {
       if (isClosedDay(date)) continue;
@@ -280,6 +308,7 @@ export async function ensureLivingWeek(supabase: any, locationId: string, weekSt
   const capEnd = addGoalDays(T, MAX_ENSURE_FILL_DAYS);
   return runGoalEngine(supabase, locationId, {
     T, tz, source: 'ensure', writePlanning: false, onlyNullLiving: true,
+    refreshUnlockedLiving: true,
     livingStart: T, horizonEnd: weekEnd < capEnd ? weekEnd : capEnd,
   });
 }
