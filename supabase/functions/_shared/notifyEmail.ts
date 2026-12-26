@@ -193,13 +193,13 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
     if (cert && !i.eligible_user_ids.includes(record.user_id)) return null;
     ref = `${record.id}:${record.updated_at ?? record.created_at}`;
     paragraph = cert ? 'Your certification needs attention. Check its expiration date.' : `A task is ready: ${record.title || 'Assigned task'}.`;
-    path = cert ? '/settings' : '/dashboard';
+    path = cert ? `/certifications?cert=${encodeURIComponent(record.id)}` : '/dashboard';
   } else if (d.ticket_id) {
     const ticket = await load('support_tickets', d.ticket_id);
     if (!ticket) return null;
     ref = `${ticket.id}:${ticket.updated_at ?? ticket.created_at}`;
     paragraph = 'There is a new response from CrooHQ support.';
-    path = '/settings';
+    path = `/settings?support_ticket=${encodeURIComponent(ticket.id)}`;
   } else if (['logbook_entry', 'cash_drawer_count', 'cash_safe_count', 'cash_bank_deposit', 'catering_order'].includes(key)) {
     let q = client.from(key === 'catering_order' ? 'catering_orders' : 'logbook_entries').select('id,updated_at,created_at').eq('location_id', i.location_id);
     if (d.entry_id || d.order_id) q = q.eq('id', d.entry_id ?? d.order_id);

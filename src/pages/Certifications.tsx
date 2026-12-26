@@ -18,7 +18,7 @@ import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } fro
 import { toast } from "sonner";
 import { CheckCircle, XCircle, Clock, ExternalLink, Trash2, Edit, FileText, Plus, Loader2, ArrowLeft, LayoutGrid, List } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { EditCertificationDialog } from "@/components/users/EditCertificationDialog";
 import { compressImage } from "@/utils/imageCompression";
@@ -61,6 +61,16 @@ export default function Certifications() {
   const [selectedType, setSelectedType] = useState<CertificationType>("food_handlers");
   const [expirationDate, setExpirationDate] = useState("");
   const [uploading, setUploading] = useState(false);
+  // Certification email link: /certifications?cert=<id> scrolls to that certification.
+  const [certSearchParams] = useSearchParams();
+  const linkedCertId = certSearchParams.get("cert");
+  useEffect(() => {
+    if (!linkedCertId || loading) return;
+    const el = document.querySelector(`[data-cert-id="${CSS.escape(linkedCertId)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.add("ring-2", "ring-primary");
+  }, [linkedCertId, loading, certifications]);
   const [scanning, setScanning] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedCertification, setSelectedCertification] = useState<Certification | null>(null);
@@ -461,7 +471,7 @@ export default function Certifications() {
                         {employeeCerts.map((cert) => {
                           const isPdf = cert.certificate_url?.toLowerCase().endsWith('.pdf');
                           return (
-                            <div key={cert.id} className="flex items-center gap-2 p-2 border rounded-md bg-muted/30">
+                            <div key={cert.id} data-cert-id={cert.id} className="flex items-center gap-2 p-2 border rounded-md bg-muted/30">
                               <a 
                                 href={cert.certificate_url}
                                 target="_blank"
@@ -593,7 +603,7 @@ export default function Certifications() {
                   );
                 }
                 return employeeCerts.map((cert, idx) => (
-                  <TableRow key={cert.id}>
+                  <TableRow key={cert.id} data-cert-id={cert.id}>
                     <TableCell>
                       {idx === 0 ? (
                         <div className="flex items-center gap-2">

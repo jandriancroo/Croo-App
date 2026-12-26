@@ -236,3 +236,15 @@ Deno.test('non-announcement alerts use the unified template and keep their parag
   assert(html.includes('https://croohq.com/schedule'));
   assert(html.includes('Open CrooHQ'));
 });
+
+Deno.test('email link fixes: certification and support reply open the relevant item', async () => {
+  const cert = fixture(); cert.input.notification_type = 'certification_expiring'; cert.input.data = { cert_id: REF }; cert.setting(true, 'certification_expiring');
+  assertEquals((await cert.run()).emailed, 1);
+  assert(cert.rows.email_queue[0].html.includes(`https://croohq.com/certifications?cert=${REF}`));
+  assert(!cert.rows.email_queue[0].html.includes('href="https://croohq.com/settings"'));
+
+  const support = fixture(); support.rows.support_tickets = [{ id: REF, user_id: USER, updated_at: 'v1' }];
+  support.input.notification_type = 'chat_messages'; support.input.data = { ticket_id: REF, type: 'support_message' }; support.setting(true, 'chat_messages');
+  assertEquals((await support.run()).emailed, 1);
+  assert(support.rows.email_queue[0].html.includes(`https://croohq.com/settings?support_ticket=${REF}`));
+});
