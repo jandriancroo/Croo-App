@@ -13,6 +13,18 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved: next release today 12/26 right after #7 + #14] Next release: Scheduling & Labor #9, #10, #12 + Chat #4 — STATUS: LIVE on croohq.com (12/26 ~12:26 PM PT)
+- Branch ryan/next-release-1226, one commit per fix, merged via PR #72 as 0de0bd4bb. Lovable then recorded migrations 0175/0176 (84d499174) and a luxon type mapping (3f7369de4).
+- #9: mobile Schedule Edit Punch (EditPunchDialog.tsx) saves through save_shift_edits in one transaction. Same writes as before. Time Tracking Edit Shift and Schedule Shift Details unchanged. Punch recording unchanged.
+- #10: first-time salary may start on the current pay period start only while that period is open. Raises stay today or later. Migration 0175 applied. $15.00 blank wage default unchanged.
+- #12: turning a store or organization back on restores only people auto-deactivated when that store was switched off. Migration 0176 applied; applying it changed no employee.
+- Chat #4: While you were gone shows only unseen held alerts, only where do-not-disturb is on for this role at the current store's organization, and only after clock-in. Push notifications and My Alerts unchanged.
+- Tests: database suite 41 files / 529 passed. Full suite failures are the same pre-existing ones on main (SalesSummary chevron, blog demo CTAs, and 4 node DB suites loaded by the default config). Build passed.
+- Published via Lovable. croohq.com serves index-CTfT1bWr.js (build 26.12.26.1226). Live Layout, Dashboard, and UserManagementDialogs chunks match a local build of main.
+- Undo: revert merge 0de0bd4bb and republish. DB undo: SHARED_WORKSPACE/undo/0175_first_time_salary_backdate.down.sql and 0176_restore_staff_on_store_on.down.sql.
+- Still open: offline punch queue, separate, 1 AM PT 12/27.
+- Don't touch: punch recording, PIN lookup, pairing.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 11:32 and 11:35 AM PT: ship #7 + #14 together after #6] Scheduling & Labor #7 punch clock popup layout + #14 remove Team Tasks — STATUS: LIVE on croohq.com (12/26 ~11:59 AM PT)
 - Combined branch ryan/ship-7-14-combined from main 0597c86b6, one commit per fix: 3740fdadb (#7, cherry-pick of 5949ffa4e) and baa562727 (#14, cherry-pick of c738e76f1). Merged via PR #70 as e28431868.
 - ManagerDashboardOverlay.tsx keeps both: #7 Labor Savings Preview on AppDialog, and #14 removal of the Team Tasks button, state, early return and TeamTasksView. overlayRef + useSwipe stay above every return (React #300 fix kept); swipe right always calls onClose.
@@ -22,7 +34,7 @@ Cross-session handoff log. Newest entry at top. Never delete an old entry — st
 - Published via Lovable deploy 8c976b82-4e8b-503d-bfc0-c7a687b6aec5. croohq.com serves index-DSe57Aqk.js (build 26.12.26.1157); was index-DjTDWvQP.js. Live index, PunchClock and EditTabContent chunks match a local build of e28431868. Live PunchClock chunk has no "Team Tasks"; live EditTabContent has the Team duplicate guard.
 - No paired physical tablet check in this release; Jordan said 12/26 the real-world check is store use, keep automated tests.
 - Undo: git revert -m 1 e28431868 on main, then Publish (frontend only, no functions or DB). Single item: revert baa562727 (#14) or 3740fdadb (#7). Previous live build index-DjTDWvQP.js.
-- Still open: next bundle scheduled separately for 11:00 PM PT (not started).
+- Still open: next release shipped 12/26 ~12:26 PM PT (see entry above).
 - Don't touch: punch recording, PIN lookup, pairing, punch clock DB functions.
 
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 11:30 AM PT: ship #6 when built and tests pass] Scheduling & Labor #6 sales projection fix — STATUS: LIVE on croohq.com (12/26 ~11:49 AM PT)
