@@ -14950,6 +14950,59 @@ export type Database = {
           },
         ]
       }
+      shift_offer_direct_history: {
+        Row: {
+          action: string
+          actor_is_manager: boolean
+          actor_user_id: string | null
+          created_at: string
+          id: string
+          offer_id: string
+          to_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_is_manager?: boolean
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          offer_id: string
+          to_user_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_is_manager?: boolean
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          offer_id?: string
+          to_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_offer_direct_history_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offer_direct_history_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "shift_offers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offer_direct_history_to_user_id_fkey"
+            columns: ["to_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_offers: {
         Row: {
           approved_at: string | null
@@ -14957,8 +15010,14 @@ export type Database = {
           approved_via: string | null
           claimed_by_user_id: string | null
           created_at: string
+          direct_action_by_user_id: string | null
+          direct_action_role: string | null
+          direct_seq: number
+          direct_state: string | null
           id: string
+          offer_target: string
           offered_by_user_id: string
+          offered_to_user_id: string | null
           shift_id: string
           status: string
           updated_at: string
@@ -14970,8 +15029,14 @@ export type Database = {
           approved_via?: string | null
           claimed_by_user_id?: string | null
           created_at?: string
+          direct_action_by_user_id?: string | null
+          direct_action_role?: string | null
+          direct_seq?: number
+          direct_state?: string | null
           id?: string
+          offer_target?: string
           offered_by_user_id: string
+          offered_to_user_id?: string | null
           shift_id: string
           status?: string
           updated_at?: string
@@ -14982,8 +15047,14 @@ export type Database = {
           approved_via?: string | null
           claimed_by_user_id?: string | null
           created_at?: string
+          direct_action_by_user_id?: string | null
+          direct_action_role?: string | null
+          direct_seq?: number
+          direct_state?: string | null
           id?: string
+          offer_target?: string
           offered_by_user_id?: string
+          offered_to_user_id?: string | null
           shift_id?: string
           status?: string
           updated_at?: string
@@ -15004,8 +15075,22 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "shift_offers_direct_action_by_user_id_fkey"
+            columns: ["direct_action_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "shift_offers_offered_by_user_id_fkey"
             columns: ["offered_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offers_offered_to_user_id_fkey"
+            columns: ["offered_to_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -18443,6 +18528,10 @@ export type Database = {
         Returns: boolean
       }
       _can_override_goal: { Args: { _user_id: string }; Returns: boolean }
+      _can_see_shift_offer: {
+        Args: { _offer_id: string; _user_id: string }
+        Returns: boolean
+      }
       _can_view_employee_wage: {
         Args: {
           _location_id: string
@@ -18455,6 +18544,14 @@ export type Database = {
       _checklist_response_has_photo: {
         Args: { _image_url: string; _text: string }
         Returns: boolean
+      }
+      _direct_offer_check_target: {
+        Args: { _loc: string; _owner: string; _to: string }
+        Returns: undefined
+      }
+      _direct_offer_lock: {
+        Args: { _offer_id: string }
+        Returns: Record<string, unknown>
       }
       _google_reviews_refresh_due: { Args: { _now?: string }; Returns: boolean }
       _gross_sum: {
@@ -19020,6 +19117,7 @@ export type Database = {
         Args: { _offer_id: string }
         Returns: Record<string, unknown>
       }
+      _shift_offer_location: { Args: { _offer_id: string }; Returns: string }
       _shift_offer_push: {
         Args: {
           _claimer?: string
@@ -19635,6 +19733,10 @@ export type Database = {
           _request_id: string
           _status: string
         }
+        Returns: undefined
+      }
+      decline_direct_shift_offer: {
+        Args: { _offer_id: string }
         Returns: undefined
       }
       decline_labor_rule_proposal: {
@@ -20386,6 +20488,10 @@ export type Database = {
       location_is_live: { Args: { _location_id: string }; Returns: boolean }
       location_pos_source: { Args: { _location_id: string }; Returns: string }
       log_pin_nudge: { Args: { p_target_user_id: string }; Returns: Json }
+      manager_decline_direct_shift_offer: {
+        Args: { _offer_id: string }
+        Returns: undefined
+      }
       mark_inbox_seen: { Args: { _ids?: string[] }; Returns: undefined }
       mark_theo_read: {
         Args: { p_location_id: string; p_message_id: string }
@@ -20418,6 +20524,10 @@ export type Database = {
       }
       normalize_person_name: { Args: { input: string }; Returns: string }
       normalize_vendor_name: { Args: { _name: string }; Returns: string }
+      offer_shift_direct: {
+        Args: { _shift_id: string; _to_user_id: string }
+        Returns: string
+      }
       oneshot_backfill_qu_pmix: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -20678,6 +20788,10 @@ export type Database = {
           recipient_id: string
           status: string
         }[]
+      }
+      redirect_direct_shift_offer: {
+        Args: { _offer_id: string; _to_user_id: string }
+        Returns: undefined
       }
       refresh_all_pfg_tokens: {
         Args: Record<PropertyKey, never>
@@ -20956,6 +21070,10 @@ export type Database = {
       }
       send_day_part_pulse: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      send_direct_shift_offer_to_pool: {
+        Args: { _offer_id: string }
         Returns: undefined
       }
       send_hourly_sales_pulse: {

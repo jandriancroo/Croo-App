@@ -1037,6 +1037,13 @@
       "when": 1797925482260,
       "tag": "0147_cron_schedule_stagger",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1798268296410,
+      "tag": "0148_0174_direct_shift_offer",
+      "breakpoints": true
     }
   ]
 }
