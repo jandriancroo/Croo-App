@@ -1,5 +1,5 @@
 import { resolveGoal } from "../_shared/cubeMetrics.ts";
-import { escapeEmailHtml, renderEmailDateLine, renderEmailFooter, renderEmailHeader, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailDateLine, renderEmailFooter, renderEmailHeader, resolveEmailBrandForUser, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 // @ts-nocheck
 import { aiFetchWithShadow } from "../_shared/ai-shadow.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
@@ -193,8 +193,8 @@ function wrapEmail(content: string): string {
   return sharedWrapEmail(content);
 }
 
-function getUnifiedHeader(title: string, location?: string | null): string {
-  return renderEmailHeader({ title, location });
+function getUnifiedHeader(title: string, location?: string | null, brand?: { logoUrl?: string | null; alt?: string | null; location?: string | null }): string {
+  return renderEmailHeader({ title, logoUrl: brand?.logoUrl, alt: brand?.alt || undefined, location: location || brand?.location || undefined });
 }
 
 // Pulse-specific header with brand logo and location info
@@ -350,8 +350,9 @@ async function notifySupportTicket(payload: any): Promise<Response> {
       return new Response(JSON.stringify({ success: true, message: "No action taken" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
-   const emailHtml = wrapEmail(`
-     ${getUnifiedHeader("Support Ticket")}
+   const ticketBrand = await resolveEmailBrandForUser(supabase, { userId: ticket.user_id });
+  const emailHtml = wrapEmail(`
+     ${getUnifiedHeader("Support Ticket", null, ticketBrand)}
      <tr><td style="padding:28px 32px;">${emailContent}<div style="margin-top:24px;">${getCTAButton("https://croohq.com", "View in Croo")}</div></td></tr>
      ${getEmailFooter()}
    `);
@@ -397,6 +398,8 @@ async function sendSupportResolution(payload: any): Promise<Response> {
   const { data: ticket } = await supabase.from("support_tickets").select("*, profiles:user_id (full_name, email)").eq("id", ticketId).single();
   if (!ticket) return new Response(JSON.stringify({ error: "Ticket not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+  const resolutionBrand = await resolveEmailBrandForUser(supabase, { userId: ticket.user_id });
+
   const ticketNumber = `#SUP-${String(ticket.ticket_number).padStart(3, '0')}`;
   const userEmail = ticket.profiles?.email;
   const userName = ticket.profiles?.full_name || "Team Member";
@@ -407,7 +410,7 @@ async function sendSupportResolution(payload: any): Promise<Response> {
       from: "CrooHQ Support <support@croohq.email>",
       to: [userEmail],
       subject: `Your support ticket ${ticketNumber} has been resolved`,
-      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved")}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${escapeEmailHtml(firstName)}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${escapeEmailHtml(ticket.description)}</p></div>${getCTAButton(`https://croohq.com/settings?support_ticket=${encodeURIComponent(ticket.id)}`, "Open Croo")}</td></tr>${getEmailFooter()}`),
+      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved", null, resolutionBrand)}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${escapeEmailHtml(firstName)}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${escapeEmailHtml(ticket.description)}</p></div>${getCTAButton(`https://croohq.com/settings?support_ticket=${encodeURIComponent(ticket.id)}`, "Open Croo")}</td></tr>${getEmailFooter()}`),
       source: 'support_resolution',
       dedupKey: `support_resolution_${ticketId}`,
     });
