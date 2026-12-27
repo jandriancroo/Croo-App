@@ -16218,8 +16218,12 @@ export type Database = {
           shareable: boolean
           show_on_dashboard: boolean
           show_on_punch_clock: boolean | null
+          start_alert_pending: boolean
+          start_alert_queued_at: string | null
+          starts_at: string | null
           task_style: string
           title: string
+          visibility_hours: number | null
           write_up_id: string | null
         }
         ComputedFields: never
@@ -16257,8 +16261,12 @@ export type Database = {
           shareable?: boolean
           show_on_dashboard?: boolean
           show_on_punch_clock?: boolean | null
+          start_alert_pending?: boolean
+          start_alert_queued_at?: string | null
+          starts_at?: string | null
           task_style?: string
           title: string
+          visibility_hours?: number | null
           write_up_id?: string | null
         }
         Update: {
@@ -16295,8 +16303,12 @@ export type Database = {
           shareable?: boolean
           show_on_dashboard?: boolean
           show_on_punch_clock?: boolean | null
+          start_alert_pending?: boolean
+          start_alert_queued_at?: string | null
+          starts_at?: string | null
           task_style?: string
           title?: string
+          visibility_hours?: number | null
           write_up_id?: string | null
         }
         Relationships: [
@@ -18845,6 +18857,10 @@ export type Database = {
         Args: { _location_id: string; _user: string }
         Returns: boolean
       }
+      _can_manage_location_tasks: {
+        Args: { _location_id: string; _user_id: string }
+        Returns: boolean
+      }
       _can_manage_promo: {
         Args: {
           _brand_id: string
@@ -20145,6 +20161,10 @@ export type Database = {
           state_code: string
           timezone: string
         }[]
+      }
+      dispatch_scheduled_quick_tasks: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       duplicate_checklist_as_draft: {
         Args: { _activation_at?: string; _source_id: string }
