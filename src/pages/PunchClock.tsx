@@ -16,6 +16,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getTodayInPST, getDateInPSTOffset } from '@/utils/dateUtils';
 import { getTodayInTimezone, getDateInTimezone, toISOStringInTimezone, DEFAULT_TIMEZONE, formatInStoreTimezone } from '@/utils/timezoneUtils';
 import { fetchStoreBirthdayRows, birthdaysOn } from '@/lib/punchClockBirthdays';
+import { resolvePunchClockLaborRules, type DeviceClockInRulesRow } from '@/lib/punchClockClockInRules';
 import { usePunchClockThemeSync } from '@/hooks/usePunchClockThemeSync';
 import { revealAfterPunchExitFade } from '@/lib/punchExitFade';
 import { fetchPunchClockThemeData, resolvePunchClockTheme, themeSignature, type PunchClockThemeData } from '@/lib/punchClockTheme';
@@ -604,16 +605,22 @@ export default function PunchClock() {
         .maybeSingle();
       
       if (error) throw error;
-      
-      if (data) {
-        setLaborRules({
-          allow_unscheduled_clock_in: data.allow_unscheduled_clock_in ?? true,
-          allow_early_clock_in: data.allow_early_clock_in ?? true,
-          early_clock_in_minutes: data.early_clock_in_minutes ?? 30,
-          meal_break_duration: data.meal_break_duration ?? null,
-          rest_break_duration: data.rest_break_duration ?? null,
-        });
-      }
+
+      // Paired tablets cannot read labor_rules directly. Fall back to the device lookup,
+      // which returns only the early clock-in fields for this tablet's own store.
+      const resolved = await resolvePunchClockLaborRules({
+        directRow: data,
+        paired: isPaired(),
+        locationId: currentLocation.id,
+        fetchDeviceRules: async (locationId) => {
+          const { data: rows, error: rpcError } = await supabase
+            .rpc('punch_device_clock_in_rules' as any, { _location_id: locationId });
+          if (rpcError) return null;
+          const row = Array.isArray(rows) ? rows[0] : rows;
+          return (row as DeviceClockInRulesRow | undefined) ?? null;
+        },
+      });
+      if (resolved) setLaborRules(resolved);
     } catch (error) {
       console.error('Error fetching labor rules:', error);
     }

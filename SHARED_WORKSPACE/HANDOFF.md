@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 10:29 AM PT: "Yes" to prepare the fix] Playa NJ early clock-in ignored on paired tablets — STATUS: BUILT on branch ryan/playa-early-clockin-device-rules (local); NOT merged, migration NOT applied, NOT published
+- Cause: paired tablets sign in as device logins that cannot read labor_rules (no punch-device read policy), so PunchClock saw no rules and treated early clock-in as off. Mullica Hill and Sewell are saved as early on, 3 min (Jordan, Dec 22).
+- Why not a full-row read policy: the same PunchClock read also loads meal_break_duration and rest_break_duration. Full-row access would show the Rest button on paired tablets at stores with rest_break_duration > 0 (Hemet, Misty Ln, Palm Springs) and apply saved unscheduled-clock-in rules.
+- Fix: migration supabase/migrations/20261227190000_punch_device_clock_in_rules.sql adds read-only function punch_device_clock_in_rules(_location_id) returning only allow_early_clock_in and early_clock_in_minutes, only when the caller is an active (not revoked) paired device and _location_id is its own store. anon cannot execute. labor_rules policies unchanged.
+- App: src/lib/punchClockClockInRules.ts + PunchClock fetchLaborRules. Direct row present: unchanged. No row and paired: use the device lookup, keeping unscheduled = true and break lengths blank (today's missing-rules values). No row and not paired: unchanged.
+- Undo: SHARED_WORKSPACE/undo/punch_device_clock_in_rules.down.sql (drops the function). App undo: revert the branch commit.
+- Release order: migration first, then merge + Publish, then tablets reload. Tablets need the new app build.
+- Don't touch: punch recording, PIN lookup, pairing, labor_rules policies.
+
 ## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 9:09 AM PT: "ship krissys fix now"] Scheduled start for standard quick tasks (Tasks and Logs #10) — STATUS: LIVE on croohq.com (12/27 ~9:23 AM PT, build 26.12.27.0923, index-C-Fzc8A-.js)
 - PR #85 merged to main as 65e0f02ee. Migrations applied by Lovable: 0156 scheduled start (2fd835cfd) and 0157 security guards (deca7c1cf). ai-assistant deployed by Lovable from 65e0f02ee. Published after Lovable had synced main.
 - Andy checks, verified live: only managers at that store can set or change starts_at (guard temporary_tasks_scheduled_start_guard on UPDATE; before the start the restrictive UPDATE policy also hides the row from staff). Scheduled alerts go only to directly assigned people who still have access to that store (dispatch_scheduled_quick_tasks checks has_location_access).
