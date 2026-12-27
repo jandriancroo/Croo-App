@@ -1093,6 +1093,20 @@
       "when": 1798388900552,
       "tag": "0155_shift_offer_pool_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1798391779032,
+      "tag": "0156_scheduled_quick_task_start",
+      "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1798391925539,
+      "tag": "0157_scheduled_quick_task_start_guards",
+      "breakpoints": true
     }
   ]
 }
