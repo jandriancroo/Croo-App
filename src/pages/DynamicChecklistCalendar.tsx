@@ -28,7 +28,7 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { toast } from "sonner";
 import {
   ArrowLeft, Save, Plus, X, Trash2, Camera, Eye, Sun, Moon,
-  ListPlus, Library, Archive, Pencil, Check,
+  ListPlus, Library, Archive, Pencil, Check, ChevronDown, ChevronUp,
 } from "lucide-react";
 
 import { useLocation } from "@/hooks/useLocation";
@@ -53,7 +53,7 @@ type EditorType = (typeof EDITOR_TYPES)[number]["value"];
 const typeLabel = (t: string) =>
   EDITOR_TYPES.find((x) => x.value === t)?.label ?? t;
 
-interface ChecklistItem {
+export interface ChecklistItem {
   id: string;
   question: string;
   item_type: string;
@@ -255,6 +255,7 @@ export default function DynamicChecklistCalendar() {
   const [recentIds, setRecentIds] = useState<string[]>([]);
   const [openDayPopover, setOpenDayPopover] = useState<number | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
 
   // Title: heading + pencil. Name commits immediately; everything else waits for Save.
   const [editingTitle, setEditingTitle] = useState(false);
@@ -716,17 +717,59 @@ export default function DynamicChecklistCalendar() {
           />
         </Card>
 
+        {libraryCollapsed && (
+          <div className="hidden lg:flex items-center justify-between rounded-xl border bg-card px-4 py-2.5">
+            <span className="text-sm font-medium flex items-center gap-2 text-muted-foreground">
+              <Library className="h-4 w-4" />
+              Library hidden ({items.length} {items.length === 1 ? "item" : "items"})
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={false}
+              onClick={() => setLibraryCollapsed(false)}
+            >
+              <ChevronDown className="h-4 w-4 mr-1.5" />
+              Show library
+            </Button>
+          </div>
+        )}
+
         <div className="grid lg:grid-cols-4 gap-4">
-          {/* Library — desktop column */}
-          <Card className="p-4 hidden lg:block lg:col-span-1 h-fit min-w-0">
-            <h2 className="font-semibold mb-3 flex items-center gap-2">
-              <Library className="h-4 w-4" /> Library
-            </h2>
-            {libraryPanel}
-          </Card>
+          {/* Library — desktop column (collapsible) */}
+          {!libraryCollapsed && (
+            <Card className="p-4 hidden lg:block lg:col-span-1 h-fit min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="font-semibold flex items-center gap-2">
+                  <Library className="h-4 w-4" /> Library
+                </h2>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 px-2 text-xs text-muted-foreground"
+                  aria-expanded={true}
+                  aria-label="Hide library"
+                  onClick={() => setLibraryCollapsed(true)}
+                >
+                  <ChevronUp className="h-3.5 w-3.5 mr-1" />
+                  Hide
+                </Button>
+              </div>
+              <LibraryPanel
+                items={items}
+                unusedCount={unusedCount}
+                onCreate={createLibraryItem}
+                onEdit={(it) => setSheetItem(it)}
+                onArchive={openArchive}
+                hideCollapseControl
+              />
+            </Card>
+          )}
 
           {/* Week */}
-          <div className="lg:col-span-3 min-w-0">
+          <div className={libraryCollapsed ? "lg:col-span-4 min-w-0" : "lg:col-span-3 min-w-0"}>
             <div
               className="grid gap-3"
               style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}
@@ -891,22 +934,25 @@ export default function DynamicChecklistCalendar() {
 /* Library panel                                                       */
 /* ------------------------------------------------------------------ */
 
-function LibraryPanel({
+export function LibraryPanel({
   items,
   unusedCount,
   onCreate,
   onEdit,
   onArchive,
+  hideCollapseControl = false,
 }: {
   items: ChecklistItem[];
   unusedCount: number;
   onCreate: (q: string, t: EditorType) => Promise<ChecklistItem | null>;
   onEdit: (i: ChecklistItem) => void;
   onArchive: (i: ChecklistItem) => void;
+  hideCollapseControl?: boolean;
 }) {
   const [question, setQuestion] = useState("");
   const [type, setType] = useState<EditorType>("confirmation");
   const [busy, setBusy] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const add = async () => {
     if (!question.trim() || busy) return;
@@ -921,63 +967,99 @@ function LibraryPanel({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2 pb-3 border-b">
-        <Input
-          placeholder="What needs doing?"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
-        />
-        <Select value={type} onValueChange={(v) => setType(v as EditorType)}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {EDITOR_TYPES.map((t) => (
-              <SelectItem key={t.value} value={t.value}>
-                {t.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button onClick={add} className="w-full" size="sm" disabled={busy || !question.trim()}>
-          <ListPlus className="h-4 w-4 mr-2" /> Add to library
-        </Button>
-      </div>
+      {!hideCollapseControl && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {items.length} {items.length === 1 ? "item" : "items"}
+            {unusedCount > 0 ? ` · ${unusedCount} unused` : ""}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs text-muted-foreground"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((v) => !v)}
+          >
+            {collapsed ? (
+              <>
+                <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show library
+              </>
+            ) : (
+              <>
+                <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide library
+              </>
+            )}
+          </Button>
+        </div>
+      )}
 
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {items.length} {items.length === 1 ? "item" : "items"}
-        </span>
-        {unusedCount > 0 && <Badge variant="secondary">Unused ({unusedCount})</Badge>}
-      </div>
-
-      <div className="space-y-1.5">
-        {items.map((it) => (
-          <div key={it.id} className="group flex items-center gap-1 px-2 py-1.5 rounded-md border bg-card">
-            <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onEdit(it)}>
-              <p className="text-sm truncate">{it.question}</p>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                {typeLabel(it.item_type)}
-                {it.days_of_week.length === 0
-                  ? " · unused"
-                  : ` · ${it.days_of_week.map((d) => DAY_SHORT[d]).join(" ")}`}
-                {it.repeat_mode !== "weekly" ? ` · ${formatDynamicItemRepeatLabel(it)}` : ""}
-                {it.forked_from_item_id ? " · copy" : ""}
-              </p>
-            </button>
-            <Button size="icon-sm" variant="ghost" className="shrink-0" onClick={() => onEdit(it)}>
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button size="icon-sm" variant="ghost" className="shrink-0" onClick={() => onArchive(it)}>
-              <X className="h-4 w-4" />
+      {!collapsed && (
+        <>
+          <div className="space-y-2 pb-3 border-b">
+            <Input
+              placeholder="What needs doing?"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+            <Select value={type} onValueChange={(v) => setType(v as EditorType)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EDITOR_TYPES.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button onClick={add} className="w-full" size="sm" disabled={busy || !question.trim()}>
+              <ListPlus className="h-4 w-4 mr-2" /> Add to library
             </Button>
           </div>
-        ))}
-        {items.length === 0 && (
-          <p className="text-xs text-muted-foreground">Nothing here yet. Add your first item above.</p>
-        )}
-      </div>
+
+          {hideCollapseControl && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {items.length} {items.length === 1 ? "item" : "items"}
+              </span>
+              {unusedCount > 0 && <Badge variant="secondary">Unused ({unusedCount})</Badge>}
+            </div>
+          )}
+
+          <div
+            data-testid="dynamic-library-scroll"
+            className="max-h-[520px] overflow-y-auto pr-1 space-y-1.5"
+          >
+            {items.map((it) => (
+              <div key={it.id} className="group flex items-center gap-1 px-2 py-1.5 rounded-md border bg-card">
+                <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onEdit(it)}>
+                  <p className="text-sm truncate">{it.question}</p>
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground leading-snug">
+                    {typeLabel(it.item_type)}
+                    {it.days_of_week.length === 0
+                      ? " · unused"
+                      : ` · ${it.days_of_week.map((d) => DAY_SHORT[d]).join(" ")}`}
+                    {it.repeat_mode !== "weekly" ? ` · ${formatDynamicItemRepeatLabel(it)}` : ""}
+                    {it.forked_from_item_id ? " · copy" : ""}
+                  </p>
+                </button>
+                <Button size="icon-sm" variant="ghost" className="shrink-0" onClick={() => onEdit(it)}>
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <Button size="icon-sm" variant="ghost" className="shrink-0" onClick={() => onArchive(it)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            {items.length === 0 && (
+              <p className="text-xs text-muted-foreground">Nothing here yet. Add your first item above.</p>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
