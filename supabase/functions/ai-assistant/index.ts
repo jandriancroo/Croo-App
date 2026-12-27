@@ -431,7 +431,9 @@ async function todayDetailLines(supabase: any, locationId: string, today: string
           .eq("location_id", locationId).gte("submitted_at", win.start_at).lte("submitted_at", win.end_at).order("submitted_at")
       : Promise.resolve({ data: null }),
     supabase.from("temporary_tasks").select("title, completed_at, is_recurring")
-      .eq("location_id", locationId).eq("is_active", true).order("created_at", { ascending: false }).limit(50),
+      .eq("location_id", locationId).eq("is_active", true)
+      .or("starts_at.is.null,starts_at.lte." + new Date().toISOString()) // scheduled quick tasks stay hidden until their start
+      .order("created_at", { ascending: false }).limit(50),
     supabase.from("location_settings").select("timezone").eq("location_id", locationId).maybeSingle(),
   ]);
   const zone = tz?.timezone || "America/Los_Angeles";
@@ -1758,6 +1760,8 @@ async function executeTool(supabase: any, toolName: string, args: any, timezone:
           .eq("location_id", args.location_id);
 
         if (activeOnly) query = query.eq("is_active", true);
+        // Scheduled quick tasks stay hidden until their start (managers see them in Tasks > Edit).
+        query = query.or("starts_at.is.null,starts_at.lte." + new Date().toISOString());
         if (args.task_title) query = query.ilike("title", `%${args.task_title}%`);
 
         const { data: tasks, error: taskError } = await query.order("created_at", { ascending: false }).limit(50);

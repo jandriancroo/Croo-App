@@ -18,6 +18,9 @@ import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useAuth } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
+import { isScheduledAhead, PAST_START_MESSAGE, quickTaskErrorMessage, durationLabel } from "@/lib/quickTasks";
+import { QUICK_TASK_DURATIONS } from "@/lib/quickTasks";
 
 interface EditTemporaryTaskDialogProps {
   open: boolean;
@@ -74,6 +77,11 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
   
   // Task style (read-only for editing)
   const [taskStyle, setTaskStyle] = useState<"standard" | "alarm" | "team">("standard");
+  // Scheduled start (only for tasks created with one, and only before it starts), in store local time.
+  const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const { timezone: storeTimezone, toISO: storeLocalToISO, formatStore } = useLocationTimezone(task?.location_id);
+  const canReschedule = !!task?.starts_at && isScheduledAhead(task) && !task?.start_alert_queued_at;
   
   // Alarm task fields
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -164,6 +172,8 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
       setShowOnPunchClock(task.show_on_punch_clock ?? false);
       setShowOnDashboard(task.show_on_dashboard ?? true);
       setShareable(task.shareable ?? false);
+      setStartDate(task.starts_at ? formatStore(task.starts_at, "yyyy-MM-dd") : "");
+      setStartTime(task.starts_at ? formatStore(task.starts_at, "HH:mm") : "");
       
       // Load assignments
       const assignments = task.assignments || [];
@@ -185,7 +195,7 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
       setNewSubtask("");
       setNewSubtaskType("checkbox");
     }
-  }, [open, task]);
+  }, [open, task, storeTimezone]);
 
   // Sync subtasks from query when loaded
   useEffect(() => {
@@ -294,6 +304,27 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
         taskData.days_of_week = daysOfWeek;
       }
 
+      // Scheduled start: change it, or clear both fields to release the task now.
+      if (canReschedule) {
+        if (!startDate && !startTime) {
+          taskData.starts_at = null;
+        } else if (!startDate || !startTime) {
+          toast.error("Please choose both a start date and a start time");
+          setIsSubmitting(false);
+          return;
+        } else {
+          const nextStart = storeLocalToISO(startDate, startTime);
+          if (nextStart !== new Date(task.starts_at).toISOString()) {
+            if (new Date(nextStart).getTime() <= Date.now()) {
+              toast.error(PAST_START_MESSAGE);
+              setIsSubmitting(false);
+              return;
+            }
+            taskData.starts_at = nextStart;
+          }
+        }
+      }
+
       // Update the task
       const { error: taskError } = await supabase
         .from('temporary_tasks')
@@ -353,7 +384,7 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
       onOpenChange(false);
     } catch (error: any) {
       console.error("Error updating task:", error);
-      toast.error("Failed to update task");
+      toast.error(quickTaskErrorMessage(error, "Failed to update task"));
     } finally {
       setIsSubmitting(false);
     }
@@ -441,6 +472,31 @@ export function EditTemporaryTaskDialog({ open, onOpenChange, onSuccess, task }:
               onCheckedChange={setPushEnabled}
             />
           </div>
+
+          {/* Scheduled start - tasks created with one */}
+          {task?.starts_at && (
+            <div className="space-y-2">
+              <Label>Start Date & Time</Label>
+              {canReschedule ? (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input type="date" aria-label="Start date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                    <Input type="time" aria-label="Start time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {"Store time (" + storeTimezone.replace(/_/g, " ") + "). Staff are alerted and see the task at this time. Clear both to alert staff now."}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {"Visibility Duration: " + (task.visibility_hours ? durationLabel(QUICK_TASK_DURATIONS.find((d) => d.hours === task.visibility_hours)?.value ?? "none") : "Until Complete") + ", counted from the scheduled start time."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {"Started " + formatStore(task.starts_at, "EEE, MMM d, h:mm a") + " (store time)"}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Show on Dashboard Toggle - for standard tasks only */}
           {taskStyle === "standard" && (

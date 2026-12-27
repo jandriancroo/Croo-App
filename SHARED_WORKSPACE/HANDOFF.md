@@ -13,6 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 8:47 AM PT: "handle krissys request now"] Scheduled start for standard quick tasks (Tasks and Logs #10, Krissy Christian) — STATUS: BUILT on branch ryan/scheduled-quick-tasks-1227 (pushed); NOT merged, migration NOT applied, ai-assistant NOT deployed, NOT published
+- Adds optional Start Date & Time to standard quick tasks. Blank = current immediate behavior. Entered in the store's local time (location_settings.timezone).
+- Before the start: staff, assignees, and punch devices cannot read the task (RESTRICTIVE SELECT/UPDATE policies); managers who manage tasks (admin/manager via has_role + store access) see it on Tasks > Edit with a "Scheduled" badge, and can edit, reschedule, clear the start, or delete it. Dashboards hide it for everyone until the start.
+- All Visibility Duration options kept; for scheduled tasks expires_at = starts_at + duration (Jordan 12/27: keep the length options, counted from the scheduled start).
+- Server alert: pg_cron job dispatch-scheduled-quick-tasks (every minute) queues one "New Task Assigned" alert in alert_queue; existing alert-push-sender delivers it. Deleted tasks never alert; a queued-but-unsent alert is removed on delete.
+- Past starts rejected: "Choose a start date and time in the future."
+- DB: supabase/migrations/20261227170000_scheduled_quick_task_start.sql (columns starts_at, visibility_hours, start_alert_queued_at, start_alert_pending; guard trigger; dispatcher; delete trigger; task_nudge_status hides not-yet-started tasks). Undo: SHARED_WORKSPACE/undo/scheduled_quick_task_start.down.sql.
+- Release order when Jordan says ship: migration first, then deploy ai-assistant, then merge + Publish. Old app keeps working after the migration (new columns nullable/defaulted).
+- Tests: src/lib/quickTasks.scheduled.test.ts (11), CreateTemporaryTaskDialog.noTeam (3), local Postgres 17 replica of live policies; tsc and build green.
+- Don't touch: punch clock behavior, offline punch branch, blog PR #67.
+
 ## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:21 AM PT: "Fix it now please"] Pool shift offers blocked by visibility rule — STATUS: LIVE on the database (12/27 ~8:29 AM PT)
 - Symptom: Georgetown shift lead got "Failed to offer shift: new row violates row-level security policy for table \"shift_offers\"" putting her shift up (12/27 morning).
 - Cause: 0174 changed the shift_offers SELECT policy to `_can_see_shift_offer(id, auth.uid())`, which looks the offer up by id. The app inserts pool offers with RETURNING (`.insert().select()`); the lookup cannot see the row being inserted, so the insert is rejected. Every pool offer from the app failed after 0174; direct offers (RPC) still worked.

@@ -3,7 +3,7 @@ import { useDuo } from "@/hooks/useDuo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Clock, User, Users, Trash2, Eye, Camera, Pencil, AlarmClock, QrCode, Copy, Save, FileText, ClipboardList } from "lucide-react";
-import { deleteQuickTask } from '@/lib/quickTasks';
+import { deleteQuickTask, isScheduledAhead } from '@/lib/quickTasks';
 import { supabase } from "@/integrations/supabase/client";
 import { lightenHexTowardWhite } from "@/components/dashboard/TemporaryTaskCard";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
@@ -165,6 +165,12 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
         qr_notify_punch_clock: task.qr_notify_punch_clock,
       };
 
+      // A copy of a not-yet-started scheduled task keeps the same start, so staff don't see it early.
+      if (isScheduledAhead(task)) {
+        taskData.starts_at = task.starts_at;
+        taskData.visibility_hours = task.visibility_hours ?? null;
+      }
+
       // Generate new QR code if QR task
       if (task.is_qr_triggered) {
         const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -296,6 +302,11 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
                     <span className="flex-1 min-w-0 truncate" style={{ color: '#fff', fontSize: 13, fontWeight: 500 }}>
                       {task.title}
                     </span>
+                    {isScheduledAhead(task) && (
+                      <span className="shrink-0 rounded px-1.5 text-[11px] font-medium" style={{ color: '#fff', backgroundColor: 'rgba(255,255,255,0.22)' }}>
+                        Scheduled
+                      </span>
+                    )}
                     {hasSubtasks && (
                       <span className="shrink-0 tabular-nums text-right" style={{ color: countColor, fontSize: 12, fontWeight: 500 }}>
                         {completedSubtasks}/{totalSubtasks}
@@ -408,6 +419,17 @@ export function TemporaryTasksSection({ duoAction = null, onDuoActionDone }: { d
                 ))}
               </div>
             </div>
+
+            {/* Scheduled start (managers only see these before the start) */}
+            {selectedTask?.starts_at && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4" />
+                <span>
+                  {isScheduledAhead(selectedTask) ? "Scheduled: staff alerted " : "Started "}
+                  {formatStore(selectedTask.starts_at, "EEE, MMM d, h:mm a")} (store time)
+                </span>
+              </div>
+            )}
 
             {/* Expiry Info */}
             {selectedTask?.expires_at && (
