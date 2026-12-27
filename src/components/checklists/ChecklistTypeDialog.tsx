@@ -14,7 +14,7 @@ const OPTIONS = [
     desc: 'A list your crew works through on a schedule you choose: every day, certain days of the week, monthly, quarterly, or on one date. Same tasks each time.',
   },
   {
-    key: 'dynamic', Icon: CalendarDays, name: 'Dynamic Weekly', to: '/dynamic-checklist/new',
+    key: 'dynamic', Icon: CalendarDays, name: 'Dynamic', to: '/dynamic-checklist/new',
     desc: 'Different tasks on different days of the week, set on a weekly calendar. Good for rotating weekly and monthly cleaning.',
   },
   {

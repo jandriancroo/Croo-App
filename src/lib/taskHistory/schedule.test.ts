@@ -5,6 +5,7 @@ import {
   deriveChecklistFrequency,
   isPeriodScored,
   schedulePeriodBounds,
+  describeChecklistSchedule,
   describeDynamicItemSchedule,
   dynamicItemShowsOn,
   formatDynamicItemRepeatLabel,
@@ -207,6 +208,10 @@ describe('dynamicItemShowsOn & repeat labels', () => {
     expect(dynamicItemShowsOn(lastWed, '2027-02-17')).toBe(false);
     expect(dynamicItemShowsOn(lastWed, '2027-02-24')).toBe(true);  // last Wed Feb 2027 (28d)
     expect(dynamicItemShowsOn(lastWed, '2028-02-23')).toBe(true);  // last Wed Feb 2028 (29d leap)
+  });
+
+  it('labels dynamic checklists as "Dynamic" (not "Dynamic weekly")', () => {
+    expect(describeChecklistSchedule({ template_type: 'dynamic' })).toBe('Dynamic');
   });
 
   it('formats short labels and plain-language descriptions for repeat rules', () => {

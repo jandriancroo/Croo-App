@@ -160,7 +160,7 @@ const ordinal = (n: number) => {
 
 /** Short plain-language label, e.g. "Every day", "Mon, Wed", "Last 7 days of the month". */
 export function describeChecklistSchedule(c: ChecklistScheduleFields): string {
-  if (isDynamic(c)) return 'Dynamic weekly';
+  if (isDynamic(c)) return 'Dynamic';
   if (isTraining(c)) return 'Training';
   if (!hasScheduleFields(c)) {
     if (c.frequency === 'single_day') return c.scheduled_date ? `Only on ${c.scheduled_date.slice(0, 10)}` : 'One day';

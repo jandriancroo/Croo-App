@@ -13,6 +13,11 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 10:32 PM PT call] Rename user-facing "Dynamic Weekly" checklist type label to "Dynamic" — STATUS: MERGING / PUBLISHING
+- Renamed user-facing checklist type text "Dynamic Weekly" / "Dynamic weekly" to "Dynamic" in `ChecklistTypeDialog.tsx` (order stays Standard, Dynamic, Training), `CreateChecklist.tsx`, and `src/lib/taskHistory/schedule.ts` (+ byte-identical `supabase/functions/_shared/taskHistory/schedule.ts`).
+- Internal identifiers (`template_type = 'dynamic'`), routes (`/dynamic-checklist/...`), stored values, user-created titles, and the per-task "Every week" repeat option are unchanged.
+- Tests: `ChecklistTypeDialog.test.tsx`, `schedule.test.ts`, `core.parity.test.ts` (52 tests passing, `tsc --noEmit` 0 errors, `npm run build` green).
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 10:32–10:33 PM PT: ship dynamic checklist task timing + library scroll/collapse] Dynamic Weekly task repeat timing, dialog order, and scrollable collapsible library — STATUS: MERGING / DEPLOYING
 - Commits on branch `feat/dynamic-checklist-task-timing`:
   1. `4a037e16a` — Reorder new checklist type dialog (`ChecklistTypeDialog.tsx`) to Standard, Dynamic Weekly, Training (keeping "Dynamic Weekly" label unchanged) + test.
