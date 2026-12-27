@@ -2448,6 +2448,9 @@ export type Database = {
           deleted_at: string | null
           equipment_type: string | null
           forked_from_item_id: string | null
+          repeat_mode: string
+          repeat_monthly_occurrence: number | null
+          repeat_start_date: string | null
           id: string
           is_required: boolean | null
           item_type: string
@@ -2476,6 +2479,12 @@ export type Database = {
           deleted_at?: string | null
           equipment_type?: string | null
           forked_from_item_id?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
           id?: string
           is_required?: boolean | null
           item_type: string

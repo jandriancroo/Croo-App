@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { checklistShowsOn, isPeriodScored } from '@/lib/taskHistory/schedule';
+import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from '@/lib/taskHistory/schedule';
 import { useClock } from '@/hooks/useClock';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -602,7 +602,7 @@ export function ManagerDashboardOverlay({
           schedule_day,
           schedule_quarter_month,
           schedule_last_n,
-          checklist_items(id, days_of_week, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
         `)
         .eq('location_id', locationId)
         .eq('is_active', true);
@@ -615,7 +615,7 @@ export function ManagerDashboardOverlay({
         if (c.template_type === 'dynamic') {
           // Only include dynamic checklists if they have items for today
           const todayItems = c.checklist_items?.filter((item: any) => 
-            !item.deleted_at && item.days_of_week && item.days_of_week.includes(todayDayOfWeek)
+            !item.deleted_at && dynamicItemShowsOn(item, todayStr)
           );
           return todayItems && todayItems.length > 0;
         }
@@ -647,7 +647,7 @@ export function ManagerDashboardOverlay({
         let activeItems: any[] = (c.checklist_items || []).filter((item: any) => !item.deleted_at);
         if (c.template_type === 'dynamic') {
           activeItems = activeItems.filter((item: any) => 
-            item.days_of_week && item.days_of_week.includes(todayDayOfWeek)
+            dynamicItemShowsOn(item, todayStr)
           );
         }
         const totalItems = activeItems.length;

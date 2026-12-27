@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Layout } from "@/components/Layout";
+import { dynamicItemShowsOn } from "@/lib/taskHistory/schedule";
 import { DuoPage } from '@/components/duo/DuoPage';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -172,7 +173,7 @@ export default function Alerts() {
             frequency,
             template_type,
             due_by_time,
-            checklist_items(id, days_of_week, deleted_at)
+            checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
           `)
           .eq('is_active', true)
           .neq('template_type', 'training')
@@ -262,7 +263,7 @@ export default function Alerts() {
           let totalItems = liveItems.length;
           if (checklist.template_type === 'dynamic') {
             totalItems = liveItems.filter((item: any) => 
-              item.days_of_week && item.days_of_week.includes(dayOfWeek)
+              dynamicItemShowsOn(item, dateStr)
             ).length;
           }
 

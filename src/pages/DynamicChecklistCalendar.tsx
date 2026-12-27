@@ -1,4 +1,10 @@
 import { referencePhotoFields, getPrimaryReferencePhoto } from '@/lib/checklistReferencePhotos';
+import {
+  describeDynamicItemSchedule,
+  formatDynamicItemRepeatLabel,
+  type DynamicItemMonthlyOccurrence,
+  type DynamicItemRepeatMode,
+} from '@/lib/taskHistory/schedule';
 import { PageTitle } from '@/components/PageTitle';
 import { ChecklistItemInspector } from '@/components/checklists/editor/ChecklistItemInspector';
 import { DayToggleRow } from '@/components/ui/day-toggle-row';
@@ -53,6 +59,9 @@ interface ChecklistItem {
   item_type: string;
   order_index: number;
   days_of_week: number[];
+  repeat_mode: DynamicItemRepeatMode;
+  repeat_start_date: string | null;
+  repeat_monthly_occurrence: DynamicItemMonthlyOccurrence | null;
   reference_image_url: string | null;
   reference_image_urls: string[];
   reference_notes: string | null;
@@ -69,6 +78,19 @@ const normalizeItem = (row: any): ChecklistItem => ({
   item_type: row.item_type,
   order_index: row.order_index ?? 0,
   days_of_week: Array.isArray(row.days_of_week) ? row.days_of_week : [],
+  repeat_mode:
+    row.repeat_mode === "biweekly" || row.repeat_mode === "monthly_weekday"
+      ? row.repeat_mode
+      : "weekly",
+  repeat_start_date: typeof row.repeat_start_date === "string" ? row.repeat_start_date.slice(0, 10) : null,
+  repeat_monthly_occurrence:
+    row.repeat_monthly_occurrence === 1 ||
+    row.repeat_monthly_occurrence === 2 ||
+    row.repeat_monthly_occurrence === 3 ||
+    row.repeat_monthly_occurrence === 4 ||
+    row.repeat_monthly_occurrence === -1
+      ? row.repeat_monthly_occurrence
+      : null,
   reference_image_url: getPrimaryReferencePhoto(row),
   reference_image_urls: Array.isArray(row.reference_image_urls) ? row.reference_image_urls : [],
   reference_notes: row.reference_notes ?? null,
@@ -203,6 +225,7 @@ function LibraryOption({
         <p className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-muted-foreground mt-0.5 leading-tight truncate">
           {typeLabel(item.item_type)}
           {item.days_of_week.length === 0 ? " · unused" : ` · ${item.days_of_week.length}d`}
+          {item.repeat_mode !== "weekly" ? ` · ${formatDynamicItemRepeatLabel(item)}` : ""}
         </p>
       </div>
       {placed && <Check className="h-4 w-4 text-primary shrink-0" />}
@@ -474,6 +497,9 @@ export default function DynamicChecklistCalendar() {
         order_index: items.length,
         is_required: true,
         days_of_week: [day],
+        repeat_mode: item.repeat_mode,
+        repeat_start_date: item.repeat_start_date,
+        repeat_monthly_occurrence: item.repeat_monthly_occurrence,
         options: item.options,
         manager_shift: item.manager_shift,
         ...referencePhotoFields(item),
@@ -741,10 +767,21 @@ export default function DynamicChecklistCalendar() {
                             {it.manager_shift === "am" && <Sun className="h-3 w-3 text-amber-500 shrink-0" />}
                             {it.manager_shift === "pm" && <Moon className="h-3 w-3 text-indigo-500 shrink-0" />}
                           </div>
-                          <p className="text-[9.5px] uppercase tracking-wider text-muted-foreground mt-0.5 truncate">
-                            {typeLabel(it.item_type)}
-                            {it.forked_from_item_id ? " · copy" : ""}
-                          </p>
+                          <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                            <p className="text-[9.5px] uppercase tracking-wider text-muted-foreground truncate">
+                              {typeLabel(it.item_type)}
+                              {it.forked_from_item_id ? " · copy" : ""}
+                            </p>
+                            <span
+                              className={
+                                it.repeat_mode === "weekly"
+                                  ? "text-[9.5px] text-muted-foreground/80 shrink-0"
+                                  : "text-[9.5px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0"
+                              }
+                            >
+                              {formatDynamicItemRepeatLabel(it)}
+                            </span>
+                          </div>
                         </button>
                       ))}
                       {dayItems.length === 0 && (
@@ -925,6 +962,7 @@ function LibraryPanel({
                 {it.days_of_week.length === 0
                   ? " · unused"
                   : ` · ${it.days_of_week.map((d) => DAY_SHORT[d]).join(" ")}`}
+                {it.repeat_mode !== "weekly" ? ` · ${formatDynamicItemRepeatLabel(it)}` : ""}
                 {it.forked_from_item_id ? " · copy" : ""}
               </p>
             </button>
@@ -1013,13 +1051,28 @@ function ItemSheet({
 
   if (!item || !draft) return null;
 
-  const dayCount = item.days_of_week.length;
-  const appliesLine =
-    dayCount === 0
-      ? "Not on any day yet. It stays in the library."
-      : dayCount === 1
-      ? `Shows on ${DAY_NAMES[item.days_of_week[0]]} only`
-      : `Shows on ${dayCount} days`;
+  const appliesLine = describeDynamicItemSchedule(item, DAY_NAMES);
+  const localTodayIso = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+  const handleRepeatModeChange = (nextMode: DynamicItemRepeatMode) => {
+    if (nextMode === "weekly") {
+      onPatch({ repeat_mode: "weekly", repeat_start_date: null, repeat_monthly_occurrence: null });
+    } else if (nextMode === "biweekly") {
+      onPatch({
+        repeat_mode: "biweekly",
+        repeat_start_date: item.repeat_start_date || localTodayIso(),
+        repeat_monthly_occurrence: null,
+      });
+    } else {
+      onPatch({
+        repeat_mode: "monthly_weekday",
+        repeat_start_date: null,
+        repeat_monthly_occurrence: item.repeat_monthly_occurrence ?? 1,
+      });
+    }
+  };
 
   return (
     <Sheet open={!!item} onOpenChange={(o) => !o && close()}>
@@ -1043,10 +1096,65 @@ function ItemSheet({
             onDone={close}
             allowedTypes={DYNAMIC_TYPES}
             afterName={
-              <div>
-                <div className="mb-1.5 text-sm font-semibold">Days</div>
-                <DayToggleRow value={item.days_of_week} onToggle={onToggleDay} days={DAY_PILLS} />
-                <p className="mt-1.5 text-sm text-muted-foreground">{appliesLine}. Task settings apply on every day it shows.</p>
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1.5 text-sm font-semibold">Days</div>
+                  <DayToggleRow value={item.days_of_week} onToggle={onToggleDay} days={DAY_PILLS} />
+                </div>
+                <div className="space-y-2">
+                  <div className="text-sm font-semibold">Repeat</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={item.repeat_mode}
+                      onValueChange={(v) => handleRepeatModeChange(v as DynamicItemRepeatMode)}
+                    >
+                      <SelectTrigger aria-label="Repeat cadence" className="w-[210px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="weekly">Every week</SelectItem>
+                        <SelectItem value="biweekly">Every other week</SelectItem>
+                        <SelectItem value="monthly_weekday">Specific week of month</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    {item.repeat_mode === "biweekly" && (
+                      <div className="flex items-center gap-1.5">
+                        <Label htmlFor="dynamic-repeat-start" className="text-xs text-muted-foreground whitespace-nowrap">
+                          Starts on
+                        </Label>
+                        <Input
+                          id="dynamic-repeat-start"
+                          type="date"
+                          value={item.repeat_start_date || ""}
+                          onChange={(e) => onPatch({ repeat_start_date: e.target.value || null })}
+                          className="w-[155px]"
+                        />
+                      </div>
+                    )}
+
+                    {item.repeat_mode === "monthly_weekday" && (
+                      <Select
+                        value={String(item.repeat_monthly_occurrence ?? 1)}
+                        onValueChange={(v) =>
+                          onPatch({ repeat_monthly_occurrence: Number(v) as DynamicItemMonthlyOccurrence })
+                        }
+                      >
+                        <SelectTrigger aria-label="Week of month" className="w-[140px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="1">1st of month</SelectItem>
+                          <SelectItem value="2">2nd of month</SelectItem>
+                          <SelectItem value="3">3rd of month</SelectItem>
+                          <SelectItem value="4">4th of month</SelectItem>
+                          <SelectItem value="-1">Last of month</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground">{appliesLine}. Task settings apply on every day it shows.</p>
               </div>
             }
           />

@@ -74,7 +74,7 @@ export function useChecklistCompletion(
           // period still expects an item the GM archived mid-period (see
           // checklistArchivePeriod.ts). Items archived before the period started
           // are dropped per-checklist below.
-          .select('id, checklist_id, days_of_week, item_type, order_index, deleted_at')
+          .select('id, checklist_id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, item_type, order_index, deleted_at')
           .in('checklist_id', checklistIds),
         dailyChecklistIds.length > 0
           ? supabase
@@ -164,6 +164,7 @@ export function useChecklistCompletion(
         const { expected, completed } = countChecklistCompletion(checklistItems, answeredItemIds, {
           isDynamic: checklist.template_type === 'dynamic',
           currentDay,
+          dateStr: businessDateStr,
         });
 
         dataMap[checklist.id] = {
