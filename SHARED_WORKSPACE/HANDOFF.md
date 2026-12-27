@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 9:09 AM PT: "ship krissys fix now"] Scheduled start for standard quick tasks (Tasks and Logs #10) — STATUS: LIVE on croohq.com (12/27 ~9:23 AM PT, build 26.12.27.0923, index-C-Fzc8A-.js)
+- PR #85 merged to main as 65e0f02ee. Migrations applied by Lovable: 0156 scheduled start (2fd835cfd) and 0157 security guards (deca7c1cf). ai-assistant deployed by Lovable from 65e0f02ee. Published after Lovable had synced main.
+- Andy checks, verified live: only managers at that store can set or change starts_at (guard temporary_tasks_scheduled_start_guard on UPDATE; before the start the restrictive UPDATE policy also hides the row from staff). Scheduled alerts go only to directly assigned people who still have access to that store (dispatch_scheduled_quick_tasks checks has_location_access).
+- Misty Ln test, test accounts only: assigned employee could not see the task before start; manager could. Past start rejected with "Choose a start date and time in the future." At start, one alert queued to Tabletcheck Sandboxtest only (0 push tokens). A second task assigned to that test account plus a test account without store access queued only the account with access. A task deleted before its start sent no alert. After start, the assigned employee could not change the start, and could complete the task. Test tasks and their alert rows deleted.
+- Undo: run SHARED_WORKSPACE/undo/scheduled_quick_task_start_guards.down.sql first, then SHARED_WORKSPACE/undo/scheduled_quick_task_start.down.sql. Frontend undo is reverting PR #85 and publishing.
+- Don't touch: punch clock, offline punch branch, blog PR #67, shift offers.
+
 ## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 8:47 AM PT: "handle krissys request now"] Scheduled start for standard quick tasks (Tasks and Logs #10, Krissy Christian) — STATUS: BUILT on branch ryan/scheduled-quick-tasks-1227 (pushed); NOT merged, migration NOT applied, ai-assistant NOT deployed, NOT published
 - Adds optional Start Date & Time to standard quick tasks. Blank = current immediate behavior. Entered in the store's local time (location_settings.timezone).
 - Before the start: staff, assignees, and punch devices cannot read the task (RESTRICTIVE SELECT/UPDATE policies); managers who manage tasks (admin/manager via has_role + store access) see it on Tasks > Edit with a "Scheduled" badge, and can edit, reschedule, clear the start, or delete it. Dashboards hide it for everyone until the start.
