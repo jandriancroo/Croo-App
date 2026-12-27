@@ -18863,6 +18863,16 @@ export type Database = {
         Args: { _offer_id: string; _user_id: string }
         Returns: boolean
       }
+      _can_see_shift_offer_cols: {
+        Args: {
+          _offer_target: string
+          _offered_by_user_id: string
+          _offered_to_user_id: string
+          _shift_id: string
+          _user_id: string
+        }
+        Returns: boolean
+      }
       _can_view_employee_wage: {
         Args: {
           _location_id: string

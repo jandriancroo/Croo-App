@@ -1086,6 +1086,13 @@
       "when": 1798354048970,
       "tag": "0154_dynamic_checklist_task_timing",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1798388900552,
+      "tag": "0155_shift_offer_pool_visibility",
+      "breakpoints": true
     }
   ]
 }
