@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, held for 1 AM PT Dec 28 after-close window] Offline punch queue (Part 3b) — STATUS: READY ON BRANCH `feat/offline-punch-queue` (DO NOT MERGE UNTIL 1 AM PT DEC 28)
+- Built and tested on branch `feat/offline-punch-queue` off `origin/main` (`3cb468bbe`); NOT merged to `main` and NOT published (Dec 27 6:30 AM PT cutoff passed; held for next after-close window at 1:00 AM PT Dec 28).
+- Added `src/lib/offlinePunchQueue.ts` + `src/lib/offlinePunchQueue.test.ts` (11 tests) and wired into `src/pages/PunchClock.tsx` + `src/pages/PunchClock.offlineQueue.test.tsx` (5 tests): persistent `localStorage` FIFO queue with original `punch_time` and per-tap UUID, automatic replay on reconnect/focus/interval, `23505 time_punches_pkey` duplicate prevention, local `lastPunch` merge, subtle offline/sync pill (hidden when online with 0 queued), and instant kill switch (`OFFLINE_PUNCH_QUEUE_DEFAULT_ENABLED` / `croo_offline_punch_queue_disabled`).
+- Preserved untouched: `src/lib/punchTapGuard.ts`, PIN lookup, 6-digit keypad, pairing/revoke behavior, and tap lock. Never stores PINs. Zero DB migrations and zero edge function changes required.
+- Safety plan: `SHARED_WORKSPACE/punch_clock/offline-punch-queue-safety-plan.md`.
+- Verification: Vitest punch clock suite green, `tsc --noEmit` 0 errors, `npm run build` green, and 5/5 tablet-size (1024x768) Playwright browser tests passed (mocked Misty Ln test store, 0 live writes). Physical paired tablet not tested (per Jordan's Dec 26 rule). Ping Andy once right before the 1 AM PT Dec 28 ship.
+
 ## [2026-12-26 · Author: Ryan (Grok Bot), direct edit, Jordan approved 10:32 PM PT call] Rename user-facing "Dynamic Weekly" checklist type label to "Dynamic" — STATUS: MERGING / PUBLISHING
 - Renamed user-facing checklist type text "Dynamic Weekly" / "Dynamic weekly" to "Dynamic" in `ChecklistTypeDialog.tsx` (order stays Standard, Dynamic, Training), `CreateChecklist.tsx`, and `src/lib/taskHistory/schedule.ts` (+ byte-identical `supabase/functions/_shared/taskHistory/schedule.ts`).
 - Internal identifiers (`template_type = 'dynamic'`), routes (`/dynamic-checklist/...`), stored values, user-created titles, and the per-task "Every week" repeat option are unchanged.
