@@ -101,7 +101,9 @@ AS $$
      AND public.has_location_access(_user_id, _location_id)
      AND (public.has_role(_user_id, 'admin'::app_role) OR public.has_role(_user_id, 'manager'::app_role));
 $$;
-REVOKE ALL ON FUNCTION public._can_manage_location_tasks(uuid, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public._can_manage_location_tasks(uuid, uuid) FROM PUBLIC;
+-- anon keeps EXECUTE: the signed-out QR task read evaluates this policy, and anon has no uid so it returns false.
+GRANT EXECUTE ON FUNCTION public._can_manage_location_tasks(uuid, uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public._can_manage_location_tasks(uuid, uuid) TO authenticated, service_role;
 
 -- RESTRICTIVE policies AND with the existing permissive ones, so every current rule still applies.
