@@ -6,7 +6,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
-import { checklistShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
+import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
 import { isDemoPulseLocation } from "../_shared/demoPulseSkip.ts";
 import { loadLaborBoxDisplay, laborBadgeHtml } from "../_shared/dailyPulseLaborBadge.ts";
 import { fetchStoreLabor, resolveLabor, keepLaborNumbersWhenPresent, loadWeekLabor } from "../_shared/dailyPulseLabor.ts";
@@ -497,7 +497,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
     supabase.from("logbook_entries").select(`id, entry_date, created_at, category:category_id (name), created_by_profile:created_by (full_name)`).eq("location_id", location_id).eq("entry_date", entry_date),
     // Use business day boundaries matching app's getBusinessDayRangeInTimezone
     supabase.from("checklist_submissions").select("id, checklist_id, submitted_at, submitted_by_profile:submitted_by (full_name)").eq("location_id", location_id).gte("submitted_at", businessDayStartUTC).lt("submitted_at", businessDayEndUTC),
-    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, deleted_at)").eq("location_id", location_id),
+    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)").eq("location_id", location_id),
     supabase.from("user_locations").select("user_id").eq("location_id", location_id),
   ]);
 
@@ -644,7 +644,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
     const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayRange.start));
     const isDynamic = c.template_type === "dynamic";
     const todayItems = isDynamic
-      ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(dayOfWeek))
+      ? items.filter((i: any) => dynamicItemShowsOn(i, entry_date))
       : items; // Regular checklists: all items are active every day
     checklistItemCounts[c.id] = todayItems.length;
     for (const i of todayItems) activeItemIds.add(i.id);
@@ -1146,7 +1146,7 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
     supabase.from("sales_cache").select("sale_date, net_sales, guest_count, pizza_count, override_projection, living_projection, initial_projection").eq("location_id", location_id).gte("sale_date", week_start).lte("sale_date", week_end),
     supabase.from("labor_cache").select("labor_date, labor_hours, labor_cost").eq("location_id", location_id).gte("labor_date", week_start).lte("labor_date", week_end),
     supabase.rpc("labor_goal_pct", { _location_id: location_id, _date: null }),
-    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, deleted_at)").eq("location_id", location_id),
+    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)").eq("location_id", location_id),
     supabase.from("logbook_entries").select("id, entry_date, created_at, category:category_id (name), created_by_profile:created_by (full_name)").eq("location_id", location_id).gte("entry_date", week_start).lte("entry_date", week_end),
   ]);
 
@@ -1234,7 +1234,7 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
       const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayStart));
       const isDynamic = c.template_type === "dynamic";
       const todayItems = isDynamic
-        ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(monDow))
+        ? items.filter((i: any) => dynamicItemShowsOn(i, dateStr))
         : items;
       totalExpectedItems += todayItems.length;
       for (const i of todayItems) expectedItemIds.add(i.id);
@@ -1439,7 +1439,7 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
       // (4/5, not 4/4) — items archived after that day started are still expected.
       const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayStart));
       const isDynamic = c.template_type === "dynamic";
-      const todayItems = isDynamic ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(monDow)) : items;
+      const todayItems = isDynamic ? items.filter((i: any) => dynamicItemShowsOn(i, dateStr)) : items;
       if (todayItems.length > 0) {
         activeDays++;
         const startIso = dayStart.toISOString();

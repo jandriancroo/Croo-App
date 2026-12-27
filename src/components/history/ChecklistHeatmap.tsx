@@ -1,6 +1,6 @@
 import { resolveGoal } from "@/lib/goalResolver";
 import { Button } from '@/components/ui/button';
-import { checklistScorePeriod, checklistShowsOn } from '@/lib/taskHistory/schedule';
+import { checklistScorePeriod, checklistShowsOn, dynamicItemShowsOn } from '@/lib/taskHistory/schedule';
 import { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useDuo } from '@/hooks/useDuo';
@@ -123,7 +123,7 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
           family_id,
           replaces_checklist_id,
           superseded_at,
-          checklist_items(id, days_of_week, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
         `)
         .eq('location_id', currentLocation.id);
 
@@ -197,7 +197,7 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
           const items = expectedItems(cl);
           if (cl.template_type !== 'dynamic' && cl.template_type !== 'training' && !checklistShowsOn(cl as any, dateStr)) return false;
           if (cl.template_type === 'dynamic') {
-            const todayItems = items.filter((it: any) => it.days_of_week?.includes(currentDay));
+            const todayItems = items.filter((it: any) => dynamicItemShowsOn(it, dateStr));
             return todayItems.length > 0;
           }
           return items.length > 0;
@@ -224,7 +224,7 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
 
           const clExpected = expectedItems(cl);
           const itemIds = cl.template_type === 'dynamic'
-            ? new Set(clExpected.filter((it: any) => it.days_of_week?.includes(currentDay)).map((it: any) => it.id))
+            ? new Set(clExpected.filter((it: any) => dynamicItemShowsOn(it, dateStr)).map((it: any) => it.id))
             : new Set(clExpected.map((it: any) => it.id));
           const itemCount = itemIds.size;
           if (itemCount === 0) continue;

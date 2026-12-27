@@ -24,7 +24,7 @@ import { useTeamSalesVisibility } from '@/hooks/useTeamSalesVisibility';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { getDayOfWeekInTimezone, getBusinessDateInTimezone } from '@/utils/timezoneUtils';
-import { checklistShowsOn } from '@/lib/taskHistory/schedule';
+import { checklistShowsOn, dynamicItemShowsOn } from '@/lib/taskHistory/schedule';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { useLaborPace } from '@/hooks/useLaborPace';
@@ -507,7 +507,7 @@ export default function Dashboard() {
       // today's list and pulls completion counts from useChecklistCompletion.
       const checklistsResult = await supabase.from('checklists').select(`
             *,
-            checklist_items(id, days_of_week, deleted_at)
+            checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
           `)
         .eq('is_active', true)
         .neq('template_type', 'training')
@@ -519,17 +519,19 @@ export default function Dashboard() {
 
       const checklistsData = checklistsResult.data || [];
 
+      const todayDateStr = getTodayInTimezone();
+
       // Filter checklists
       const filteredChecklists = checklistsData.filter(checklist => {
         if (checklist.template_type === 'dynamic') {
           const todayItems = checklist.checklist_items?.filter((item: any) => 
-            !item.deleted_at && item.days_of_week && item.days_of_week.includes(currentDay)
+            !item.deleted_at && dynamicItemShowsOn(item, todayDateStr)
           );
           return todayItems && todayItems.length > 0;
         }
         
         // Standard lists: one shared schedule rule (weekdays, monthly/quarterly days, last-N windows, one date).
-        return checklistShowsOn(checklist as any, getTodayInTimezone());
+        return checklistShowsOn(checklist as any, todayDateStr);
       });
 
       return { checklists: filteredChecklists as Checklist[] };

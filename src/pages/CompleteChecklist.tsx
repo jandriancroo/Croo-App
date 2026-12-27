@@ -1,4 +1,5 @@
 import { placeSectionHeaders } from '@/lib/checklistSectionGroups';
+import { dynamicItemShowsOn } from '@/lib/taskHistory/schedule';
 import { tempCoachingTip } from '@/lib/temperatureCoaching';
 import { referencePhotoFields, getPrimaryReferencePhoto } from '@/lib/checklistReferencePhotos';
 import { canUndoChecklistItem, CHECKLIST_UNDO_ANY_ROLES } from '@/lib/checklistUndo';
@@ -732,14 +733,10 @@ export default function CompleteChecklist() {
       // Reference photo comes from the shared helper (list first, old column fallback).
       for (const it of (itemsData || []) as any[]) it.reference_image_url = getPrimaryReferencePhoto(it) ?? undefined;
 
-      // For dynamic checklists, filter items for the viewing day
+      // For dynamic checklists, filter items for the viewing day (honoring weekly, biweekly, monthly weekday)
       if (checklistData.template_type === 'dynamic') {
-        // Use timezone-aware day of week (Mon=0, Sun=6) - import from dateUtils
-        const formatter = new Intl.DateTimeFormat('en-US', { timeZone: locationTimezone || 'America/Los_Angeles', weekday: 'short' });
-        const dayName = formatter.format(viewDate);
-        const dayMap: Record<string, number> = { 'Mon': 0, 'Tue': 1, 'Wed': 2, 'Thu': 3, 'Fri': 4, 'Sat': 5, 'Sun': 6 };
-        const calendarDayIndex = dayMap[dayName] ?? 0;
-        const dayItems = (itemsData || []).filter(item => item.days_of_week && item.days_of_week.includes(calendarDayIndex));
+        const viewDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: locationTimezone || 'America/Los_Angeles' }).format(viewDate);
+        const dayItems = (itemsData || []).filter(item => dynamicItemShowsOn(item, viewDateStr));
         if (dayItems.length === 0) {
           toast.error("No tasks assigned for this day in this checklist");
           navigate('/tasks');

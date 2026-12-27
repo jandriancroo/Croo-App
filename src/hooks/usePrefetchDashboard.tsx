@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { format, startOfWeek, endOfWeek, startOfMonth } from 'date-fns';
 import { getDayOfWeekInTimezone, getTodayInTimezone } from '@/utils/timezoneUtils';
-import { checklistShowsOn } from '@/lib/taskHistory/schedule';
+import { checklistShowsOn, dynamicItemShowsOn } from '@/lib/taskHistory/schedule';
 import { fetchDashboardWidgets, DASHBOARD_WIDGETS_STALE_TIME } from '@/hooks/useDashboardWidgets';
 
 
@@ -43,22 +43,23 @@ export function usePrefetchDashboard(userId: string | undefined, locationId: str
         const currentDay = getDayOfWeekInTimezone(timezone);
         const { data } = await supabase
           .from('checklists')
-          .select('*, checklist_items(id, days_of_week, deleted_at)')
+          .select('*, checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)')
           .eq('is_active', true)
           .neq('template_type', 'training')
           .eq('location_id', locationId)
           .order('display_order', { ascending: true })
           .order('created_at', { ascending: false });
 
+        const todayDateStr = getTodayInTimezone(timezone);
         // Mirror the Dashboard's filter exactly so the warmed cache is usable as-is
         const filtered = (data || []).filter((checklist: any) => {
           if (checklist.template_type === 'dynamic') {
             const todayItems = checklist.checklist_items?.filter(
-              (item: any) => !item.deleted_at && item.days_of_week && item.days_of_week.includes(currentDay)
+              (item: any) => !item.deleted_at && dynamicItemShowsOn(item, todayDateStr)
             );
             return todayItems && todayItems.length > 0;
           }
-          return checklistShowsOn(checklist, getTodayInTimezone(timezone));
+          return checklistShowsOn(checklist, todayDateStr);
         });
 
         return { checklists: filtered };

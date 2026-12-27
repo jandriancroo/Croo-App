@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
-import { checklistShowsOn, isPeriodScored } from "@/lib/taskHistory/schedule";
+import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from "@/lib/taskHistory/schedule";
 import { 
   getTodayInTimezone, 
   getDayOfWeekInTimezone, 
@@ -49,7 +49,7 @@ export function ChecklistCompletionAlerts() {
           schedule_day,
           schedule_quarter_month,
           schedule_last_n,
-          checklist_items(id, days_of_week, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
         `)
         .eq('is_active', true)
         .neq('template_type', 'training')
@@ -67,7 +67,7 @@ export function ChecklistCompletionAlerts() {
         if (checklist.template_type === 'dynamic') {
           // Only include items explicitly assigned to today (null = unassigned, not shown)
           const todayItems = liveItemsFor(checklist).filter((item: any) => 
-            item.days_of_week && item.days_of_week.includes(currentDay)
+            dynamicItemShowsOn(item, today)
           );
           return todayItems.length > 0;
         }
@@ -109,9 +109,9 @@ export function ChecklistCompletionAlerts() {
         
         let totalItems = liveItemsFor(checklist).length;
         if (checklist.template_type === 'dynamic') {
-          // Only count items explicitly assigned to today (null = unassigned)
+          // Only count items due today (honoring weekly, biweekly, monthly weekday)
           totalItems = liveItemsFor(checklist).filter((item: any) => 
-            item.days_of_week && item.days_of_week.includes(currentDay)
+            dynamicItemShowsOn(item, today)
           ).length;
         }
 

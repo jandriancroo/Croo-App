@@ -206,3 +206,126 @@ export function pickScheduleFields(c: ChecklistScheduleFields) {
     schedule_last_n: c.schedule_last_n ?? null,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Dynamic Weekly per-task repeat rules                                */
+/* ------------------------------------------------------------------ */
+
+export type DynamicItemRepeatMode = 'weekly' | 'biweekly' | 'monthly_weekday';
+export type DynamicItemMonthlyOccurrence = 1 | 2 | 3 | 4 | -1;
+
+export interface DynamicItemScheduleFields {
+  days_of_week?: number[] | null;
+  repeat_mode?: string | null;
+  repeat_start_date?: string | null;
+  repeat_monthly_occurrence?: number | null;
+}
+
+/** Columns every reader must select to honor per-task repeat timing on dynamic lists. */
+export const CHECKLIST_ITEM_REPEAT_COLUMNS =
+  'days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence';
+
+const mondayEpochDays = (s: string): number => {
+  const [y, m, d] = ymd(s);
+  const dayNum = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+  return dayNum - scheduleWeekdayMon0(s);
+};
+
+/**
+ * Does a Dynamic Weekly checklist item show / count on store-local date `dateStr` ('yyyy-MM-dd')?
+ * One shared source of truth across browser, edge functions, and SQL (`public.dynamic_item_shows_on`).
+ */
+export function dynamicItemShowsOn(item: DynamicItemScheduleFields, dateStr: string): boolean {
+  if (!Array.isArray(item.days_of_week) || item.days_of_week.length === 0) return false;
+  const d = dateStr.slice(0, 10);
+  const dow = scheduleWeekdayMon0(d);
+  if (!item.days_of_week.includes(dow)) return false;
+
+  const mode = item.repeat_mode || 'weekly';
+  if (mode === 'weekly') return true;
+
+  if (mode === 'biweekly') {
+    const start = item.repeat_start_date?.slice(0, 10);
+    if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return true;
+    if (d < start) return false;
+    const weekDiff = Math.round((mondayEpochDays(d) - mondayEpochDays(start)) / 7);
+    return weekDiff >= 0 && weekDiff % 2 === 0;
+  }
+
+  if (mode === 'monthly_weekday') {
+    const occ = item.repeat_monthly_occurrence;
+    if (occ == null) return true;
+    const [y, m, day] = ymd(d);
+    if (occ === -1) return day + 7 > scheduleDaysInMonth(y, m);
+    if (occ >= 1 && occ <= 4) return Math.floor((day - 1) / 7) + 1 === occ;
+    return false;
+  }
+
+  return true;
+}
+
+const MONTHLY_OCC_SHORT: Record<number, string> = {
+  1: '1st',
+  2: '2nd',
+  3: '3rd',
+  4: '4th',
+  [-1]: 'Last',
+};
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const formatShortDate = (iso: string): string => {
+  const [, m, d] = ymd(iso);
+  return `${SHORT_MONTHS[m - 1] ?? ''} ${d}`.trim();
+};
+
+/** Compact badge/label for calendar cards and library rows. */
+export function formatDynamicItemRepeatLabel(item: DynamicItemScheduleFields): string {
+  const mode = item.repeat_mode || 'weekly';
+  if (mode === 'biweekly') {
+    const start = item.repeat_start_date?.slice(0, 10);
+    return start && /^\d{4}-\d{2}-\d{2}$/.test(start)
+      ? `Every 2 wks · ${formatShortDate(start)}`
+      : 'Every 2 wks';
+  }
+  if (mode === 'monthly_weekday') {
+    const occ = item.repeat_monthly_occurrence != null ? MONTHLY_OCC_SHORT[item.repeat_monthly_occurrence] : null;
+    return occ ? `${occ} of month` : 'Monthly';
+  }
+  return 'Every week';
+}
+
+const FULL_DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Plain-language summary for the task editor sheet. */
+export function describeDynamicItemSchedule(
+  item: DynamicItemScheduleFields,
+  dayNames: readonly string[] = FULL_DAY_NAMES,
+): string {
+  const days = Array.isArray(item.days_of_week) ? [...item.days_of_week].sort((a, b) => a - b) : [];
+  if (days.length === 0) return 'Not on any day yet. It stays in the library.';
+  const dayText = days.length === 1 ? dayNames[days[0]] : days.map((d) => dayNames[d]).join(', ');
+  const mode = item.repeat_mode || 'weekly';
+
+  if (mode === 'biweekly') {
+    const start = item.repeat_start_date?.slice(0, 10);
+    const startClause = start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? ` starting ${formatShortDate(start)}` : '';
+    return `Shows every other week on ${dayText}${startClause}`;
+  }
+  if (mode === 'monthly_weekday') {
+    const occ = item.repeat_monthly_occurrence != null ? MONTHLY_OCC_SHORT[item.repeat_monthly_occurrence]?.toLowerCase() : null;
+    if (occ) return `Shows on the ${occ} ${dayText} of each month`;
+    return `Shows monthly on ${dayText}`;
+  }
+  return days.length === 1 ? `Shows every ${dayText}` : `Shows every week on ${dayText}`;
+}
+
+/** Repeat timing columns to carry when copying / cloning a checklist item. */
+export function pickDynamicItemScheduleFields(item: DynamicItemScheduleFields) {
+  return {
+    days_of_week: item.days_of_week ?? null,
+    repeat_mode: item.repeat_mode ?? 'weekly',
+    repeat_start_date: item.repeat_start_date ?? null,
+    repeat_monthly_occurrence: item.repeat_monthly_occurrence ?? null,
+  };
+}

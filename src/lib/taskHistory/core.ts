@@ -16,7 +16,7 @@ import {
   isItemExpectedInPeriod,
   versionsLiveOnDay,
 } from './helpers.ts';
-import { checklistScorePeriod, checklistShowsOn, isPeriodScored } from './schedule.ts';
+import { checklistScorePeriod, checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from './schedule.ts';
 
 /** Browser-local window for a yyyy-MM-dd range (same convention as the old month window). */
 const localWindow = (start: string, end: string) => {
@@ -99,7 +99,7 @@ export async function loadChecklistHistory(
           family_id,
           replaces_checklist_id,
           superseded_at,
-          checklist_items(id, days_of_week, item_type, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, item_type, deleted_at)
         `)
     .neq('template_type', 'training')
     .eq('location_id', locationId)
@@ -254,7 +254,7 @@ export function planChecklistDay(allChecklistVersions: any[] | null | undefined,
     );
     const expectedItems = checklist.template_type === 'dynamic'
       // deno-lint-ignore no-explicit-any
-      ? answerableItems.filter((item: any) => item.days_of_week && item.days_of_week.includes(currentDay))
+      ? answerableItems.filter((item: any) => dynamicItemShowsOn(item, historyDateStr))
       : answerableItems;
     const itemCount = expectedItems.length;
     // deno-lint-ignore no-explicit-any
