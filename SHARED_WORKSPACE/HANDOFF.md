@@ -13,12 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:21 AM PT: "Fix it now please"] Pool shift offers blocked by visibility rule — STATUS: FIX BUILT on branch ryan/shift-offer-pool-visibility-1227; migration NOT yet applied
+## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:21 AM PT: "Fix it now please"] Pool shift offers blocked by visibility rule — STATUS: LIVE on the database (12/27 ~8:29 AM PT)
 - Symptom: Georgetown shift lead got "Failed to offer shift: new row violates row-level security policy for table \"shift_offers\"" putting her shift up (12/27 morning).
 - Cause: 0174 changed the shift_offers SELECT policy to `_can_see_shift_offer(id, auth.uid())`, which looks the offer up by id. The app inserts pool offers with RETURNING (`.insert().select()`); the lookup cannot see the row being inserted, so the insert is rejected. Every pool offer from the app failed after 0174; direct offers (RPC) still worked.
 - Fix: `supabase/migrations/20261227163000_shift_offer_pool_visibility.sql` adds `_can_see_shift_offer_cols(shift_id, offer_target, offered_to_user_id, offered_by_user_id, user)` with the same rule, reading only scheduled_shifts/schedules, and points the shift_offers SELECT policy at the row's own columns. Insert policies unchanged. shift_offer_claims and shift_offer_direct_history look up the parent offer (already exists), so they are unchanged.
 - Tests: `src/lib/shiftOfferPoolVisibilityMigration.test.ts` (7) + 0174 tests (10) pass; local Postgres 17 replica of live policies.
 - Undo: `SHARED_WORKSPACE/undo/shift_offer_pool_visibility.down.sql` (restores the 0174 policy and drops the helper; brings the bug back).
+- Applied by Lovable 12/27 ~8:29 AM PT; recorded as drizzle 0155 (44878f061) with regenerated types entry for the new helper. Lovable's recorded copy is identical to the source migration. No app code changed, no frontend publish.
+- Verified live: shift_offers SELECT policy is now `_can_see_shift_offer_cols(shift_id, offer_target, offered_to_user_id, offered_by_user_id, auth.uid())`; old and new rule agree on 34,272 existing offer/user pairs (0 differences). No test offers created in production.
 - Database only; no frontend publish needed.
 - Don't touch: punch clock, offline punch branch, blog PR #67, tech master list hosting.
 
