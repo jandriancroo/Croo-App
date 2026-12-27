@@ -2462,6 +2462,9 @@ export type Database = {
           reference_link: string | null
           reference_notes: string | null
           reference_video_url: string | null
+          repeat_mode: string
+          repeat_monthly_occurrence: number | null
+          repeat_start_date: string | null
           requires_temperature_validation: boolean
           station_id: string | null
           temperature_alert_enabled: boolean
@@ -2490,6 +2493,9 @@ export type Database = {
           reference_link?: string | null
           reference_notes?: string | null
           reference_video_url?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
           requires_temperature_validation?: boolean
           station_id?: string | null
           temperature_alert_enabled?: boolean
@@ -2517,6 +2523,9 @@ export type Database = {
           reference_link?: string | null
           reference_notes?: string | null
           reference_video_url?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
           requires_temperature_validation?: boolean
           station_id?: string | null
           temperature_alert_enabled?: boolean
@@ -20130,6 +20139,16 @@ export type Database = {
       duplicate_checklist_as_draft: {
         Args: { _activation_at?: string; _source_id: string }
         Returns: string
+      }
+      dynamic_item_shows_on: {
+        Args: {
+          _d: string
+          _days_of_week: number[]
+          _repeat_mode: string
+          _repeat_monthly_occurrence: number
+          _repeat_start_date: string
+        }
+        Returns: boolean
       }
       edit_announcement_comment: {
         Args: { _body: string; _comment_id: string }

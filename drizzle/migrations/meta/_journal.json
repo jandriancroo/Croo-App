@@ -1079,6 +1079,13 @@
       "when": 1798328641411,
       "tag": "0153_db_stall_recorder",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1798354048970,
+      "tag": "0154_dynamic_checklist_task_timing",
+      "breakpoints": true
     }
   ]
 }
