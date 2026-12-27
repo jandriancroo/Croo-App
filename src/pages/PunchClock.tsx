@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { format, differenceInDays } from 'date-fns';
-import { Clock, Coffee, LogOut, AlertTriangle } from 'lucide-react';
+import { Clock, Coffee, LogOut, AlertTriangle, WifiOff, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { punchClockCrooLogo } from '@/lib/punchClockLogo';
 
@@ -49,7 +49,17 @@ import { SixDigitPinPrompt } from '@/components/punchclock/SixDigitPinPrompt';
 
 /** Digits in a punch PIN. 0169 cutover (Dec 2026): 6-digit PINs only; 4-digit PINs no longer work. */
 export const PIN_LENGTH = 6;
-import { checkPunchState, createPunchLock, insertPunchOnce, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
+import { checkPunchState, createPunchLock, insertPunchOnce, newPunchId, type PunchAction, type PunchLock } from '@/lib/punchTapGuard';
+import {
+  enqueueOfflinePunch,
+  flushOfflinePunchQueue,
+  getOfflinePunchCount,
+  isOfflinePunchQueueEnabled,
+  isOfflinePunchQueueFlushing,
+  isQueueablePunchError,
+  mergeLastPunchWithQueue,
+  OFFLINE_PUNCH_QUEUE_EVENT,
+} from '@/lib/offlinePunchQueue';
 import { useTabletModeSetting } from '@/hooks/useTabletModeSetting';
 import { shouldShowOpenApp } from '@/lib/tabletMode';
 import { startTabletSession } from '@/lib/tabletSession';
@@ -216,6 +226,10 @@ export default function PunchClock() {
   // (15 s safety release). While held the buttons are disabled and extra taps do nothing.
   const [punchLockHeld, setPunchLockHeld] = useState(false);
   const [punchSaving, setPunchSaving] = useState(false); // a request is in flight ("Saving…")
+  // Part 3b offline punch queue state (pill stays hidden when online with 0 queued)
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [queuedPunchCount, setQueuedPunchCount] = useState(() => getOfflinePunchCount());
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
   const punchLockRef = useRef<PunchLock | null>(null);
   if (!punchLockRef.current) punchLockRef.current = createPunchLock(setPunchLockHeld);
   const punchLock = punchLockRef.current;
@@ -380,6 +394,7 @@ export default function PunchClock() {
       if (!onPinScreenRef.current) return false;
       if (Date.now() - lastInteractionRef.current < 20 * 1000) return false;
       if (isPairingLockBusy()) return false;
+      if (isOfflinePunchQueueFlushing()) return false;
       console.log('[PunchClock] Universal update received — reloading idle kiosk.');
       fetchServerVersion()
         .then((v) => reloadToVersion(v || String(Date.now())))
@@ -436,32 +451,137 @@ export default function PunchClock() {
 
 
 
+  const sendPunchRow = useCallback(
+    (r: Record<string, unknown>) =>
+      withTimeout(
+        (supabase.from('time_punches') as any).insert(r) as Promise<any>,
+        12000,
+        'Punch timed out',
+      ),
+    [],
+  );
+
   /**
    * Write a punch with a bounded wait and ONE automatic repair-and-retry.
-   * This is the freeze fix: a dead mid-shift session no longer spins forever —
-   * it renews itself and retries once, or returns a real error.
+   * Part 3b: if the tablet is offline or hits a transient network/timeout error
+   * (and the tablet is not revoked and the kill switch is not disabled), persist
+   * the punch in localStorage with its original punch_time and UUID so it replays
+   * in FIFO order once internet returns, with zero duplicates.
    */
-  const insertPunch = useCallback(async (row: Record<string, any>): Promise<{ error: { message: string } | null }> => {
-    // Same 12 s wait + ONE repair-and-retry as before. New: the row carries its own punch id and
-    // the retry sends the SAME id, so a first request that landed (reply lost) can't become two
-    // rows; the retry's "id already exists" answer is read as saved. See src/lib/punchTapGuard.ts.
-    setPunchSaving(true);
+  const insertPunch = useCallback(
+    async (row: Record<string, any>): Promise<{ error: { message: string } | null; queued?: boolean }> => {
+      const rowWithId = row.id ? row : { ...row, id: newPunchId() };
+      const onlineNow = typeof navigator === 'undefined' ? true : navigator.onLine;
+
+      // Fast-path when browser already reports offline: queue immediately without waiting 24s+.
+      if (!onlineNow && isOfflinePunchQueueEnabled() && !isPairingDead()) {
+        const queued = enqueueOfflinePunch(rowWithId);
+        setQueuedPunchCount(queued.count);
+        if (queued.queued) {
+          return { error: null, queued: true };
+        }
+      }
+
+      setPunchSaving(true);
+      try {
+        const result = await insertPunchOnce(rowWithId, {
+          send: sendPunchRow,
+          isPaired,
+          repair: repairDeviceSession,
+          isPairingDead,
+        });
+
+        if (
+          result.error &&
+          isOfflinePunchQueueEnabled() &&
+          isQueueablePunchError(result.error as any, {
+            isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+            isPairingDead: isPairingDead(),
+          })
+        ) {
+          const queued = enqueueOfflinePunch(rowWithId);
+          setQueuedPunchCount(queued.count);
+          if (queued.queued) {
+            return { error: null, queued: true };
+          }
+        }
+
+        return { error: result.error, queued: false };
+      } finally {
+        setPunchSaving(false);
+      }
+    },
+    [sendPunchRow],
+  );
+
+  const syncOfflineQueue = useCallback(async () => {
+    if (!isOfflinePunchQueueEnabled()) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (getOfflinePunchCount() === 0) return;
+
+    setIsSyncingQueue(true);
     try {
-      return await insertPunchOnce(row, {
-        send: (r) =>
-          withTimeout(
-            (supabase.from('time_punches') as any).insert(r) as Promise<any>,
-            12000,
-            'Punch timed out',
-          ),
+      const res = await flushOfflinePunchQueue({
+        send: sendPunchRow,
         isPaired,
         repair: repairDeviceSession,
         isPairingDead,
+        isOnline: () => (typeof navigator === 'undefined' ? true : navigator.onLine),
       });
+      setQueuedPunchCount(res.remaining);
+      if (res.sent > 0) {
+        toast.success(`Synced ${res.sent} offline punch${res.sent === 1 ? '' : 'es'}`);
+      }
     } finally {
-      setPunchSaving(false);
+      setIsSyncingQueue(false);
     }
-  }, []);
+  }, [sendPunchRow]);
+
+  // Monitor connectivity + flush offline punch queue in FIFO order when internet returns.
+  useEffect(() => {
+    const refreshCount = () => setQueuedPunchCount(getOfflinePunchCount());
+    const onOnline = () => {
+      setIsOnline(true);
+      refreshCount();
+      void syncOfflineQueue();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+      refreshCount();
+    };
+    const onFocusOrVisible = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        setIsOnline(true);
+        void syncOfflineQueue();
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    window.addEventListener(OFFLINE_PUNCH_QUEUE_EVENT, refreshCount);
+    window.addEventListener('storage', refreshCount);
+
+    // Flush any leftover queued punches from before a reload, and retry every 15s while online.
+    void syncOfflineQueue();
+    const intervalId = window.setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void syncOfflineQueue();
+      }
+    }, 15 * 1000);
+
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener(OFFLINE_PUNCH_QUEUE_EVENT, refreshCount);
+      window.removeEventListener('storage', refreshCount);
+      window.clearInterval(intervalId);
+    };
+  }, [syncOfflineQueue]);
 
   // Release the tap lock whenever the screen leaves the person (PIN pad, Back, exit, logout),
   // when the manager overlay opens, and on unmount.
@@ -1022,27 +1142,26 @@ export default function PunchClock() {
     // This ensures we find punches from a shift that started yesterday but is still active
     const now = new Date();
     const lookbackTime = new Date(now.getTime() - 16 * 60 * 60 * 1000);
-    
-    const { data } = await supabase
-      .from('time_punches')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .gte('punch_time', lookbackTime.toISOString())
-      .order('punch_time', { ascending: false })
-      .limit(1)
-      .maybeSingle();
 
-    // If the last punch is a clock_out from more than 8 hours ago, treat as no active shift
-    if (data && data.punch_type === 'clock_out') {
-      const punchTime = new Date(data.punch_time);
-      const hoursSincePunch = (now.getTime() - punchTime.getTime()) / (1000 * 60 * 60);
-      if (hoursSincePunch > 8) {
-        setLastPunch(null);
-        return;
-      }
+    let data: any = null;
+    try {
+      const res = await supabase
+        .from('time_punches')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .gte('punch_time', lookbackTime.toISOString())
+        .order('punch_time', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      data = res.data || null;
+    } catch {
+      data = null;
     }
 
-    setLastPunch(data || null);
+    // Merge any unsynced local queued punches for this employee at this store so
+    // the screen reflects offline punches immediately (also enforces the 8h clock_out rule).
+    const merged = mergeLastPunchWithQueue(data, currentUser.id, currentLocation?.id, { now });
+    setLastPunch(merged || null);
     
     console.log('[PunchClock] checkLastPunch result:', {
       userId: currentUser.id,
@@ -1077,11 +1196,7 @@ export default function PunchClock() {
         .limit(1)
         .maybeSingle();
       if (error) return msg;
-      let fresh: any = data || null;
-      if (fresh && fresh.punch_type === 'clock_out'
-          && (now.getTime() - new Date(fresh.punch_time).getTime()) / 3600000 > 8) {
-        fresh = null;
-      }
+      const fresh: any = mergeLastPunchWithQueue(data || null, currentUser.id, currentLocation?.id, { now });
       if ((fresh?.id ?? null) !== (lastPunch?.id ?? null)) setLastPunch(fresh);
       if (checkPunchState(action, fresh?.punch_type) === null) {
         return 'Your punches were just updated. Check the screen and tap again.';
@@ -1272,18 +1387,26 @@ export default function PunchClock() {
     // rolls the date past midnight and makes valid shifts disappear.
     const tz = timezone || DEFAULT_TIMEZONE;
     const today = getTodayInTimezone(tz);
-    const { data: freshShifts } = await supabase
-      .from('scheduled_shifts')
-      .select('*, schedules!inner(location_id)')
-      .eq('user_id', currentUser.id)
-      .eq('shift_date', today)
-      .eq('schedules.location_id', currentLocation?.id)
-      .order('start_time', { ascending: true })
-      .limit(1);
-    
-    const freshShift = freshShifts?.[0] ?? null;
-    // Update local state with fresh data
-    setTodayShift(freshShift);
+    let freshShift = todayShift;
+    const isOnlineForShiftCheck = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (isOnlineForShiftCheck) {
+      try {
+        const { data: freshShifts, error: freshShiftsError } = await supabase
+          .from('scheduled_shifts')
+          .select('*, schedules!inner(location_id)')
+          .eq('user_id', currentUser.id)
+          .eq('shift_date', today)
+          .eq('schedules.location_id', currentLocation?.id)
+          .order('start_time', { ascending: true })
+          .limit(1);
+        if (!freshShiftsError) {
+          freshShift = freshShifts?.[0] ?? null;
+          setTodayShift(freshShift);
+        }
+      } catch {
+        // Offline / flaky network: keep todayShift already loaded at PIN login.
+      }
+    }
 
     // MEETING OVERRIDE: If user is assigned to an active meeting, skip normal validation
     const isMeetingPunchIn = !!activeMeetingEvent;
@@ -1329,7 +1452,7 @@ export default function PunchClock() {
       ? `Meeting: ${activeMeetingEvent.event_name}` 
       : undefined;
     
-    const { error } = await insertPunch({
+    const { error, queued } = await insertPunch({
       user_id: currentUser.id,
       shift_id: freshShift?.id || null,
       punch_type: 'clock_in',
@@ -1345,8 +1468,7 @@ export default function PunchClock() {
     }
     held = true; punchLock.holdAfterSuccess();
 
-
-    toast.success('Clocked in successfully!');
+    toast.success(queued ? 'Clock-in saved offline — will sync when internet returns.' : 'Clocked in successfully!');
     
     // Show post clock-in tasks instead of immediately returning to PIN screen
     setShowPostClockInTasks(true);
@@ -1389,7 +1511,7 @@ export default function PunchClock() {
     // IMPORTANT: Use shift_id from last punch for shift continuity across midnight
     const activeShiftId = lastPunch?.shift_id ?? todayShift?.id;
     
-    const { error } = await insertPunch({
+    const { error, queued } = await insertPunch({
       user_id: currentUser.id,
       shift_id: activeShiftId,
       punch_type: type,
@@ -1407,7 +1529,11 @@ export default function PunchClock() {
     }
     held = true; punchLock.holdAfterSuccess();
 
-    toast.success(`${type === 'break_start' ? 'Starting' : 'Ending'} ${duration} minute break`);
+    toast.success(
+      queued
+        ? `Break saved offline — will sync when internet returns.`
+        : `${type === 'break_start' ? 'Starting' : 'Ending'} ${duration} minute break`,
+    );
     
     // Return to PIN screen after 2 seconds
     setTimeout(() => {
@@ -1494,7 +1620,7 @@ export default function PunchClock() {
     // Use timezone-aware timestamp for punch recording
     const { getNowISOString } = await import('@/utils/timezoneUtils');
     
-    const { error } = await insertPunch({
+    const { error, queued } = await insertPunch({
       user_id: currentUser.id,
       shift_id: activeShiftId,
       punch_type: 'break_end',
@@ -1509,8 +1635,7 @@ export default function PunchClock() {
     }
     held = true; punchLock.holdAfterSuccess();
 
-
-    toast.success('Break ended!');
+    toast.success(queued ? 'Break end saved offline — will sync when internet returns.' : 'Break ended!');
     
     // Return to PIN screen after 2 seconds
     setTimeout(() => {
@@ -1543,7 +1668,7 @@ export default function PunchClock() {
     // Use timezone-aware timestamp for punch recording
     const { getNowISOString } = await import('@/utils/timezoneUtils');
     
-    const { error } = await insertPunch({
+    const { error, queued } = await insertPunch({
       user_id: currentUser.id,
       shift_id: activeShiftId,
       punch_type: 'clock_out',
@@ -1558,13 +1683,20 @@ export default function PunchClock() {
     }
     held = true; punchLock.holdAfterSuccess();
 
+    toast.success(queued ? 'Clock-out saved offline — will sync when internet returns.' : 'Clocked out successfully!');
 
-    toast.success('Clocked out successfully!');
-    
-    // Check if user is admin - if not, return to PIN screen after 2 seconds
-    const { data: userRole } = await supabase.rpc('punch_clock_get_role', { _user_id: currentUser.id });
+    // Check if user is admin - if offline/queued, use already-loaded role instead of blocking on RPC
+    let resolvedRole = currentUserRole;
+    if (!queued) {
+      try {
+        const { data: userRole } = await supabase.rpc('punch_clock_get_role', { _user_id: currentUser.id });
+        if (userRole) resolvedRole = userRole as string;
+      } catch {
+        // Keep currentUserRole fallback
+      }
+    }
 
-    const isAdmin = userRole === 'admin';
+    const isAdmin = resolvedRole === 'admin';
     
     if (!isAdmin) {
       setTimeout(() => {
@@ -1625,6 +1757,35 @@ const isClockedIn = lastPunch?.punch_type === 'clock_in' || lastPunch?.punch_typ
           onAbandon={handlePinUpgradeAbandon}
           onLocked={handlePinUpgradeLocked}
         />
+      )}
+
+      {/* Part 3b offline punch queue status pill — completely hidden during normal online operation */}
+      {(!isOnline || queuedPunchCount > 0 || isSyncingQueue) && (
+        <div
+          data-testid="offline-punch-status"
+          role="status"
+          aria-live="polite"
+          className={`fixed top-3 left-3 z-40 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium shadow-md border backdrop-blur-sm ${
+            !isOnline
+              ? 'bg-amber-500/95 text-neutral-950 border-amber-400'
+              : 'bg-sky-600/95 text-white border-sky-400'
+          }`}
+        >
+          {!isOnline ? (
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${isSyncingQueue ? 'animate-spin' : ''}`} />
+          )}
+          <span>
+            {!isOnline
+              ? queuedPunchCount > 0
+                ? `Offline · ${queuedPunchCount} punch${queuedPunchCount === 1 ? '' : 'es'} saved locally`
+                : 'Offline · punches will save locally'
+              : isSyncingQueue
+                ? `Syncing ${queuedPunchCount || 1} saved punch${queuedPunchCount === 1 ? '' : 'es'}…`
+                : `${queuedPunchCount} saved punch${queuedPunchCount === 1 ? '' : 'es'} waiting to sync`}
+          </span>
+        </div>
       )}
 
       {/* Alarm Task Overlay */}
