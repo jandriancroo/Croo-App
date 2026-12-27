@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { isScheduledAhead } from "@/lib/quickTasks";
 import { useAuth } from "@/lib/auth";
 import { useLocation as useAppLocation } from "@/hooks/useLocation";
 import { useLocationTimezone } from "@/hooks/useLocationTimezone";
@@ -116,8 +117,12 @@ export function AssignedTemporaryTasks({
         query = query.is("completed_at", null);
       }
 
-      const { data: tasksData, error: tasksError } = await query
+      const { data: allTasksData, error: tasksError } = await query
         .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+
+      // Scheduled quick tasks stay off everyone's dashboard until their start time
+      // (managers see them on the Tasks > Edit list instead).
+      const tasksData = allTasksData?.filter((t: any) => !isScheduledAhead(t));
 
       if (tasksError) throw tasksError;
 

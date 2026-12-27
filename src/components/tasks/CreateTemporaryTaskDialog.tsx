@@ -20,7 +20,8 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { QRTaskCodeDialog } from "./QRTaskCodeDialog";
 import { AssigneePicker } from "@/components/shared/AssigneePicker";
-import { createStandardQuickTask, saveQuickTask, QUICK_TASK_DURATIONS } from "@/lib/quickTasks";
+import { createStandardQuickTask, saveQuickTask, QUICK_TASK_DURATIONS, PAST_START_MESSAGE, quickTaskErrorMessage } from "@/lib/quickTasks";
+import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 interface CreateTemporaryTaskDialogProps {
   open: boolean;
@@ -81,6 +82,10 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
   
   // Standard task fields
   const [duration, setDuration] = useState("none");
+  // Optional scheduled start (standard tasks), entered in the store's local time.
+  const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const { timezone: storeTimezone, toISO: storeLocalToISO } = useLocationTimezone();
   
   // Alarm task fields
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 2, 3, 4, 5]); // Mon-Fri default
@@ -148,6 +153,8 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
     setAccentColor("#8B5CF6");
     setTaskStyle("standard");
     setDuration("none");
+    setStartDate("");
+    setStartTime("");
     setDaysOfWeek([1, 2, 3, 4, 5]);
     setFrequencyType("60");
     setCustomTimes([]);
@@ -325,6 +332,19 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
       }
     }
 
+    let startsAt: string | null = null;
+    if (taskStyle === "standard" && (startDate || startTime)) {
+      if (!startDate || !startTime) {
+        toast.error("Please choose both a start date and a start time");
+        return;
+      }
+      startsAt = storeLocalToISO(startDate, startTime);
+      if (new Date(startsAt).getTime() <= Date.now()) {
+        toast.error(PAST_START_MESSAGE);
+        return;
+      }
+    }
+
     if (taskStyle === "qr") {
       if (qrIssueOptions.length === 0) {
         toast.error("Please add at least one issue option");
@@ -350,6 +370,7 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
           showOnDashboard,
           shareable,
           subtasks,
+          startsAt,
         });
       } else {
         // Prepare task data
@@ -407,13 +428,13 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
         toast.success("QR Task created! Print or share the QR code.");
         onSuccess();
       } else {
-        toast.success(taskStyle === "alarm" ? "Alarm task created" : "Quick task created");
+        toast.success(taskStyle === "alarm" ? "Alarm task created" : startsAt ? "Quick task scheduled" : "Quick task created");
         onSuccess();
         onOpenChange(false);
       }
     } catch (error: any) {
       console.error("Error creating task:", error);
-      toast.error("Failed to create task");
+      toast.error(quickTaskErrorMessage(error, "Failed to create task"));
     } finally {
       setIsSubmitting(false);
     }
@@ -532,12 +553,39 @@ export function CreateTemporaryTaskDialog({ open, onOpenChange, onSuccess, initi
                       ))}
                     </SelectContent>
                   </Select>
+                  {(startDate || startTime) && (
+                    <p className="text-xs text-muted-foreground">Counted from the scheduled start time</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
                   <Label>Accent Color</Label>
                   <AccentColorPicker value={accentColor} onChange={setAccentColor} />
                 </div>
+              </div>
+
+              {/* Optional scheduled start for Standard Tasks */}
+              <div className="space-y-2">
+                <Label>Start Date & Time (optional)</Label>
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    type="date"
+                    aria-label="Start date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                  <Input
+                    type="time"
+                    aria-label="Start time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {startDate || startTime
+                    ? "Staff are alerted and see the task at this time (" + storeTimezone.replace(/_/g, " ") + " store time). Leave blank to alert staff now."
+                    : "Leave blank to alert staff now. Pick a date and time to alert staff later."}
+                </p>
               </div>
 
               {/* Show on Dashboard Toggle for Standard Tasks */}
