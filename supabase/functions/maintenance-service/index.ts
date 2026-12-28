@@ -3,6 +3,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { requireAuthorizedCaller } from "../_shared/callerAuth.ts";
 import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
+import { aggregateWeeklySales, weeklySalesSummaryText } from "../_shared/weeklySummarySales.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -679,23 +680,26 @@ async function handleGenerateWeeklySummary(
     }
   });
 
-  // 2. Get sales data
+  // 2. Get sales data from sales_cache (net_sales per store per day) — the same
+  // shared source the Weekly Pulse email uses, so Clover / Toast / Aloha stores
+  // get their sales too (fetch-qubeyond-sales only answered for QuBeyond stores).
   let totalSales = 0;
-  const dailySales: { date: string; sales: number }[] = [];
-  const salesByDayOfWeek: Record<string, number> = {};
+  let dailySales: { date: string; sales: number }[] = [];
 
   try {
-    const salesResponse = await supabase.functions.invoke('fetch-qubeyond-sales', {
-      body: { locationId: location_id, targetDate: week_end }
-    });
+    const { data: salesRows, error: salesError } = await supabase
+      .from('sales_cache')
+      .select('sale_date, net_sales')
+      .eq('location_id', location_id)
+      .gte('sale_date', week_start)
+      .lte('sale_date', week_end);
 
-    if (salesResponse.data && !salesResponse.error) {
-      totalSales = salesResponse.data.weekly || 0;
-      const weekDates = getDateRange(week_start, week_end);
-      for (const dateStr of weekDates) {
-        const dayName = new Date(dateStr + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });
-        salesByDayOfWeek[dayName] = 0;
-      }
+    if (salesError) {
+      console.error('Error reading sales_cache for weekly summary:', salesError.message);
+    } else {
+      const weekly = aggregateWeeklySales(salesRows, week_start, week_end);
+      totalSales = weekly.totalSales;
+      dailySales = weekly.dailySales;
     }
   } catch (e) {
     console.error('Error fetching sales:', e);
@@ -777,10 +781,7 @@ async function handleGenerateWeeklySummary(
     : 0;
 
   // 4. Generate summary
-  let aiSummary = "Weekly sales data unavailable.";
-  if (totalSales > 0) {
-    aiSummary = `Total weekly sales: $${totalSales.toLocaleString()}.`;
-  }
+  const aiSummary = weeklySalesSummaryText(totalSales);
 
   // 5. Create/update weekly summary category and entry
   let { data: summaryCategory } = await supabase
