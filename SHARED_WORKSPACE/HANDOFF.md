@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-28 · Author: Ryan (Grok Bot), direct edit] Logs Weekly Summary missing total sales for non-QuBeyond stores — STATUS: BUILT on branch ryan/weekly-summary-sales-cache (pushed); NOT merged, maintenance-service NOT deployed, no summaries regenerated
+- Bug: `handleGenerateWeeklySummary` in `supabase/functions/maintenance-service/index.ts` got sales only from `fetch-qubeyond-sales`, so Clover (Sewell, Mullica Hill, Georgetown), Toast (Hayward) and Aloha (Virginia St) stores saved total_sales 0 / "Weekly sales data unavailable." Also `daily_sales` was never filled for any store, so the mini bar chart and Daily Sales list were blank everywhere.
+- Fix: new pure helper `supabase/functions/_shared/weeklySummarySales.ts` sums `sales_cache.net_sales` for location_id + sale_date within week_start..week_end (same source as the Weekly Pulse email) and builds `daily_sales` as one `{date, sales}` per day in order, missing days $0. No rows at all (or read error) keeps $0, `daily_sales` [], and "Weekly sales data unavailable." `WeeklySummaryEntry.tsx` unchanged. Tests: `supabase/functions/_shared/weeklySummarySales.test.ts` (deno test, 10 pass).
+- No migration. After merge, Lovable must deploy maintenance-service; then regenerate Dec 21–27 summaries for the five stores by calling generate-weekly-summary with week_start 2026-12-21 / week_end 2026-12-27 (it replaces the existing entry for that week).
+- Don't touch: punch clock, offline punch branch, blog PR #67.
+
 ## [2026-12-27 · Author: Ryan (Grok Bot), direct edit, Jordan 9:09 AM PT: "ship krissys fix now"] Scheduled start for standard quick tasks (Tasks and Logs #10) — STATUS: LIVE on croohq.com (12/27 ~9:23 AM PT, build 26.12.27.0923, index-C-Fzc8A-.js)
 - PR #85 merged to main as 65e0f02ee. Migrations applied by Lovable: 0156 scheduled start (2fd835cfd) and 0157 security guards (deca7c1cf). ai-assistant deployed by Lovable from 65e0f02ee. Published after Lovable had synced main.
 - Andy checks, verified live: only managers at that store can set or change starts_at (guard temporary_tasks_scheduled_start_guard on UPDATE; before the start the restrictive UPDATE policy also hides the row from staff). Scheduled alerts go only to directly assigned people who still have access to that store (dispatch_scheduled_quick_tasks checks has_location_access).
