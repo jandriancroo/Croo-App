@@ -218,6 +218,20 @@ function getCTAButton(url: string, text: string): string {
 // Add a helper's CrooHQ login email here to include them.
 const SUPPORT_ADMIN_EMAILS = ["jordan@jo-pizza.com"];
 
+// Support group = Jordan + everyone with the System Admin role (Jordan, 12/28:
+// "the system admin role should also get the support alerts").
+async function getSupportGroup(supabase: any): Promise<{ id: string; email: string }[]> {
+  const { data: sysAdmins } = await supabase.from("system_admins").select("user_id");
+  const ids = (sysAdmins || []).map((r: any) => r.user_id).filter(Boolean);
+  const [{ data: byEmail }, { data: byId }] = await Promise.all([
+    supabase.from("profiles").select("id, email").in("email", SUPPORT_ADMIN_EMAILS),
+    ids.length ? supabase.from("profiles").select("id, email").in("id", ids) : Promise.resolve({ data: [] }),
+  ]);
+  const seen = new Map<string, { id: string; email: string }>();
+  for (const p of [...(byEmail || []), ...(byId || [])]) if (p?.id && p?.email && !seen.has(p.id)) seen.set(p.id, p);
+  return [...seen.values()];
+}
+
 async function notifySupportTicket(payload: any): Promise<Response> {
   const { ticket_id, event_type, message_content, sender_name, preview, old_status, new_status, change_key } = payload;
   
@@ -398,7 +412,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
      ${getEmailFooter()}
    `);
 
-  const { data: adminProfiles } = await supabase.from("profiles").select("id, email").in("email", SUPPORT_ADMIN_EMAILS);
+  const adminProfiles = await getSupportGroup(supabase);
   const adminIds = adminProfiles?.map(p => p.id) || [];
   const adminEmails = adminProfiles?.map(p => p.email).filter(Boolean) || [];
 
@@ -1668,7 +1682,8 @@ async function sendSupportSummary(payload: any, callerKind: string): Promise<Res
   const summary = buildSupportSummary([...byNo.values()], now, dateLabel, { primary: primaryColor, text: textColor, container: containerBg });
   const html = wrapEmail(`${getUnifiedHeader("Support Summary")}${summary.bodyHtml.replace("</td></tr>", `<div style="margin-top:24px;">${getCTAButton("https://croohq.com/settings", "Open Support")}</div></td></tr>`)}${getEmailFooter()}`);
   const sample = payload?.sample === true;
-  for (const email of SUPPORT_ADMIN_EMAILS) {
+  const groupEmails = (await getSupportGroup(supabase)).map((p) => p.email);
+  for (const email of sample ? SUPPORT_ADMIN_EMAILS : groupEmails) {
     await queueEmail({
       from: "CrooHQ Support <support@croohq.email>",
       to: [email],

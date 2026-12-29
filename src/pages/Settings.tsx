@@ -23,7 +23,7 @@ import { openDiagnosticMode } from '@/components/DiagnosticMode';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TheoUsageSection } from '@/components/settings/TheoUsageSection';
-import { BarChart3, AudioLines, BellRing, Headphones } from 'lucide-react';
+import { BarChart3, AudioLines, BellRing, Headphones, Activity } from 'lucide-react';
 import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
 import { NudgeTemplatesSection } from '@/components/settings/NudgeTemplatesSection';
 import { TheoVoiceSection } from '@/components/settings/TheoVoiceSection';
@@ -99,9 +99,10 @@ const LOCATION_SECTIONS = ['theme', 'theo-voice', 'notifications', 'nudge-templa
 // Sections that belong to the org tab
 const ORG_SECTIONS = ['billing', 'reporting', 'org-members', 'org-roles'];
 // Sections only super admins see
-const SUPER_ADMIN_SECTIONS = ['support-chats', 'system-alerts', 'theo-usage', 'pin-migration', 'plan-catalogs', 'brands', 'organizations', 'maintenance'];
+const SUPER_ADMIN_SECTIONS = ['system-admin', 'support-chats', 'pin-migration', 'plan-catalogs', 'brands', 'organizations', 'maintenance'];
 
 const SECTION_TITLES: Record<string, { title: string; icon: React.ReactNode }> = {
+  'system-admin': { title: 'System Admin', icon: <Activity className="h-4 w-4" /> },
   'system-alerts': { title: 'System Alerts', icon: <Bell className="h-4 w-4" /> },
   'theo-voice': { title: 'Theo Voice', icon: <AudioLines className="h-4 w-4" /> },
   'support-chats': { title: 'Support chats', icon: <Headphones className="h-4 w-4" /> },
@@ -574,6 +575,7 @@ export default function Settings() {
     'kds-board': () => navigate('/kds'),
     'plan-catalogs': () => navigate('/super-admin/plans'),
     'system-alerts': () => navigate('/super-admin/system-alerts'),
+    'system-admin': () => navigate('/system'),
   };
   const duoPanelIds = visibleSections.filter((id) => !duoNavLinks[id] && id !== 'support-chats' && isSectionAvailable(id));
   const supportDock = duo.isDuo && duo.isOpen && duoSel === 'support-chats';
@@ -700,6 +702,7 @@ export default function Settings() {
               'kds-board': () => navigate('/kds'),
               'plan-catalogs': () => navigate('/super-admin/plans'),
               'system-alerts': () => navigate('/super-admin/system-alerts'),
+              'system-admin': () => navigate('/system'),
             };
 
             // Support chats: opens the DM-style slide-up Inbox and stays on Settings.

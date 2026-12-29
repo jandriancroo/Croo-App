@@ -13,7 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~9:57 PM PT: support email rules + nightly summary] Support emails — STATUS: BUILT on branch claude/support-email-rules; NOT applied/deployed/published
+## [2026-12-28 · Author: Claude, Jordan ~10:15 PM PT: "you can do both" + "assign Johnny Tellez right off the bat"] System Admin role + System Command Center (/system) + Store matrix (/system/stores) + Help button — STATUS: BUILT on branch claude/system-admin-role; NOT applied/deployed/published
+- DB: supabase/migrations/20261229070000_system_admin_role.sql — table system_admins (super admin grants/removes; RLS), is_system_admin(uuid) (server-only), am_system_admin(), get_system_overview(hours), get_store_matrix(), list_system_admins(); is_kb_editor + get_theo_usage now allow system admins. Undo: SHARED_WORKSPACE/undo/system_admin_role.down.sql. Test: src/lib/systemAdminRoleMigration.test.ts (7).
+- Access split (Jordan OK'd): system info (tickets, alerts, health, store matrix wiring) = all stores; store business data stays limited to the stores a person is assigned. Helpers can't reply to tickets or manage system alerts.
+- support-email-service: support group = Jordan + every System Admin (new tickets, status changes, nightly summary). Needs redeploy after the migration.
+- UI: src/pages/system-admin/*, hooks/useSystemAdmin.ts; header right-side "System Admin" button for non-super system admins (+ phone menu); Settings › Super Admin: new "System Admin" entry, System Alerts + Theo Usage moved into the panel (Support chats kept for email deep links). Knowledge Base menu item → "Help"; Help page has "Contact support" (existing UserSupportView / CreateTicketDialog flow).
+- After apply: INSERT Johnny Tellez (6db8bfef-a843-406c-a9e8-21f965ea2168) into system_admins (Jordan asked).
+
+## [2026-12-28 · Author: Claude, Jordan ~9:57 PM PT: support email rules + nightly summary] Support emails — STATUS: LIVE (drizzle 0161, Lovable commit 556b8c7b, support-email-service deployed 12/28 ~10:17 PM PT; sample summary queued)
 - Found 12/28: 37 tickets in 30 days, all automatic; 18 nightly-maintenance tickets were is_system=false (44 all time) and never emailed; follow-up messages emailed only once per ticket (dedup key per ticket); new-ticket email depended on the filer's browser.
 - Rules: new ticket from a person -> email support group (trigger trg_support_ticket_new_email -> support-email-service); status change on a person's ticket -> email per change (trg_support_ticket_status_email, change_key in dedup); follow-ups and system tickets -> push only, no email; overnight summary (cron support-summary-overnight, 08:00 UTC = midnight PST / 1 AM PDT; Jordan reads it in the morning) with new / completed / open (flagged first: "Needs a reply", "Quiet Nd") + latest chat line, and system alerts grouped by store.
 - Support group = SUPPORT_ADMIN_EMAILS in support-email-service (Jordan only for now).
