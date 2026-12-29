@@ -1121,6 +1121,13 @@
       "when": 1798520977727,
       "tag": "0159_checklist_answered_items",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1798522751011,
+      "tag": "0160_realtime_badge_wiring",
+      "breakpoints": true
     }
   ]
 }
