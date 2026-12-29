@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-28 · Author: Claude, Jordan ~9:28 PM PT: "Let's get the other queued items"] Push instead of timers for checklist progress (Dash card, Tasks history, heatmap) — STATUS: merged; publish pending
+- New src/hooks/useLiveChecklistProgress.ts: listens to checklist_responses changes (already in supabase_realtime) and refreshes only on-screen progress queries (checklist-completion, completion-history, checklist-heatmap), debounced 1.5 s. Mounted in useChecklistCompletion (Dash) and useTasksData (Tasks page).
+- Backup: 5-minute refetchInterval on the Dash card and today's Tasks history; React Query already refetches when the app comes back to the screen.
+- Punch clock manager screen keeps its 30 s timer on purpose: broadcasts follow read policies, and a paired iPad cannot read checklist_responses, so it would never receive a push. Its lookup is now get_checklist_answered_items (~7 ms).
+- No migration. Tests: useLiveChecklistProgress.test.tsx (4). Related suites 284 pass; 3 failures (blogDemoCtas, SalesSummary.chevron) also fail on main before this change.
+- Undo: revert the PR and publish.
+
 ## [2026-12-28 · Author: Claude, Jordan ~9:00 PM PT: "yeh" to letting punch clock iPads see which tasks are done at their own store] One server source for checklist progress (Dash card + punch clock manager screen) — STATUS: LIVE (drizzle 0159, Lovable commit fa7e55517, published 12/28 ~9:12 PM PT, deployment 94c234d4)
 - Bug found 12/28 (live): the punch clock manager screen "Checklists" box always reads 0 done on paired iPads. The device login reads checklist_submissions at its store but no checklist_responses (Georgetown iPad: 8 submissions, 0 of 101 answers). Not caused by 0158: device results were identical before and after.
 - Migration supabase/migrations/20261229051500_checklist_answered_items.sql: get_checklist_answered_items(_location_id, _windows) returns one row per checklist with distinct answered item ids inside each list's window. SECURITY DEFINER, gated once: store in my_location_ids(), or live punch device paired to exactly that store. Item ids only (no text, photos, temps, names). No table policy changes: the iPad still cannot read answers directly.

@@ -6,6 +6,7 @@ import { useLocationTimezone } from '@/hooks/useLocationTimezone';
 import { getScorePeriodStart, isItemExpectedInPeriod } from '@/utils/checklistArchivePeriod';
 import { countChecklistCompletion } from '@/lib/checklistCompletionCount';
 import { checklistScorePeriod, isPeriodScored, type ChecklistScheduleFields } from '@/lib/taskHistory/schedule';
+import { BACKUP_REFRESH_MS, useLiveChecklistProgress } from '@/hooks/useLiveChecklistProgress';
 
 interface Checklist extends ChecklistScheduleFields {
   id: string;
@@ -34,6 +35,8 @@ export function useChecklistCompletion(
   locationId: string | undefined,
 ) {
   const { timezone, closeTime, getBusinessDateInTimezone, getBusinessDayRangeInTimezone, loading: timezoneLoading } = useLocationTimezone();
+  // Refresh when a box is ticked (push), not on a timer.
+  useLiveChecklistProgress(locationId);
 
   const { data: completionData = {} } = useQuery({
     queryKey: ['checklist-completion', locationId, closeTime, checklists.map(c => c.id).join(',')],
@@ -139,6 +142,7 @@ export function useChecklistCompletion(
     },
     enabled: !timezoneLoading && checklists.length > 0 && !!locationId,
     staleTime: 30 * 1000, // 30s cache — completion data changes when user submits
+    refetchInterval: BACKUP_REFRESH_MS, // backup only; checkmark pushes refresh it right away
     placeholderData: keepPreviousDataForSameStore(locationId),
   });
 
