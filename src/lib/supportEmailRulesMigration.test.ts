@@ -71,11 +71,11 @@ it('a failed email call never blocks saving a ticket', async () => {
   await db.exec(`CREATE OR REPLACE FUNCTION net.http_post(url text, headers jsonb, body jsonb) RETURNS bigint LANGUAGE sql AS $$ INSERT INTO net.calls(url, body) VALUES (url, body) RETURNING id $$`);
 });
 
-it('schedules the morning summary once, re-runnable, and undo removes everything', async () => {
+it('schedules the overnight summary once, re-runnable, and undo removes everything', async () => {
   await db.exec(migration);
   const jobs = (await db.query<{ jobname: string; schedule: string; command: string }>('SELECT * FROM cron.job')).rows;
   expect(jobs).toHaveLength(1);
-  expect(jobs[0].schedule).toBe('0 18 * * *');
+  expect(jobs[0].schedule).toBe('0 8 * * *');
   expect(jobs[0].command).toContain('send_support_summary');
   await db.exec(undo);
   expect((await db.query('SELECT 1 FROM cron.job')).rows).toHaveLength(0);

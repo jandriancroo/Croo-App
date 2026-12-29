@@ -1,4 +1,4 @@
-// Morning support summary (Jordan, 12/28/2026; 10 AM Pacific): what came in during the last day, what's
+// Overnight support summary (Jordan, 12/28/2026; midnight Pacific, read in the morning): what came in during the last day, what's
 // complete and what's still open (oldest first), with system alerts grouped at the bottom.
 // Pure: no database or Deno calls, so it is tested from vitest (src/lib/supportSummary.test.ts).
 
