@@ -19,6 +19,7 @@ import {
   loadEventCompletions,
   loadLogbookEntries,
 } from "@/lib/taskHistory/core";
+import { BACKUP_REFRESH_MS, useLiveChecklistProgress } from '@/hooks/useLiveChecklistProgress';
 
 interface UseTasksDataOptions {
   /** When true, the Edit tab is mounted and needs the full checklist edit payload. */
@@ -103,11 +104,15 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
   });
 
 
+  // Checklist progress refreshes when a box is ticked (push), with a slow backup timer.
+  useLiveChecklistProgress(currentLocation?.id);
+
   // ─── Completion History ───────────────────────────────────────
   const { data: rawHistoryStats } = useQuery({
     queryKey: ['completion-history', historyDateStr, user?.id, currentLocation?.id, closeTime],
     staleTime: isHistoryToday ? 2 * 60 * 1000 : 60 * 60 * 1000,
     gcTime: isHistoryToday ? 10 * 60 * 1000 : 60 * 60 * 1000,
+    refetchInterval: isHistoryToday ? BACKUP_REFRESH_MS : false,
     queryFn: async () => {
       if (!currentLocation?.id) return [];
       const { start: periodStart, end: periodEnd } = getBusinessDayRangeInTimezone(historyDateStr);
