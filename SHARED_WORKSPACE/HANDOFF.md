@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-28 · Author: Claude, Jordan ~9:00 PM PT: "yeh" to letting punch clock iPads see which tasks are done at their own store] One server source for checklist progress (Dash card + punch clock manager screen) — STATUS: BUILT on branch claude/checklist-completion-server-count; migration NOT applied, NOT published
+- Bug found 12/28 (live): the punch clock manager screen "Checklists" box always reads 0 done on paired iPads. The device login reads checklist_submissions at its store but no checklist_responses (Georgetown iPad: 8 submissions, 0 of 101 answers). Not caused by 0158: device results were identical before and after.
+- Migration supabase/migrations/20261229051500_checklist_answered_items.sql: get_checklist_answered_items(_location_id, _windows) returns one row per checklist with distinct answered item ids inside each list's window. SECURITY DEFINER, gated once: store in my_location_ids(), or live punch device paired to exactly that store. Item ids only (no text, photos, temps, names). No table policy changes: the iPad still cannot read answers directly.
+- App: useChecklistCompletion.ts (Dash card) and ManagerDashboardOverlay.tsx (punch clock manager screen) both call it. The manager screen now counts each answer by its own time inside the business day (getBusinessDayRangeInTimezone, same as the Dash) instead of by submission submitted_at. Punching, PINs, labor, cuts and the rest of that screen untouched.
+- Tests: src/lib/checklistAnsweredItemsMigration.test.ts (7) + checklistReadCheckOnceMigration.test.ts registered in vitest.database.config.ts; punch clock + hooks suites 181 pass; tsc clean on changed files.
+- Ship order: apply migration first, then publish (the new app code calls the function).
+- Undo: revert the two app files and publish, then SHARED_WORKSPACE/undo/checklist_answered_items.down.sql.
+- Don't touch: punching, PIN flow, offline punch branch, blog PR #67.
+
 ## [2026-12-28 · Author: Claude, Jordan ~8:33 PM PT: "make the changes, and then I want you to test them to make sure that it didn't break"] Checklist reads check store access once — STATUS: LIVE (drizzle 0158, Lovable commit 95e2034ab, applied 12/28 ~8:42 PM PT from main 499888516 / PR #90)
 - Migration supabase/migrations/20261229044500_checklist_read_check_once.sql: new public.my_location_ids() (caller's own store list, same three paths as has_location_access); SELECT policies on checklist_submissions and checklist_responses compare location_id to that list once per query; one (submission_id, created_at) index replaces the two identical submission_id indexes. INSERT/UPDATE/DELETE policies, punch device read policy and has_location_access unchanged. No app code changed.
 - Before: live 12/28, a manager reading one store's month of answers (1,669 rows) took 378 ms with policies vs 2 ms without.
