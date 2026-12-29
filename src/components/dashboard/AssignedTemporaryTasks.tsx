@@ -21,6 +21,8 @@ import { getAlarmIntervalKey } from "@/utils/timezoneUtils";
 import { CollapsibleSection } from "@/components/today/CollapsibleSection";
 import { QuickTaskRow } from "@/components/today/QuickTaskRow";
 import { splitExtraRows, type QuickExtraRow } from "@/lib/quickTasks/extraRows";
+import { undoDashQuickTask, canUndoRegularTask, UNDO_OK_MESSAGE, UNDO_FAIL_MESSAGE, type UndoKind } from "@/lib/quickTasks/undo";
+import { getStartOfTodayInTimezone } from "@/utils/timezoneUtils";
 
 interface AssignedTemporaryTasksProps {
   showCompleted?: boolean;
@@ -132,6 +134,7 @@ export function AssignedTemporaryTasks({
       // Get alarm task IDs
       const alarmTaskIds = tasksData?.filter(t => t.task_style === 'alarm').map(t => t.id) || [];
       
+      let visibleTasks = tasksData || [];
       if (alarmTaskIds.length > 0) {
         // Check for recent completions (within the last hour to cover most intervals)
         const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
@@ -147,7 +150,7 @@ export function AssignedTemporaryTasks({
         );
 
         // Filter out alarm tasks that have been completed for their current interval
-        return tasksData?.filter(task => {
+        visibleTasks = tasksData?.filter(task => {
           if (task.task_style !== 'alarm') return true;
           
           // For alarm tasks, check if the current interval is completed
@@ -161,7 +164,29 @@ export function AssignedTemporaryTasks({
         }) || [];
       }
 
-      return tasksData || [];
+      let result = visibleTasks;
+
+      // Completing a regular quick task also sets is_active = false, which hid it from the Dash.
+      // Keep today's completed ones (store time) on the list, crossed out, so a tap can undo them.
+      if (showCompleted) {
+        const { data: doneToday } = await supabase
+          .from("temporary_tasks")
+          .select("*")
+          .in("id", taskIds)
+          .eq("location_id", currentLocation.id)
+          .eq("show_on_dashboard", true)
+          .eq("is_active", false)
+          .not("completed_at", "is", null)
+          .gte("completed_at", getStartOfTodayInTimezone(timezone).toISOString())
+          .is("write_up_id", null)
+          .is("schedule_id", null)
+          .is("audit_id", null);
+        const seen = new Set(result.map((t: any) => t.id));
+        const extra = (doneToday || []).filter((t: any) => !seen.has(t.id) && canUndoRegularTask(t));
+        result = [...result, ...extra];
+      }
+
+      return result;
     },
     enabled: !!currentLocation?.id && !!user?.id,
     staleTime: 10 * 1000, // 10s cache - prevent refetch on re-mount
@@ -260,6 +285,35 @@ export function AssignedTemporaryTasks({
   });
 
   const [completingEventTask, setCompletingEventTask] = useState<string | null>(null);
+  const [undoingKey, setUndoingKey] = useState<string | null>(null);
+
+  // Tap a crossed-out row on today's Dash to undo it. Success only when the database changed a row.
+  const handleUndo = async (kind: UndoKind, id: string) => {
+    const key = `${kind}-${id}`;
+    if (undoingKey) return;
+    setUndoingKey(key);
+    try {
+      const ok = await undoDashQuickTask(kind, id);
+      if (!ok) {
+        toast.error(UNDO_FAIL_MESSAGE);
+        return;
+      }
+      toast.success(UNDO_OK_MESSAGE);
+    } finally {
+      setUndoingKey(null);
+      if (kind === "event") {
+        refetchEvents();
+        queryClient.invalidateQueries({ queryKey: ["today-event-completions"] });
+      } else if (kind === "task") {
+        refetch();
+        queryClient.invalidateQueries({ queryKey: ["assigned-temp-tasks"] });
+        queryClient.invalidateQueries({ queryKey: ["task-subtask-counts"] });
+      } else {
+        refetchCatering();
+        queryClient.invalidateQueries({ queryKey: ["assigned-catering-orders"] });
+      }
+    }
+  };
 
   // Separate completed and incomplete tasks
   const incompleteTasks = tasks.filter(t => !t.completed_at);
@@ -472,7 +526,7 @@ export function AssignedTemporaryTasks({
         rows.push({ key: `event-${ev.id}`, overdue, node: pulseWrap(ev.id, (
           <QuickTaskRow title={ev.event_name} icon={ClipboardList} done={done} overdue={overdue}
             dueLabel={`Due ${timeOnly(ev.event_time)}`}
-            onSelect={() => { if (!done) handleEventTaskComplete(ev.id); }}  />
+            onSelect={() => { if (!done) handleEventTaskComplete(ev.id); else handleUndo("event", ev.id); }}  />
         )) });
       });
       tasks.forEach((task: any) => {
@@ -484,14 +538,14 @@ export function AssignedTemporaryTasks({
             done={done} overdue={overdue} wash={task.write_up_id ? "amber" : undefined}
             dueLabel={task.expires_at ? `Due ${fmtHour(new Date(task.expires_at))}` : null}
             progress={counts ? { done: counts.completed, total: counts.total } : null}
-            onSelect={() => openTask(task)}  />
+            onSelect={() => { if (done && canUndoRegularTask(task)) handleUndo("task", task.id); else openTask(task); }}  />
         ) });
       });
       cateringOrders.forEach(order => {
         const done = order.status === "completed";
         rows.push({ key: `catering-${order.id}`, overdue: false, node: (
           <QuickTaskRow key={`catering-${order.id}`} title={order.customer_name} icon={ChefHat} done={done}
-            dueLabel={`Due ${timeOnly(order.pickup_time)}`} onSelect={() => setSelectedOrder(order)} />
+            dueLabel={`Due ${timeOnly(order.pickup_time)}`} onSelect={() => { if (done) handleUndo("catering", order.id); else setSelectedOrder(order); }} />
         ) });
       });
       extra.teal.forEach(r => rows.push(extraRow(r)));
@@ -692,7 +746,7 @@ export function AssignedTemporaryTasks({
             icon={Check}
             accentColor="#22c55e"
             buttonLabel="Done"
-            onAction={() => {}}
+            onAction={() => { if (canUndoRegularTask(task)) handleUndo("task", task.id); }}
             taskStyle="standard"
           />
         </div>
@@ -711,7 +765,7 @@ export function AssignedTemporaryTasks({
             icon={Check}
             accentColor="#22c55e"
             buttonLabel="Done"
-            onAction={() => {}}
+            onAction={() => handleUndo("catering", order.id)}
           />
         </div>
       ))}
@@ -728,7 +782,7 @@ export function AssignedTemporaryTasks({
             subtitle={task.event_time}
             icon={CalendarCheck}
             accentColor={task.category?.color || "#6366f1"}
-            onAction={() => {}}
+            onAction={() => handleUndo("event", task.id)}
             iconStyle="minimal"
           />
         </div>
