@@ -13,12 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~9:00 PM PT: "yeh" to letting punch clock iPads see which tasks are done at their own store] One server source for checklist progress (Dash card + punch clock manager screen) — STATUS: BUILT on branch claude/checklist-completion-server-count; migration NOT applied, NOT published
+## [2026-12-28 · Author: Claude, Jordan ~9:00 PM PT: "yeh" to letting punch clock iPads see which tasks are done at their own store] One server source for checklist progress (Dash card + punch clock manager screen) — STATUS: LIVE (drizzle 0159, Lovable commit fa7e55517, published 12/28 ~9:12 PM PT, deployment 94c234d4)
 - Bug found 12/28 (live): the punch clock manager screen "Checklists" box always reads 0 done on paired iPads. The device login reads checklist_submissions at its store but no checklist_responses (Georgetown iPad: 8 submissions, 0 of 101 answers). Not caused by 0158: device results were identical before and after.
 - Migration supabase/migrations/20261229051500_checklist_answered_items.sql: get_checklist_answered_items(_location_id, _windows) returns one row per checklist with distinct answered item ids inside each list's window. SECURITY DEFINER, gated once: store in my_location_ids(), or live punch device paired to exactly that store. Item ids only (no text, photos, temps, names). No table policy changes: the iPad still cannot read answers directly.
 - App: useChecklistCompletion.ts (Dash card) and ManagerDashboardOverlay.tsx (punch clock manager screen) both call it. The manager screen now counts each answer by its own time inside the business day (getBusinessDayRangeInTimezone, same as the Dash) instead of by submission submitted_at. Punching, PINs, labor, cuts and the rest of that screen untouched.
 - Tests: src/lib/checklistAnsweredItemsMigration.test.ts (7) + checklistReadCheckOnceMigration.test.ts registered in vitest.database.config.ts; punch clock + hooks suites 181 pass; tsc clean on changed files.
 - Ship order: apply migration first, then publish (the new app code calls the function).
+- Verified live after apply, Georgetown, last 30 h: iPad 101 done items across 8 lists (true count 101; before 0), Georgetown manager 101, other-store user 0, signed out 0, iPad asking for another store 0. After publish: 5 real app calls, mean 7.1 ms, max 17 ms.
+- Note: Supabase default privileges also granted anon EXECUTE (the REVOKE FROM PUBLIC doesn't remove it). Harmless: the function returns nothing when auth.uid() is null (verified). Optional tidy-up: REVOKE EXECUTE ... FROM anon in a later migration.
+- Note: Lovable recorded this as drizzle 0159_checklist_answered_items; an older unjournaled file 0159_cross_location_shift_flags_paid_hours.sql also exists in drizzle/migrations. Journal is consistent; cosmetic only.
 - Undo: revert the two app files and publish, then SHARED_WORKSPACE/undo/checklist_answered_items.down.sql.
 - Don't touch: punching, PIN flow, offline punch branch, blog PR #67.
 
