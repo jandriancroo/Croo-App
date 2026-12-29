@@ -13,6 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-29 · Author: Ryan (Grok Bot), Jordan approved 8:12 AM PT: "They can all get undo"] Quick Tasks undo on today's Dash — STATUS: LIVE (PR #107, merge 58fed0dc4; migration applied by Lovable, drizzle 0163, Lovable commit d4d15f73; published ~8:28 AM PT, croohq.com serves index-CC7mqA4l.js with undo_dash_quick_task)
+- App: src/components/dashboard/AssignedTemporaryTasks.tsx — tapping a crossed-out row on today's Dash undoes it for daily event tasks, regular Quick Tasks, and catering orders. Regular Quick Tasks completed today now stay on the card crossed out (completing one sets is_active = false, which hid them). New helper src/lib/quickTasks/undo.ts. Success toast only when the function returns true; otherwise a plain error. List refreshes after undo.
+- DB: supabase/migrations/20261229170000_quick_task_undo.sql adds SECURITY DEFINER function undo_dash_quick_task(_kind text, _id uuid) returns boolean. No existing policy changed. Undo file: SHARED_WORKSPACE/undo/quick_task_undo.down.sql. Tests: src/lib/quickTaskUndoMigration.test.ts (18, PGlite), src/lib/quickTasks/undo.test.ts (4).
+- Who can undo: the person who completed it, or shift manager and above (includes shift_manager_in_training via has_role_or_higher), and only with has_location_access to the item's own store. Only today in the store's time zone (location_settings.timezone): event completed_date = today, task completed_at on today, catering pickup_date = today.
+- Not reopenable: corrective action (write-up) tasks, schedule approval tasks, audit tasks, alarm tasks.
+- Punch clock: no punch clock code changed. PostClockInTasks and ManagerDashboardOverlay only read these completions, so an undone item shows as not done there again. Checklist counts do not use these tables.
+- Open (Andy, 12/29): live task_subtask_completions DELETE lets anyone at the store delete anyone's subtask completion with no time window. Not touched here; left for a later ship.
+
 ## [2026-12-29 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:12 AM PT] Duplicate time-off request message published — STATUS: LIVE (PR #105)
 - Merge eb2e8bb4f. Lovable deployment aac4abbc-f678-5b63-bd41-5045c3f0461d. Verified on croohq.com at 8:20 AM PT: commit eb2e8bb4f, index-CjlK2tRR.js; Availability-DX0XNsWt.js contains the new message.
 - Tests: 36/42 relevant tests passed, including 8 new tests. The same 6 paid time-off tests failed on the previous main. Typecheck and build passed.
