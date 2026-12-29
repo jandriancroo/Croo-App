@@ -13,10 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~8:33 PM PT: "make the changes, and then I want you to test them to make sure that it didn't break"] Checklist reads check store access once — STATUS: BUILT on branch claude/checklist-read-check-once; migration NOT yet applied
+## [2026-12-28 · Author: Claude, Jordan ~8:33 PM PT: "make the changes, and then I want you to test them to make sure that it didn't break"] Checklist reads check store access once — STATUS: LIVE (drizzle 0158, Lovable commit 95e2034ab, applied 12/28 ~8:42 PM PT from main 499888516 / PR #90)
 - Migration supabase/migrations/20261229044500_checklist_read_check_once.sql: new public.my_location_ids() (caller's own store list, same three paths as has_location_access); SELECT policies on checklist_submissions and checklist_responses compare location_id to that list once per query; one (submission_id, created_at) index replaces the two identical submission_id indexes. INSERT/UPDATE/DELETE policies, punch device read policy and has_location_access unchanged. No app code changed.
 - Before: live 12/28, a manager reading one store's month of answers (1,669 rows) took 378 ms with policies vs 2 ms without.
 - Checks before shipping: live, my_location_ids logic = has_location_access on all 8,648 user x store pairs. PGlite test src/lib/checklistReadCheckOnceMigration.test.ts: 8 user types (super admin, org admin, crew, multi-store, no stores, non-admin org member, punch device, anon) see identical rows before, after, and after undo.
+- Verified live after apply (same moment, live policy vs old has_location_access logic): super admin 9,970 submissions / 126,451 answers, org admin 2,317 / 34,011, multi-store manager 190 / 3,071, one-store 1,234 / 17,804, punch device 1,370 / 0, no-store user 0 / 0, anon 0 / 0. Every row set identical (count + id fingerprint).
+- Speed after, same query as the before test: month at busiest store 378 ms -> 12 ms; one day 7.6 ms. Uses idx_checklist_responses_submission_created.
+- Real-app baseline for tomorrow (pg_stat_statements, 12/29 04:43 UTC): queryid 1253871294429312119 (Dash completion read) calls 6826, total 3,652,041 ms (mean 535 ms). Compare (total - 3652041) / (calls - 6826) tomorrow.
+- Found: PostgREST adds LIMIT to these reads (max rows cap on). Period-scored lists returned >1,000 answers this month at Georgetown (2,564) and Hayward (2,444), so useChecklistCompletion's period read can be cut off and undercount. Lovable asked for the exact max-rows value. Fix pending.
 - Undo: SHARED_WORKSPACE/undo/checklist_read_check_once.down.sql
 - Don't touch: punch clock, offline punch branch, blog PR #67.
 
