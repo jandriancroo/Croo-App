@@ -12,7 +12,7 @@ import { useUserRole } from '@/hooks/useUserRole';
 import { useSystemAdmin } from '@/hooks/useSystemAdmin';
 import { supabase } from '@/integrations/supabase/client';
 import { sysDb } from './db';
-import { SupportChatPanel } from '@/components/support/SupportChatPanel';
+import { SupportInboxSheet } from '@/components/support/SupportInboxSheet';
 import { TheoUsageSection } from '@/components/settings/TheoUsageSection';
 import { SystemAdminsManager } from './SystemAdminsManager';
 import { ticketFlag, type OverviewTicket } from './ticketFlag';
@@ -128,7 +128,7 @@ export default function SystemAdmin() {
         </section>
 
         <div className="grid gap-4 lg:grid-cols-3">
-          <section aria-label="Alert feed" className={`${card} lg:col-span-2`}>
+          <section aria-label="Alert feed" className={`${card} ${(o?.queries ?? []).length ? 'lg:col-span-2' : 'lg:col-span-3'}`}>
             <div className="mb-2 flex items-baseline gap-2"><h2 className="text-lg font-semibold">Alert feed</h2><span className="text-xs text-muted-foreground">freezes and failed jobs · last {range}h</span></div>
             {feed.length === 0 ? <p className="py-3 text-sm text-muted-foreground">Nothing in this window.</p> : (
               <ul className="divide-y text-sm tabular-nums">
@@ -136,25 +136,25 @@ export default function SystemAdmin() {
               </ul>
             )}
           </section>
-          <section aria-label="Query watch" className={card}>
+          {(o?.queries ?? []).length > 0 && <section aria-label="Query watch" className={card}>
             <h2 className="mb-2 text-lg font-semibold">Query watch</h2>
-            {(o?.queries ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No numbers yet.</p> : o!.queries.map((qq) => (
+            {o!.queries.map((qq) => (
               <div key={qq.name} className="mb-3"><p className={label}>{qq.name}</p><p className="text-2xl font-semibold tabular-nums">{qq.avg_ms} ms <span className="text-sm font-normal text-muted-foreground">avg · {qq.calls.toLocaleString()} calls</span></p></div>
             ))}
-          </section>
+          </section>}
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2">
           <section aria-label="Support tickets" className={card}>
-            <div className="mb-2 flex items-baseline justify-between gap-2"><h2 className="text-lg font-semibold">Support tickets</h2><span className="text-xs text-muted-foreground tabular-nums">{o?.tickets_open ?? 0} open</span></div>
+            <div className="mb-2 flex items-baseline justify-between gap-2"><h2 className="whitespace-nowrap text-lg font-semibold">Support tickets</h2><span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{o?.tickets_open ?? 0} open · {o?.tickets_open_people ?? 0} from people</span></div>
             <ul className="space-y-2">
               {(o?.tickets ?? []).slice(0, 5).map((t) => {
                 const flag = ticketFlag(t);
                 return (
                   <li key={t.id} className="rounded-lg border bg-muted/30 p-2.5 text-sm">
-                    <p><span className="font-semibold text-primary tabular-nums">#SUP-{t.ticket_number}</span> · {t.is_system ? 'System alert' : t.category}
-                      {flag && <span className={`ml-1.5 rounded-full px-2 py-0.5 text-xs ${flag.tone === 'red' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}`}>{flag.text}</span>}</p>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{t.description}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-semibold text-primary tabular-nums">#SUP-{t.ticket_number}</span><span>{t.is_system ? 'System alert' : t.category}</span>
+                      {flag && <span className={`rounded-full px-2 py-0.5 text-xs ${flag.tone === 'red' ? 'bg-red-100 text-red-800' : 'bg-orange-100 text-orange-800'}`}>{flag.text}</span>}</div>
+                    <p className="mt-0.5 line-clamp-2 break-all text-xs text-muted-foreground">{t.description}</p>
                     {t.last_message && <p className="mt-0.5 line-clamp-1 text-xs italic text-muted-foreground">Latest: {t.last_message}</p>}
                   </li>
                 );
@@ -195,10 +195,7 @@ export default function SystemAdmin() {
         {isSuperAdmin && <SystemAdminsManager />}
       </div>
 
-      <Dialog open={supportOpen} onOpenChange={setSupportOpen}>
-        <DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Support chats</DialogTitle><DialogDescription>Reply to tickets.</DialogDescription></DialogHeader>
-          <div className="h-[70vh] min-h-[420px]">{supportOpen && <SupportChatPanel />}</div></DialogContent>
-      </Dialog>
+      {isSuperAdmin && <SupportInboxSheet open={supportOpen} onOpenChange={setSupportOpen} />}
       <Dialog open={theoOpen} onOpenChange={setTheoOpen}>
         <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>Theo usage</DialogTitle><DialogDescription>By store and person.</DialogDescription></DialogHeader>
           {theoOpen && <TheoUsageSection />}</DialogContent>
