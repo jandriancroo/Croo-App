@@ -6,6 +6,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
+import { buildSupportSummary, type SummaryTicket } from "../_shared/supportSummary.ts";
 import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
 import { isDemoPulseLocation } from "../_shared/demoPulseSkip.ts";
 import { loadLaborBoxDisplay, laborBadgeHtml } from "../_shared/dailyPulseLaborBadge.ts";
@@ -213,8 +214,12 @@ function getCTAButton(url: string, text: string): string {
 
 // ============ SUPPORT TICKET ACTIONS ============
 
+// The support group: gets new-ticket, status-change and nightly-summary emails.
+// Add a helper's CrooHQ login email here to include them.
+const SUPPORT_ADMIN_EMAILS = ["jordan@jo-pizza.com"];
+
 async function notifySupportTicket(payload: any): Promise<Response> {
-  const { ticket_id, event_type, message_content, sender_name, preview } = payload;
+  const { ticket_id, event_type, message_content, sender_name, preview, old_status, new_status, change_key } = payload;
   
   // Preview mode - return sample HTML without needing a real ticket
   if (preview) {
@@ -346,6 +351,42 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         </div>
        `;
       break;
+    case "status_changed": {
+      // Sent by trigger trg_support_ticket_status_email (database), one per status change.
+      const statusLabel = (s?: string) => ({ open: 'Open', in_progress: 'In Progress', resolved: 'Resolved' } as Record<string, string>)[s || ''] || s || 'Unknown';
+      const toLabel = statusLabel(new_status || ticket.status);
+      emailSubject = `${ticketNumber} is now ${toLabel}`;
+      pushTitle = "";
+      pushBody = "";
+      emailContent = `
+        <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Status Changed</p>
+        <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;margin-bottom:16px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <tr>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Ticket</p>
+                <p style="color:${primaryColor};font-size:16px;font-weight:700;margin:0;">${ticketNumber}</p>
+              </td>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Status</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(statusLabel(old_status))} → ${escapeEmailHtml(toLabel)}</p>
+              </td>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(userName)}</p>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
+        <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Original Issue</p>
+        <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.description)}</p>
+        </div>
+        ${ticket.resolution_notes ? `<p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:16px 0 12px;">Resolution Notes</p><div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;"><p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.resolution_notes)}</p></div>` : ''}
+       `;
+      break;
+    }
     default:
       return new Response(JSON.stringify({ success: true, message: "No action taken" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
@@ -357,12 +398,14 @@ async function notifySupportTicket(payload: any): Promise<Response> {
      ${getEmailFooter()}
    `);
 
-  const SUPPORT_ADMIN_EMAILS = ["jordan@jo-pizza.com"];
   const { data: adminProfiles } = await supabase.from("profiles").select("id, email").in("email", SUPPORT_ADMIN_EMAILS);
   const adminIds = adminProfiles?.map(p => p.id) || [];
   const adminEmails = adminProfiles?.map(p => p.email).filter(Boolean) || [];
 
-  for (const email of adminEmails) {
+  // Email rules (Jordan, 12/28): new tickets from people and status changes email the
+  // support group; follow-up messages and automatic system tickets only push.
+  const sendEmail = event_type !== "new_message" && !(event_type === "new_ticket" && ticket.is_system);
+  for (const email of sendEmail ? adminEmails : []) {
     try {
       await queueEmail({
         from: "CrooHQ Support <support@croohq.email>",
@@ -370,14 +413,15 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         subject: emailSubject,
         html: emailHtml,
         source: 'support_ticket',
-        dedupKey: `support_${event_type}_${ticket_id}_${email}`,
+        // change_key makes each status change its own email (otherwise only the first would send).
+        dedupKey: `support_${event_type}_${ticket_id}${change_key ? `_${change_key}` : ''}_${email}`,
       });
     } catch (e) {
       console.error("Error queuing email to", email, e);
     }
   }
 
-  if (adminIds.length > 0) {
+  if (adminIds.length > 0 && pushTitle) {
     try {
       await supabase.functions.invoke("send-push-notification", {
         body: { user_ids: adminIds, title: pushTitle, body: pushBody, data: { type: "support_ticket", ticketId: ticket.id }, notification_type: "support_tickets" },
@@ -1587,6 +1631,56 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
   return new Response(JSON.stringify({ success: true, recipientCount: eligibleRecipients.length }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+
+// Nightly support summary (pg_cron "support-summary-nightly", ~9 PM Pacific). Service callers only.
+async function sendSupportSummary(payload: any, callerKind: string): Promise<Response> {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (callerKind !== "service") return json({ error: "Forbidden" }, 403);
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const now = new Date();
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const cols = "id, user_id, ticket_number, status, category, description, created_at, resolved_at, is_system, profiles:user_id (full_name)";
+  const [openRes, recentRes, resolvedRes] = await Promise.all([
+    supabase.from("support_tickets").select(cols).neq("status", "resolved").limit(500),
+    supabase.from("support_tickets").select(cols).gte("created_at", since).limit(500),
+    supabase.from("support_tickets").select(cols).gte("resolved_at", since).limit(500),
+  ]);
+  const err = openRes.error || recentRes.error || resolvedRes.error;
+  if (err) return json({ error: err.message }, 500);
+  const byNo = new Map<number, SummaryTicket>();
+  for (const r of [...(openRes.data || []), ...(recentRes.data || []), ...(resolvedRes.data || [])] as any[]) {
+    byNo.set(r.ticket_number, { ...r, from_name: r.is_system ? null : (r.profiles?.full_name ?? null) });
+  }
+  // Latest chat message on each open ticket from a person (for flags and the preview line).
+  const openPeopleIds = [...byNo.values()].filter((t: any) => !t.is_system && t.status !== "resolved").map((t: any) => t.id);
+  if (openPeopleIds.length) {
+    const { data: msgs } = await supabase.from("support_messages").select("ticket_id, sender_id, content, created_at")
+      .in("ticket_id", openPeopleIds).order("created_at", { ascending: false }).limit(2000);
+    const latest = new Map<string, any>();
+    for (const m of msgs || []) if (!latest.has(m.ticket_id)) latest.set(m.ticket_id, m);
+    for (const t of byNo.values() as Iterable<any>) {
+      const m = latest.get(t.id);
+      if (m) t.last_message = { content: m.content || "(photo)", created_at: m.created_at, from_filer: m.sender_id === t.user_id };
+    }
+  }
+  const dateLabel = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
+  const dateKey = now.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  const summary = buildSupportSummary([...byNo.values()], now, dateLabel, { primary: primaryColor, text: textColor, container: containerBg });
+  const html = wrapEmail(`${getUnifiedHeader("Support Summary")}${summary.bodyHtml.replace("</td></tr>", `<div style="margin-top:24px;">${getCTAButton("https://croohq.com/settings", "Open Support")}</div></td></tr>`)}${getEmailFooter()}`);
+  const sample = payload?.sample === true;
+  for (const email of SUPPORT_ADMIN_EMAILS) {
+    await queueEmail({
+      from: "CrooHQ Support <support@croohq.email>",
+      to: [email],
+      subject: sample ? `[Sample] ${summary.subject}` : summary.subject,
+      html,
+      source: "support_summary",
+      dedupKey: sample ? `support_summary_sample_${now.getTime()}_${email}` : `support_summary_${dateKey}_${email}`,
+    });
+  }
+  return json({ success: true, counts: summary.counts });
+}
+
 // ============ HANDLER ============
 
 const handler = async (req: Request): Promise<Response> => {
@@ -1607,6 +1701,7 @@ const handler = async (req: Request): Promise<Response> => {
     switch (action) {
       case "support_ticket": return await notifySupportTicket(payload);
       case "send_support_resolution": return await sendSupportResolution(payload);
+      case "send_support_summary": return await sendSupportSummary(payload, auth.caller.kind);
       case "send_daily_logbook_summary": return await sendDailyLogbookSummary(payload);
       case "send_weekly_summary_email": return await sendWeeklySummaryEmail(payload);
       case "send_test": return await sendTestEmail(payload);

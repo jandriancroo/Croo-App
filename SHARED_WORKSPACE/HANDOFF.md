@@ -13,7 +13,17 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~9:46 PM PT: support tickets shouldn't be "hogging my red"] Chat icon badge excludes support tickets — STATUS: merged; publish pending
+## [2026-12-28 · Author: Claude, Jordan ~9:57 PM PT: support email rules + nightly summary] Support emails — STATUS: BUILT on branch claude/support-email-rules; NOT applied/deployed/published
+- Found 12/28: 37 tickets in 30 days, all automatic; 18 nightly-maintenance tickets were is_system=false (44 all time) and never emailed; follow-up messages emailed only once per ticket (dedup key per ticket); new-ticket email depended on the filer's browser.
+- Rules: new ticket from a person -> email support group (trigger trg_support_ticket_new_email -> support-email-service); status change on a person's ticket -> email per change (trg_support_ticket_status_email, change_key in dedup); follow-ups and system tickets -> push only, no email; nightly summary (cron support-summary-nightly, 05:00 UTC = 9 PM PST / 10 PM PDT) with new / completed / open (flagged first: "Needs a reply", "Quiet Nd") + latest chat line, and system alerts grouped by store.
+- Support group = SUPPORT_ADMIN_EMAILS in support-email-service (Jordan only for now).
+- notify_maintenance_failure now inserts is_system=true; 44 old rows backfilled.
+- CreateTicketDialog no longer calls the email service (the database does).
+- Files: supabase/migrations/20261229063000_support_email_rules.sql, supabase/functions/_shared/supportSummary.ts, support-email-service (status_changed, send_support_summary, email rules), tests src/lib/supportEmailRulesMigration.test.ts (5, database config) + src/lib/supportSummary.test.ts (7).
+- Ship order: deploy support-email-service, apply migration, publish. Undo: revert PR + publish + redeploy; SHARED_WORKSPACE/undo/support_email_rules.down.sql.
+- Next (Jordan): move support chats and system alerts into the system admin page.
+
+## [2026-12-28 · Author: Claude, Jordan ~9:46 PM PT: support tickets shouldn't be "hogging my red"] Chat icon badge excludes support tickets — STATUS: LIVE (PR #97, published 12/28 ~9:48 PM PT)
 - Layout.tsx: chat icon badge = get_chat_unread_counts total minus support. Support tickets count open tickets (not unread), so they kept the chat icon red; they stay badged on Settings > Super Admin (support-chats row, unchanged).
 - No migration. Undo: revert the PR and publish.
 

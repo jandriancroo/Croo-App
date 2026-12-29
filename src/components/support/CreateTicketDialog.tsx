@@ -103,21 +103,7 @@ export function CreateTicketDialog({ open, onOpenChange }: CreateTicketDialogPro
 
       if (ticketError) throw ticketError;
 
-      // Notify support admins about new ticket
-      try {
-        await supabase.functions.invoke('support-email-service', {
-          body: {
-            action: 'support_ticket',
-            payload: {
-              ticket_id: ticket.id,
-              event_type: 'new_ticket',
-            },
-          },
-        });
-      } catch (notifyError) {
-        console.error('Error notifying support team:', notifyError);
-        // Don't fail the ticket creation if notification fails
-      }
+      // The support email for a new ticket is sent by the database (trg_support_ticket_new_email).
 
       toast.success(`Support ticket #SUP-${String(ticket.ticket_number).padStart(3, '0')} created!`);
       resetForm();
