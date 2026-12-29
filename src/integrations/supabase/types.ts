@@ -21718,6 +21718,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      undo_dash_quick_task: {
+        Args: { _id: string; _kind: string }
+        Returns: boolean
+      }
       undo_schedule_change: {
         Args: { _dry_run?: boolean; _schedule_id: string }
         Returns: Json
