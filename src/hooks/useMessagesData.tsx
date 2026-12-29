@@ -7,6 +7,7 @@ import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useAuth } from '@/lib/auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
+import { onChatMarkedRead } from '@/hooks/useUnreadMessages';
 import { toast } from 'sonner';
 import { useAppResume } from '@/lib/appResume';
 
@@ -303,17 +304,30 @@ export function useMessagesData() {
           if (!chatIdsRef.current.has(chatId)) return;
           debouncedFetchChats();
         }
-      )
-      .subscribe();
+      );
+    // Read on another device: my chat_members row changes (last_read_at), so refresh the dots.
+    if (user?.id) {
+      channel.on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_members', filter: `user_id=eq.${user.id}` },
+        () => debouncedFetchChats()
+      );
+    }
+    channel.subscribe();
+    // Read on this device: clear the list dot right away.
+    const stopChatRead = onChatMarkedRead((chatId) => {
+      if (chatIdsRef.current.has(chatId)) debouncedFetchChats();
+    });
 
     return () => {
+      stopChatRead();
       if (fetchChatsTimerRef.current) {
         clearTimeout(fetchChatsTimerRef.current);
         fetchChatsTimerRef.current = null;
       }
       supabase.removeChannel(channel);
     };
-  }, [currentLocation, fetchChats, debouncedFetchChats, resumeNonce]);
+  }, [currentLocation, fetchChats, debouncedFetchChats, resumeNonce, user?.id]);
 
   // Handle URL chat parameter
   useEffect(() => {
