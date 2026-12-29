@@ -13,13 +13,14 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~9:33 PM PT: fix the badges properly and drop the "Mark all as read" workaround] Badge wiring — STATUS: BUILT on branch claude/badge-wiring; migration NOT applied, NOT published
+## [2026-12-28 · Author: Claude, Jordan ~9:33 PM PT: fix the badges properly and drop the "Mark all as read" workaround] Badge wiring — STATUS: LIVE (drizzle 0160, Lovable commit 8a642be7b, published 12/28 ~9:45 PM PT, deployment d5c372e7)
 - Cause 1 (same device): markChatAsRead refreshed only useUnreadMessages; the per-tab counts (useChatUnreadCounts) and chat list dots waited for the next new message. Now it also calls triggerChatCountRefetch() and emits onChatMarkedRead for the chat list.
 - Cause 2 (other devices): screens listened to tables that were never broadcast. Migration supabase/migrations/20261229060000_realtime_badge_wiring.sql adds chat_members, announcement_reads, feed_badges, message_reactions, shift_offers to supabase_realtime (re-runnable). No policy changes. useMessagesData now also listens to my chat_members UPDATE.
 - Removed the "Mark all as read" header button in ChatWindow (auto-read on open/new message already existed; the scroll-down arrow now uses markChatAsRead).
 - "Sent" -> "Read" on your own messages now updates live: useChatWindowData listens to message_read_receipts INSERT (already broadcast) and src/lib/readReceiptEvents.ts tells the matching ReadReceipts marker to re-check.
 - Tests: realtimeBadgeWiringMigration.test.ts (3, database config), useUnreadMessages.markRead.test.ts (3). Related suites 154 pass; tsc clean.
 - Ship order: apply migration, then publish. Undo: revert PR + publish; SHARED_WORKSPACE/undo/realtime_badge_wiring.down.sql.
+- Verified live: all five tables in supabase_realtime (25 total); a live client subscribed to chat_members at 05:43 UTC (realtime.subscription).
 
 ## [2026-12-28 · Author: Claude, Jordan ~9:28 PM PT: "Let's get the other queued items"] Push instead of timers for checklist progress (Dash card, Tasks history, heatmap) — STATUS: LIVE (PR #94, published 12/28 ~9:35 PM PT, deployment bad1e523)
 - New src/hooks/useLiveChecklistProgress.ts: listens to checklist_responses changes (already in supabase_realtime) and refreshes only on-screen progress queries (checklist-completion, completion-history, checklist-heatmap), debounced 1.5 s. Mounted in useChecklistCompletion (Dash) and useTasksData (Tasks page).
