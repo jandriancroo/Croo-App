@@ -1114,6 +1114,13 @@
       "when": 1798519251206,
       "tag": "0158_checklist_read_check_once",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798520977727,
+      "tag": "0159_checklist_answered_items",
+      "breakpoints": true
     }
   ]
 }

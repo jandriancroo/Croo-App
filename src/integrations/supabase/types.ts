@@ -20275,6 +20275,13 @@ export type Database = {
         Args: { _location_id: string; _user_id: string }
         Returns: Json
       }
+      get_checklist_answered_items: {
+        Args: { _location_id: string; _windows: Json }
+        Returns: {
+          checklist_id: string
+          item_ids: string[]
+        }[]
+      }
       get_corrective_action_transcript: {
         Args: { _writeup_id: string }
         Returns: string
