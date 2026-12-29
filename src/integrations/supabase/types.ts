@@ -15712,6 +15712,25 @@ export type Database = {
         }
         Relationships: []
       }
+      system_admins: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       system_alert_receipts: {
         Row: {
           alert_id: string
@@ -19620,6 +19639,7 @@ export type Database = {
         Args: { _message_id: string }
         Returns: undefined
       }
+      am_system_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       announcement_post_recipients: {
         Args: { _post_id: string }
         Returns: {
@@ -20568,6 +20588,19 @@ export type Database = {
           source: string
         }[]
       }
+      get_store_matrix: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          brand_name: string
+          fresh_kds_active: boolean
+          integrations: Json
+          is_active: boolean
+          is_test: boolean
+          location_id: string
+          location_name: string
+          org_name: string
+        }[]
+      }
       get_store_pack_lens: {
         Args: { _location_id: string }
         Returns: {
@@ -20587,6 +20620,7 @@ export type Database = {
           show_inner_packs: boolean
         }[]
       }
+      get_system_overview: { Args: { _hours?: number }; Returns: Json }
       get_temperature_validation_entries: {
         Args: {
           p_from?: string
@@ -20764,6 +20798,7 @@ export type Database = {
       }
       is_punch_device: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_system_admin: { Args: { _user_id: string }; Returns: boolean }
       is_task_assignee: {
         Args: { _task_id: string; _user_id: string }
         Returns: boolean
@@ -20873,6 +20908,15 @@ export type Database = {
           created_at: string
           id: string
           quote: string
+        }[]
+      }
+      list_system_admins: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          granted_at: string
+          user_id: string
         }[]
       }
       location_is_live: { Args: { _location_id: string }; Returns: boolean }
