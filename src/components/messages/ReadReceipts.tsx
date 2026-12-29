@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { getDisplayName } from '@/utils/displayName';
+import { onMessageRead } from '@/lib/readReceiptEvents';
 
 interface ReadReceiptsProps {
   messageId: string;
@@ -49,6 +50,12 @@ export function ReadReceipts({ messageId, senderId, currentUserId, chatId }: Rea
     if (senderId !== currentUserId) return;
     fetchReceipts();
   }, [messageId]);
+
+  // Re-check live when someone reads this message (sender only).
+  useEffect(() => {
+    if (senderId !== currentUserId) return;
+    return onMessageRead(messageId, () => { void fetchReceipts(); });
+  }, [messageId, senderId, currentUserId]);
 
   const fetchReceipts = async () => {
     try {

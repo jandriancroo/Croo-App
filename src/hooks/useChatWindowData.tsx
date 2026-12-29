@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
 import { markChatAsRead } from '@/hooks/useUnreadMessages';
+import { announceMessageRead } from '@/lib/readReceiptEvents';
 import { useUserRole } from '@/hooks/useUserRole';
 import { VirtuosoHandle } from 'react-virtuoso';
 import { useAppResume } from '@/lib/appResume';
@@ -467,6 +468,15 @@ export function useChatWindowData(
           if (currentUserId) {
             markChatAsRead(chatId, currentUserId);
           }
+        }
+      )
+      // Someone read a message: flip that message's "Sent" marker to "Read" live.
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'message_read_receipts' },
+        (payload) => {
+          const messageId = (payload.new as any)?.message_id as string | undefined;
+          if (messageId) announceMessageRead(messageId);
         }
       )
       .subscribe();

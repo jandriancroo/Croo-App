@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/lib/auth';
+import { triggerChatCountRefetch } from '@/hooks/useChatUnreadCounts';
 
 // Event-based refetch trigger for instant badge updates
 const refetchEvent = new EventTarget();
@@ -103,8 +104,19 @@ export const useUnreadMessages = () => {
   return { unreadCount, loading, refetch: fetchUnreadCount };
 };
 
-// Helper to update last_read_at when viewing a chat
-// Triggers INSTANT refetch - no debounce
+// Screens that show per-chat unread state (the chat list) subscribe here so a read on
+// this device clears them right away; other devices hear it via the chat_members broadcast.
+const chatReadEvent = new EventTarget();
+export const onChatMarkedRead = (cb: (chatId: string) => void): (() => void) => {
+  const handler = (e: Event) => cb((e as CustomEvent<string>).detail);
+  chatReadEvent.addEventListener('chat-read', handler);
+  return () => chatReadEvent.removeEventListener('chat-read', handler);
+};
+
+// Helper to update last_read_at when viewing a chat.
+// Refreshes EVERY badge on this device at once: the total (useUnreadMessages), the
+// per-tab counts (useChatUnreadCounts) and the chat list. Before, only the total was
+// refreshed, so tab badges and list dots stayed until the next new message.
 export const markChatAsRead = async (chatId: string, userId: string): Promise<void> => {
   const { error } = await supabase
     .from('chat_members')
@@ -115,7 +127,9 @@ export const markChatAsRead = async (chatId: string, userId: string): Promise<vo
   if (error) {
     console.error('Error marking chat as read:', error);
   } else {
-    // Dispatch event to trigger INSTANT refetch
+    // Dispatch events to trigger INSTANT refetch of every badge on this device
     refetchEvent.dispatchEvent(new Event(REFETCH_EVENT));
+    triggerChatCountRefetch();
+    chatReadEvent.dispatchEvent(new CustomEvent('chat-read', { detail: chatId }));
   }
 };
