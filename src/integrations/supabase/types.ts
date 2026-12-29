@@ -19512,6 +19512,7 @@ export type Database = {
         Args: { _d: string; _location_id: string }
         Returns: Record<string, unknown>
       }
+      _support_email_call: { Args: { _payload: Json }; Returns: undefined }
       _system_alert_in_location_scope: {
         Args: { _location_ids: string[] }
         Returns: boolean
