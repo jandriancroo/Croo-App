@@ -13,6 +13,12 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-29 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:12 AM PT] Duplicate time-off request message published — STATUS: LIVE (PR #105)
+- Merge eb2e8bb4f. Lovable deployment aac4abbc-f678-5b63-bd41-5045c3f0461d. Verified on croohq.com at 8:20 AM PT: commit eb2e8bb4f, index-CjlK2tRR.js; Availability-DX0XNsWt.js contains the new message.
+- Tests: 36/42 relevant tests passed, including 8 new tests. The same 6 paid time-off tests failed on the previous main. Typecheck and build passed.
+- Remaining: nothing for this change. Undo: git revert -m 1 eb2e8bb4f on main, then Publish.
+- Don't touch: the concurrent Quick Tasks undo change, punch clock, offline punch branch, blog PR #67.
+
 ## [2026-12-29 · Author: Ryan (Grok Bot), direct edit, Jordan approved 8:12 AM PT] Clearer duplicate time-off request message — STATUS: DONE (app change on branch ryan/timeoff-duplicate-message)
 - src/components/availability/RequestAvailabilityDialog.tsx: a duplicate submission (Postgres 23505) now tells the person they already have a time-off request for that date and to edit or withdraw it in Availability. Other errors and successful submissions keep their previous behavior.
 - No database migration, edge function, or live data change. Test: src/components/availability/RequestAvailabilityDialog.submitErrors.test.tsx (8 cases).
