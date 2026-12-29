@@ -13,6 +13,10 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-28 · Author: Claude, Jordan ~9:46 PM PT: support tickets shouldn't be "hogging my red"] Chat icon badge excludes support tickets — STATUS: merged; publish pending
+- Layout.tsx: chat icon badge = get_chat_unread_counts total minus support. Support tickets count open tickets (not unread), so they kept the chat icon red; they stay badged on Settings > Super Admin (support-chats row, unchanged).
+- No migration. Undo: revert the PR and publish.
+
 ## [2026-12-28 · Author: Claude, Jordan ~9:33 PM PT: fix the badges properly and drop the "Mark all as read" workaround] Badge wiring — STATUS: LIVE (drizzle 0160, Lovable commit 8a642be7b, published 12/28 ~9:45 PM PT, deployment d5c372e7)
 - Cause 1 (same device): markChatAsRead refreshed only useUnreadMessages; the per-tab counts (useChatUnreadCounts) and chat list dots waited for the next new message. Now it also calls triggerChatCountRefetch() and emits onChatMarkedRead for the chat list.
 - Cause 2 (other devices): screens listened to tables that were never broadcast. Migration supabase/migrations/20261229060000_realtime_badge_wiring.sql adds chat_members, announcement_reads, feed_badges, message_reactions, shift_offers to supabase_realtime (re-runnable). No policy changes. useMessagesData now also listens to my chat_members UPDATE.

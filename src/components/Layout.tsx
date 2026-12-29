@@ -420,7 +420,9 @@ export const Layout = ({
   
   
   const { counts: chatUnreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
-  const unreadCount = chatUnreadCounts.total;
+  // Chat icon badge = messages only. Support tickets live on the Settings page (with their
+  // own badge there) and count open tickets, not unread ones, so they'd keep the chat icon red.
+  const unreadCount = Math.max(0, (chatUnreadCounts.total ?? 0) - (chatUnreadCounts.support ?? 0));
   const { hasPermission, loading: permissionsLoading } = useRolePermissions();
   // Wait for role to load before checking - prevents flash of missing nav items
   const canAccessLogs = !roleLoading && isShiftManager; // Shift managers and above can access logbook
