@@ -13,6 +13,13 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-28 · Author: Claude, Jordan ~8:33 PM PT: "make the changes, and then I want you to test them to make sure that it didn't break"] Checklist reads check store access once — STATUS: BUILT on branch claude/checklist-read-check-once; migration NOT yet applied
+- Migration supabase/migrations/20261229044500_checklist_read_check_once.sql: new public.my_location_ids() (caller's own store list, same three paths as has_location_access); SELECT policies on checklist_submissions and checklist_responses compare location_id to that list once per query; one (submission_id, created_at) index replaces the two identical submission_id indexes. INSERT/UPDATE/DELETE policies, punch device read policy and has_location_access unchanged. No app code changed.
+- Before: live 12/28, a manager reading one store's month of answers (1,669 rows) took 378 ms with policies vs 2 ms without.
+- Checks before shipping: live, my_location_ids logic = has_location_access on all 8,648 user x store pairs. PGlite test src/lib/checklistReadCheckOnceMigration.test.ts: 8 user types (super admin, org admin, crew, multi-store, no stores, non-admin org member, punch device, anon) see identical rows before, after, and after undo.
+- Undo: SHARED_WORKSPACE/undo/checklist_read_check_once.down.sql
+- Don't touch: punch clock, offline punch branch, blog PR #67.
+
 ## [2026-12-28 · Author: Ryan (Grok Bot), direct edit, Jordan: "Yes, ship the Weekly Summary sales fix now and regenerate the Dec 21–27 summaries for those five stores."] Logs Weekly Summary sales fix — STATUS: LIVE (maintenance-service deployed 12/28 ~12:58 PM PT); Dec 21–27 summaries regenerated for the 5 non-QuBeyond stores ~1:01 PM PT
 - PR #88 merged to main as f1e9b3392 (from ryan/weekly-summary-sales-cache adf91e54f). Andy: no security piggyback ready; sales_cache read is filtered by .eq('location_id', location_id).
 - Lovable deployed ONLY maintenance-service from main f1e9b3392. No code edits by Lovable, no migration, no frontend publish (edge function only, so no croohq.com build change).
