@@ -13,7 +13,7 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
-## [2026-12-28 · Author: Claude, Jordan ~10:15 PM PT: "you can do both" + "assign Johnny Tellez right off the bat"] System Admin role + System Command Center (/system) + Store matrix (/system/stores) + Help button — STATUS: BUILT on branch claude/system-admin-role; NOT applied/deployed/published
+## [2026-12-28 · Author: Claude, Jordan ~10:15 PM PT: "you can do both" + "assign Johnny Tellez right off the bat"] System Admin role + System Command Center (/system) + Store matrix (/system/stores) + Help button — STATUS: LIVE (PR #101, drizzle 0162, Lovable commit 22743120, support-email-service redeployed, published 12/28 ~10:50 PM PT; Johnny Tellez granted)
 - DB: supabase/migrations/20261229070000_system_admin_role.sql — table system_admins (super admin grants/removes; RLS), is_system_admin(uuid) (server-only), am_system_admin(), get_system_overview(hours), get_store_matrix(), list_system_admins(); is_kb_editor + get_theo_usage now allow system admins. Undo: SHARED_WORKSPACE/undo/system_admin_role.down.sql. Test: src/lib/systemAdminRoleMigration.test.ts (7).
 - Access split (Jordan OK'd): system info (tickets, alerts, health, store matrix wiring) = all stores; store business data stays limited to the stores a person is assigned. Helpers can't reply to tickets or manage system alerts.
 - support-email-service: support group = Jordan + every System Admin (new tickets, status changes, nightly summary). Needs redeploy after the migration.
