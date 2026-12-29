@@ -20900,6 +20900,7 @@ export type Database = {
       }
       my_dnd_on: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_labor_rules_access: { Args: { _location_id: string }; Returns: Json }
+      my_location_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       next_customer_review_question_set: {
         Args: Record<PropertyKey, never>
         Returns: string
