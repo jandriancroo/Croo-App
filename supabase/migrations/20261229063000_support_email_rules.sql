@@ -2,7 +2,7 @@
 --   * a new ticket filed by a person emails the support group right away
 --   * a status change on a person's ticket emails the support group
 --   * follow-up messages and automatic system alerts never email on their own
---   * a nightly summary (~9 PM Pacific) covers new / completed / open tickets plus
+--   * a morning summary (10 AM Pacific) covers new / completed / open tickets plus
 --     system alerts grouped by store
 -- Emails are built and queued only by support-email-service (one sender, same look).
 -- These triggers call it from the database, so an email no longer depends on the
@@ -155,11 +155,11 @@ CREATE TRIGGER trg_support_ticket_status_email
   FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status AND NOT NEW.is_system)
   EXECUTE FUNCTION public._support_ticket_status_email();
 
--- 5) Nightly summary: 05:00 UTC = 9 PM PST (10 PM during daylight time).
-SELECT cron.unschedule('support-summary-nightly')
-WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'support-summary-nightly');
+-- 5) Morning summary: 18:00 UTC = 10 AM PST (11 AM during daylight time). Covers the last 24 hours.
+SELECT cron.unschedule('support-summary-morning')
+WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'support-summary-morning');
 SELECT cron.schedule(
-  'support-summary-nightly',
-  '0 5 * * *',
+  'support-summary-morning',
+  '0 18 * * *',
   $$ SELECT public._support_email_call('{"action":"send_support_summary","payload":{}}'::jsonb); $$
 );

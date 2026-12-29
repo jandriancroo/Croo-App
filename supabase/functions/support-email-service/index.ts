@@ -1632,7 +1632,7 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
 }
 
 
-// Nightly support summary (pg_cron "support-summary-nightly", ~9 PM Pacific). Service callers only.
+// Morning support summary (pg_cron "support-summary-morning", 10 AM Pacific, last 24 hours). Service callers only.
 async function sendSupportSummary(payload: any, callerKind: string): Promise<Response> {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   if (callerKind !== "service") return json({ error: "Forbidden" }, 403);
