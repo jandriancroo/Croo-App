@@ -3,7 +3,6 @@
 ## Held
 
 ## In progress
-- Slow-task names for the stall recorder (proposed migration 0177_slow_task_names, monitor-only): plan with exact SQL and rollback in .lovable/plan.md. Not applied. Waiting on Ryan's review and "ship".
 - Six-digit PIN admin tools: migrations 0135/0136 applied, 48 PIN/UI + 13 isolated SQL tests passed; build/typecheck clean (full Vitest retains two unrelated blog failures). Held for Ryan’s live administrator testing and publishing; no live PIN actions performed.
 - Aloha historical completion: 285 gaps queued (2025-06-26–2026-04-07), first five attempted but portal returned incomplete detail; 280 pending/5 retry. Manual bounded runner available, no cron; completion waits on historical portal data.
 - Shift marketplace + support chats batch (Oct 23): built, waiting for Jordan's "ship". Not published.

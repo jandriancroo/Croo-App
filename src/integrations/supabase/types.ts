@@ -4239,6 +4239,73 @@ export type Database = {
         }
         Relationships: []
       }
+      db_stall_slow_queries: {
+        Row: {
+          application_name: string | null
+          duration_secs: number
+          first_seen_at: string
+          id: number
+          last_seen_at: string
+          others_active: number
+          others_lock_waiting: number
+          others_waiting: number
+          pid: number
+          query_id: number | null
+          query_start: string
+          query_text: string | null
+          recorder_late_ms: number
+          samples: number
+          state: string | null
+          text_source: string
+          usename: string | null
+          wait_event: string | null
+          wait_event_type: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_name?: string | null
+          duration_secs: number
+          first_seen_at: string
+          id?: never
+          last_seen_at: string
+          others_active?: number
+          others_lock_waiting?: number
+          others_waiting?: number
+          pid: number
+          query_id?: number | null
+          query_start: string
+          query_text?: string | null
+          recorder_late_ms?: number
+          samples?: number
+          state?: string | null
+          text_source?: string
+          usename?: string | null
+          wait_event?: string | null
+          wait_event_type?: string | null
+        }
+        Update: {
+          application_name?: string | null
+          duration_secs?: number
+          first_seen_at?: string
+          id?: never
+          last_seen_at?: string
+          others_active?: number
+          others_lock_waiting?: number
+          others_waiting?: number
+          pid?: number
+          query_id?: number | null
+          query_start?: string
+          query_text?: string | null
+          recorder_late_ms?: number
+          samples?: number
+          state?: string | null
+          text_source?: string
+          usename?: string | null
+          wait_event?: string | null
+          wait_event_type?: string | null
+        }
+        Relationships: []
+      }
       dow_sales_profile: {
         Row: {
           avg_net_sales: number
@@ -20108,7 +20175,12 @@ export type Database = {
       }
       customer_review_html_escape: { Args: { _text: string }; Returns: string }
       customer_review_public_text: { Args: { _text: string }; Returns: string }
+      db_stall_capture_slow: {
+        Args: { _late_ms: number; _taken_at: string }
+        Returns: number
+      }
       db_stall_digest: { Args: { _hours?: number }; Returns: Json }
+      db_stall_mask: { Args: { _q: string }; Returns: string }
       db_stall_normalize: { Args: { _q: string }; Returns: string }
       db_stall_pt: { Args: { _t: string }; Returns: string }
       db_stall_source: {
