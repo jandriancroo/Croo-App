@@ -1,0 +1,10 @@
+BEGIN;
+SET LOCAL lock_timeout = '3s';
+DROP TRIGGER IF EXISTS db_stall_slow_capture ON public.db_stall_readings;
+DROP TRIGGER IF EXISTS db_stall_slow_cleanup ON public.db_stall_heartbeat;
+DROP FUNCTION IF EXISTS public.db_stall_slow_capture_trg();
+DROP FUNCTION IF EXISTS public.db_stall_slow_cleanup_trg();
+DROP FUNCTION IF EXISTS public.db_stall_capture_slow(timestamptz, integer);
+DROP FUNCTION IF EXISTS public.db_stall_mask(text);
+DROP TABLE IF EXISTS public.db_stall_slow_queries;
+COMMIT;

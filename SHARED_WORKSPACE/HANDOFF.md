@@ -13,6 +13,15 @@ Convention for every MD file in this tree:
 
 Cross-session handoff log. Newest entry at top. Never delete an old entry — strike it through or mark it SUPERSEDED.
 
+## [2026-12-29 · Author: Ryan (Grok Bot), direct edit, Jordan approved 10:35 PM PT: "yes"] Name slow tasks in the database stall recorder — STATUS: LIVE on the database (drizzle 0164_slow_task_names, Lovable commit 6dba4af0d, applied ~10:47 PM PT)
+- Changed: new private table public.db_stall_slow_queries records each active query running 5+ seconds: query_id, masked text, duration, wait events, state, application_name, usename, timestamps, and counts of other active/waiting queries. Text comes from pg_stat_statements first, with a masked fallback; both pass through public.db_stall_mask(text).
+- Hooks: trigger db_stall_slow_capture on public.db_stall_readings (long_statement only) calls db_stall_capture_slow; trigger db_stall_slow_cleanup on public.db_stall_heartbeat deletes rows older than 14 days during the existing hourly cleanup.
+- Access: RLS on, no policies, no anon/authenticated grants on the table or new functions; service_role SELECT only. The same Lovable sandbox roles as the other recorder tables received default grants.
+- Verified live: table, RLS, grants, both enabled triggers, function definitions matching the reviewed migration. The migration self-test saved one row (the recorder itself). No app/UI change and no website publish.
+- Open: confirm the first naturally triggered slow-query capture. The older db_stall_normalize used by db_stall_activity still does weaker masking of unclosed literals, dollar quotes, comments and E'' strings; not changed here. Lovable also noted employee write-ups list queries were repeatedly slow.
+- Undo: run SHARED_WORKSPACE/undo/slow_task_names.down.sql. It removes only this add-on. Run it before db_stall_recorder.down.sql if removing the whole recorder.
+- Don't touch: public.db_stall_recorder_run, cron job 991 db-stall-recorder, /system, get_system_overview, punch clock, Jordan's separate chat icon change, blog PR #67.
+
 ## [2026-12-29 · Author: Ryan (Grok Bot), Jordan approved 8:12 AM PT: "They can all get undo"] Quick Tasks undo on today's Dash — STATUS: LIVE (PR #107, merge 58fed0dc4; migration applied by Lovable, drizzle 0163, Lovable commit d4d15f73; published ~8:28 AM PT, croohq.com serves index-CC7mqA4l.js with undo_dash_quick_task)
 - App: src/components/dashboard/AssignedTemporaryTasks.tsx — tapping a crossed-out row on today's Dash undoes it for daily event tasks, regular Quick Tasks, and catering orders. Regular Quick Tasks completed today now stay on the card crossed out (completing one sets is_active = false, which hid them). New helper src/lib/quickTasks/undo.ts. Success toast only when the function returns true; otherwise a plain error. List refreshes after undo.
 - DB: supabase/migrations/20261229170000_quick_task_undo.sql adds SECURITY DEFINER function undo_dash_quick_task(_kind text, _id uuid) returns boolean. No existing policy changed. Undo file: SHARED_WORKSPACE/undo/quick_task_undo.down.sql. Tests: src/lib/quickTaskUndoMigration.test.ts (18, PGlite), src/lib/quickTasks/undo.test.ts (4).
