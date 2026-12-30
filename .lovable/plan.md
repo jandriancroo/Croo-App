@@ -1,111 +1,275 @@
-# Capturing the cause of the database stalls
+# Naming the slow tasks: monitor-only recorder add-on
 
-Nothing was changed to produce this. All checks were small, read-only lookups.
+Plan only. Nothing was changed; every check was a small read-only lookup.
 
-## What I found today
+## Correction to what I said earlier
 
-The 1:33–1:34 PM stall was still inside my log window (about 10 minutes), so I caught it. The four earlier ones (9:26 AM, 12:22, 12:44, 1:02 PM) were already gone from every log I can reach; only the failed-job history confirms them (6–8 jobs each, "job startup timeout").
+The recorder already saves the names of most slow tasks (in `db_stall_activity`). I looked in the wrong place before. For the last 2 days:
 
-Timeline for the 1:33 PM stall, Pacific time:
+| Slow task (5 s or more) | Times seen | Worst | Usual |
+|---|---:|---:|---:|
+| Employee write-ups list (app) | 31 | 7.8 s | 0.05 s |
+| Live-updates change reader | 3 | 7.1 s | 0.01 s |
+| Checklist completion lookup (before 0158) | 3 | 7.4 s | 0.53 s |
+| Schedule warning flags | 2 | 6.6 s | 0.42 s |
+| A few one-off hand-run checks | 1 each | | |
 
-```text
-1:31:02  Hand-run search starts through the admin SQL channel (personal access token, postgres user):
-         a text search across every row of 22 tables (sales_cache, the three POS caches,
-         theo_chat_messages, email_queue, client_debug_logs, inventory_counts and others)
-1:31:27  That search finishes after 24.6 s
-1:31:48  First sign-in checks time out (36 s waits)
-1:32:26  More sign-in checks and one token refresh time out
-1:32:50  The same search is started again (approx., worked back from its cancel time)
-1:33:11  7 scheduled jobs fail to start; three store-screen reads fail after 90 s
-1:33:27  Live-update service starts timing out against the database, repeatedly, until 1:34:32
-1:34:40  A routine platform schema check that normally takes ~3 s finishes after 88 s
-1:34:50  The second search is cancelled at the 120 s limit; traffic floods back
-         (about 1,180 requests in 20 s, against about 60 per 10 s normally)
-```
+The write-ups list is the repeating one, last seen Dec 30 02:26 UTC, and it is alone each time (1 active, 0 lock waiters).
 
-How to read it: the second search ran for the whole stall, but sign-in timeouts had already started about 25 seconds before it began, and the same search finished in 24.6 s the first time. So it is a strong suspect for making this stall worse, not a proven cause. A 2-core machine at 85–92% memory has little room for a two-minute all-table text search. That search was not mine; Ryan, please check whether it was your session and whether your own query history lines up with the four earlier stall times. Cancelled queries leave no trace in the statement statistics, so I cannot check that from here.
+So this change is an improvement, not a missing piece. What it fixes in today's recorder:
 
-Live readings now: database up, no restart, memory 85%, 57 of 90 connections (54 idle), disk 14%, no exhaustion alerts in 48 hours.
+- Detail is skipped after the first two slow readings in a minute: 7 of 50 slow readings in 2 days have no name.
+- Text is cut to 300 characters and comes only from the live session, never from `pg_stat_statements`.
+- One row per sample, plus 66 noise rows from the live-updates replication line.
+- 7-day retention.
 
-Side note: calls to `kds-stream` are timing out at 160 s every minute or so, before and after the stall. Separate from this, worth a look later.
+## What the migration does
 
-## This week's review (Dec 21–26)
+- New private table `db_stall_slow_queries`: one row per slow statement (keyed by pid + start time), updated on each later sample with the longest duration seen.
+- Two triggers on recorder tables call it. `db_stall_recorder_run`, the cron job, its schedule, `/system`, `get_system_overview` and `db_stall_digest` are not edited.
+- Fires only when the recorder itself saves a reading with `long_statement`, so normal ticks cost nothing extra.
+- `pg_stat_statements` is read only when a new slow statement appears (measured 22 ms, capped at 10 rows).
+- Every stored text, including the `pg_stat_statements` text, goes through one masker that fails closed.
+- Rows older than 14 days are deleted when the recorder's hourly cleanup runs.
 
-How far back each source goes from my side:
+## Things to know before saying ship
 
-```text
-Backend logs (database, sign-in, API, pooler, functions)   about 10 minutes
-Scheduled-job history                                      from Dec 25, 1:09 AM PT
-Statement statistics and database counters                 totals since the Dec 21 3:00 PM PT restart, no timestamps
-Processor, memory, disk, connections                       live snapshot only, plus 48 hours of exhaustion alerts
-Host machine, stored server log files                      not reachable
-```
-
-So Dec 21–24 cannot be re-examined from here; for those days I only have what was reported in this conversation at the time.
-
-Confirmed evidence:
-- No restart since Dec 21 3:00 PM PT. No exhaustion alerts in the last 48 hours.
-- Job history holds 42 "job startup timeout" failures: 41 today in six minutes (9:26 AM, 12:22, 12:44, 1:02, 1:33, 1:34 PM) and one on Dec 25. The jobs that fail are simply whichever were due that minute; the four every-minute jobs failed all six times. No single job stands out.
-- No scheduled job that did run took longer than 5.3 seconds this window, so the jobs themselves are not the heavy work.
-- Counters since the restart show no sign of lock or disk trouble: 0 deadlocks, no lock waits right now, 3 temporary files (148 MB total), 6 forced checkpoints against 1,419 routine ones, under 1% of transactions rolled back.
-- Memory has read 85–92% on every check this week; connections 50–61 of 90, nearly all idle.
-- Slowest statements since the restart: the platform schema check (normally about 3 s, once 88 s), an extension listing (once 48 s), the 24.6 s all-table text search, and a 16 s search of checklist photo links. The first two are normally quick, so their long runs are symptoms of a stall, not causes.
-- Hosting side: Lovable's status page lists no incident Dec 21–26. The underlying database provider's status page lists two that week, a Dec 21 connection problem and a Dec 22 round of restarts, but both name other regions and neither matches this database (London, no restart on Dec 22).
-
-Patterns:
-- All known stalls fall in store hours and none at night, which fits load or hand-run work better than scheduled maintenance.
-- Stall minutes are not on the hour or on any fixed interval, and spreading the jobs on Dec 21 did not stop them, so job clustering is not the main cause.
-- Each stall is short (one to two minutes) and ends by itself with a flood of queued requests.
-
-Cause:
-- Confirmed for one stall only: a two-minute hand-run all-table search was running throughout the 1:33 PM stall.
-- Likely but unproven: the machine has too little spare memory and processor for any heavy statement during store hours, so one such query, or a brief slowdown of the shared host, freezes everything else.
-- Cannot tell apart from here: heavy query versus shared-host slowdown for the other stalls. That needs either the recorder below or host logs pulled by Lovable staff.
-
-## Answers
-
-**1. Can I read logs and metrics for those times?**
-Logs: yes for database, sign-in, API, connection pooler, live updates, storage and function logs, but only about the last 10 minutes. Anything older returns nothing. Metrics: only a live snapshot (memory, disk, connections, restarts, 48-hour alerts). I have no history of processor, memory or disk activity, and nothing from the host machine. Missing access: the stored server log files (reading them is reserved for the platform account) and host-level charts.
-
-**2. Can I turn on query or slow-query logging?**
-It is already on. Any statement over 10 seconds is logged with its plan, and lock waits over 1 second are logged. That is how the search above showed up. I cannot change server-wide settings. The platform does list the slow-query threshold, plan logging, lock-wait logging and I/O timing as settings the project's own database role may set per role, which a migration could do; I have not tried it. The catch is where the logs are viewed: the backend log search, which only goes back about 10 minutes from here. More logging without longer retention adds little, so I would not change it yet.
-
-**3. Can a lightweight recorder be built, and what if the database is too stalled to run it?**
-Yes, by migration only. A once-a-minute job that has to start fresh would fail exactly when needed, the same way the other jobs do. The design below avoids that by keeping the recorder already running: it starts each minute, then stays awake and takes a reading every 5 seconds. When a stall hits, it is mid-loop, and how late it wakes up measures the freeze directly. It also shows what was running just before and just after. An outside monitor is not required for that. It is only needed to see the stall from a phone's point of view (sign-in and API response times), which is the optional second step.
-
-**4. Overhead, retention, and what Jordan sees afterward**
-Overhead: one permanently held connection (1 of 90), one small read of the activity list every 5 seconds, and a saved row only when something is notable plus one summary row per minute. No table scans. Each reading has a 2-second limit so the recorder can never pile up.
-Retention: 14 days of minute rows, 90 days of stall episodes and failed-job summaries, trimmed nightly.
-Afterward, for any stall: when it started and how long the freeze lasted; how many connections were busy, waiting or blocked; the longest-running statement with who ran it and from where; who was blocking whom; which scheduled jobs failed; and whether a hand-run query was in flight.
-
-**5. What I cannot do**
-Read logs older than about 10 minutes or the stored server log files; see host processor, disk or "noisy neighbour" data; change server-wide settings; add a standby or move the region. Those need Lovable staff (host logs for Dec 8–26) or a hosting change. Resizing is possible but you asked me not to, and today's evidence does not yet prove it is needed.
-
-## Proposed work (after Jordan approves)
-
-Step 0, no build: until the recorder is in, avoid whole-table text searches through the admin SQL channel during store hours, or run them with a 10-second limit.
-
-Step 1, one migration (the recorder):
-1. A private table for readings and one for stall episodes, locked to the backend only.
-2. A recorder routine started by one scheduled job each minute (1,440 starts a day). It loops for about 58 seconds, reading every 5 seconds. This runs around the clock; the database is already kept awake by the existing 42 jobs, so it adds no new idle cost, only the one connection.
-3. A nightly copy of failed scheduled jobs into a kept table before the 24-hour cleanup removes them.
-4. A super-admin-only report function returning episodes and readings for a time range, for Ryan's screen or for me to read on request.
-5. Nightly trim to the retention above.
-
-Step 2, optional, only if Step 1 leaves questions: a small backend function that times a trivial sign-in-free database call every 10 seconds during store hours and saves the results once the database answers again. I have not priced its running cost.
-
-Check after Step 1: confirm rows arrive every minute, confirm a deliberately slow harmless statement (a 12-second sleep) appears in the readings, and confirm the report function refuses non-super-admins.
+- The recorder flags a statement at more than 5.0 s, not 5.0 s or more. Keeping its rule avoids editing the recorder.
+- It samples every 5 s, so a 5–10 s statement can be missed; 10 s or more is always seen.
+- "Waiting" means active and waiting on Lock, LWLock, BufferPin, IO or IPC. Lock waits are also counted on their own. `recorder_late_ms` is the whole-database-pause signal.
+- The masker cuts text at the first comment, dollar quote, backslash or unpaired quote and adds `[cut]`. It over-cuts on purpose.
+- `service_role` gets SELECT only, as 0153 intended. The platform adds its own sandbox role to new tables; the migration cannot name it.
+- Capture errors are swallowed silently. A slow reading with no matching row is the sign.
+- The existing `db_stall_normalize` (used for `db_stall_activity.query_norm`) does not handle unclosed literals, dollar quotes, comments or `E''` strings. Out of scope here; say if you want it fixed separately.
+- Not run: the masker and the capture read were tested read-only on live; the table, triggers and insert were not.
 
 ## Technical details
 
-- Recorder is a `plpgsql` procedure with `COMMIT` and `pg_stat_clear_snapshot()` between `pg_sleep(5)` ticks; tick lateness = `clock_timestamp()` minus expected wake time. `SET statement_timeout = '2s'` per reading, whole loop capped under 60 s.
-- Each reading: counts by `state` and `wait_event_type` from `pg_stat_activity`, top 5 by `now() - query_start` (role, `application_name`, age, first 300 characters of text), `pg_blocking_pids()` pairs only when any backend waits on a lock, and deltas from `pg_stat_database` (rollbacks, temp bytes, blocks read). The `postgres` role holds `pg_read_all_stats` (verified), so other roles' statements are visible.
-- Detailed rows saved only when: tick late by over 2 s, any statement over 5 s, any lock wait, or over 15 active backends. Otherwise one aggregate row per minute.
-- Tables in `public` with RLS on, no policies, grants to `service_role` only; report via `SECURITY DEFINER` function gated on super admin, `EXECUTE` revoked from `anon`. API statements are parameterised, so typed values (including PINs) do not appear in the captured text; hand-run SQL text is captured as written, which is why access is super-admin only.
-- No change to punch clock, PIN, tablet, `sales_cache`, `labor_cache`, existing job commands or schedules. No resize. One new scheduled job; I will pick an unused name and confirm `cron.max_running_jobs` has room before applying.
-- Current settings read: `auto_explain.log_min_duration = 10000`, `log_lock_waits = on`, `deadlock_timeout = 1000`, `log_min_duration_statement = -1`, `track_io_timing = off`, `max_connections = 90`.
+Next number: `0177_slow_task_names`.
 
-## Optional ideas
+### Migration SQL
 
-- Lower plan logging to 3 s for the API role once the recorder exists, so its readings can be matched to plans while I am watching.
-- A 30-second statement limit on the admin SQL role, so no hand-run query can run two minutes again.
+```sql
+-- RC-216b  Slow task names for the stall recorder (monitor only)
+-- Undo: SHARED_WORKSPACE/undo/slow_task_names.down.sql
+SET LOCAL lock_timeout = '3s';
+
+CREATE TABLE public.db_stall_slow_queries (
+  id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  first_seen_at       timestamptz NOT NULL,
+  last_seen_at        timestamptz NOT NULL,
+  samples             integer NOT NULL DEFAULT 1,
+  pid                 integer NOT NULL,
+  query_start         timestamptz NOT NULL,
+  query_id            bigint,
+  query_text          text,          -- masked only, never raw
+  text_source         text NOT NULL DEFAULT 'none',  -- pg_stat_statements | activity_masked | none
+  duration_secs       numeric(10,1) NOT NULL,        -- longest seen
+  state               text,
+  wait_event_type     text,
+  wait_event          text,
+  application_name    text,
+  usename             text,
+  others_active       integer NOT NULL DEFAULT 0,    -- peak across samples
+  others_waiting      integer NOT NULL DEFAULT 0,
+  others_lock_waiting integer NOT NULL DEFAULT 0,
+  recorder_late_ms    integer NOT NULL DEFAULT 0,
+  UNIQUE (pid, query_start)
+);
+CREATE INDEX db_stall_slow_queries_first_seen_idx ON public.db_stall_slow_queries (first_seen_at);
+CREATE INDEX db_stall_slow_queries_last_seen_idx  ON public.db_stall_slow_queries (last_seen_at);
+
+REVOKE ALL ON public.db_stall_slow_queries FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON SEQUENCE public.db_stall_slow_queries_id_seq FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.db_stall_slow_queries TO service_role;
+ALTER TABLE public.db_stall_slow_queries ENABLE ROW LEVEL SECURITY;
+-- No policies on purpose.
+
+-- Masker. Fails closed: anything it cannot pair safely is cut off.
+CREATE FUNCTION public.db_stall_mask(_q text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path = '' AS $fn$
+  SELECT nullif(btrim(regexp_replace(regexp_replace(
+           replace(CASE WHEN e.p > 0 THEN left(d.t, e.p - 1) ELSE d.t END, chr(1), '''?'''),
+           '\m\d\w*\M', '?', 'g'), '\s+', ' ', 'g'))
+         || CASE WHEN b.p > 0 OR c.cut OR e.p > 0 THEN ' [cut]' ELSE '' END, '')
+  FROM (SELECT replace(left(_q, 1000), chr(1), '') AS t) a
+  -- cut at the first comment, backslash or dollar quote
+  CROSS JOIN LATERAL (SELECT regexp_instr(a.t, '--|/\*|\\|\$([A-Za-z_][A-Za-z_0-9]*)?\$') AS p) b
+  CROSS JOIN LATERAL (SELECT CASE WHEN b.p > 0 THEN left(a.t, b.p - 1) ELSE a.t END AS t) b2
+  -- double quotes that do not pair cleanly: cut at the first apostrophe
+  CROSS JOIN LATERAL (SELECT position('"' in regexp_replace(b2.t, '"[^"'']*"', '', 'g')) > 0
+                             AND position('''' in b2.t) > 0 AS cut) c
+  CROSS JOIN LATERAL (SELECT CASE WHEN c.cut THEN left(b2.t, position('''' in b2.t) - 1) ELSE b2.t END AS t) c2
+  -- the required literal and number masking
+  CROSS JOIN LATERAL (SELECT replace(
+      regexp_replace(regexp_replace(left(c2.t, 1000), '''(?:[^'']|'''')*''', '''?''', 'g'), '\m\d+\M', '?', 'g'),
+      '''?''', chr(1)) AS t) d
+  -- any apostrophe left is an unclosed or truncated literal: cut there
+  CROSS JOIN LATERAL (SELECT position('''' in d.t) AS p) e;
+$fn$;
+
+CREATE FUNCTION public.db_stall_capture_slow(_taken_at timestamptz, _late_ms integer)
+RETURNS integer LANGUAGE plpgsql SET search_path = '' AS $fn$
+DECLARE
+  c_min_secs constant numeric := 5;
+  c_max_rows constant integer := 10;
+  v_pid integer := pg_backend_pid();
+  v_n   integer := 0;
+  v_ids bigint[];
+BEGIN
+  INSERT INTO public.db_stall_slow_queries AS q
+    (first_seen_at, last_seen_at, pid, query_start, query_id, query_text, text_source, duration_secs,
+     state, wait_event_type, wait_event, application_name, usename,
+     others_active, others_waiting, others_lock_waiting, recorder_late_ms)
+  WITH act AS MATERIALIZED (
+    SELECT a.pid, a.usename::text AS usename, a.application_name, a.state, a.wait_event_type,
+           a.wait_event, a.query_start, a.query_id, public.db_stall_mask(a.query) AS txt
+      FROM pg_catalog.pg_stat_activity a
+     WHERE a.backend_type = 'client backend' AND a.pid <> v_pid AND a.state = 'active'
+  ),
+  tot AS (
+    SELECT count(*)::integer AS n_active,
+           (count(*) FILTER (WHERE wait_event_type IN ('Lock','LWLock','BufferPin','IO','IPC')))::integer AS n_wait,
+           (count(*) FILTER (WHERE wait_event_type = 'Lock'))::integer AS n_lock
+      FROM act
+  )
+  SELECT _taken_at, _taken_at, s.pid, s.query_start, s.query_id, s.txt,
+         CASE WHEN s.txt IS NULL THEN 'none' ELSE 'activity_masked' END,
+         round(extract(epoch FROM _taken_at - s.query_start)::numeric, 1),
+         s.state, s.wait_event_type, s.wait_event, left(s.application_name, 100), s.usename,
+         tot.n_active - 1,
+         tot.n_wait - ((s.wait_event_type IN ('Lock','LWLock','BufferPin','IO','IPC')) IS TRUE)::integer,
+         tot.n_lock - ((s.wait_event_type = 'Lock') IS TRUE)::integer,
+         greatest(coalesce(_late_ms, 0), 0)
+    FROM act s CROSS JOIN tot
+   WHERE s.query_start <= _taken_at - make_interval(secs => c_min_secs)
+   ORDER BY s.query_start
+   LIMIT c_max_rows
+  ON CONFLICT (pid, query_start) DO UPDATE
+     SET last_seen_at        = EXCLUDED.last_seen_at,
+         samples             = q.samples + 1,
+         duration_secs       = greatest(q.duration_secs, EXCLUDED.duration_secs),
+         state               = EXCLUDED.state,
+         wait_event_type     = CASE WHEN EXCLUDED.wait_event_type IS NOT NULL
+                                    THEN EXCLUDED.wait_event_type ELSE q.wait_event_type END,
+         wait_event          = CASE WHEN EXCLUDED.wait_event_type IS NOT NULL
+                                    THEN EXCLUDED.wait_event ELSE q.wait_event END,
+         others_active       = greatest(q.others_active, EXCLUDED.others_active),
+         others_waiting      = greatest(q.others_waiting, EXCLUDED.others_waiting),
+         others_lock_waiting = greatest(q.others_lock_waiting, EXCLUDED.others_lock_waiting),
+         recorder_late_ms    = greatest(q.recorder_late_ms, EXCLUDED.recorder_late_ms);
+  GET DIAGNOSTICS v_n = ROW_COUNT;
+  IF v_n = 0 THEN RETURN 0; END IF;
+
+  -- Preferred text: pg_stat_statements, only for statements first seen now.
+  BEGIN
+    SELECT array_agg(DISTINCT n.query_id) INTO v_ids
+      FROM public.db_stall_slow_queries n
+     WHERE n.first_seen_at = _taken_at AND n.query_id IS NOT NULL;
+    IF v_ids IS NOT NULL THEN
+      UPDATE public.db_stall_slow_queries n
+         SET query_text = m.txt, text_source = 'pg_stat_statements'
+        FROM (SELECT DISTINCT ON (s.queryid) s.queryid, public.db_stall_mask(s.query) AS txt
+                FROM extensions.pg_stat_statements s
+               WHERE s.queryid = ANY (v_ids)
+               ORDER BY s.queryid, s.calls DESC
+               LIMIT c_max_rows) m
+       WHERE n.first_seen_at = _taken_at AND n.query_id = m.queryid AND m.txt IS NOT NULL;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    NULL;  -- keep the masked fallback
+  END;
+  RETURN v_n;
+END
+$fn$;
+
+CREATE FUNCTION public.db_stall_slow_capture_trg()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  BEGIN
+    PERFORM public.db_stall_capture_slow(NEW.taken_at, NEW.late_ms);
+  EXCEPTION WHEN OTHERS THEN
+    NULL;  -- never undo the recorder's own reading
+  END;
+  RETURN NULL;
+END
+$fn$;
+
+CREATE FUNCTION public.db_stall_slow_cleanup_trg()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $fn$
+BEGIN
+  BEGIN
+    DELETE FROM public.db_stall_slow_queries
+     WHERE last_seen_at < clock_timestamp() - interval '14 days';
+  EXCEPTION WHEN OTHERS THEN
+    NULL;
+  END;
+  RETURN NULL;
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION public.db_stall_mask(text),
+                       public.db_stall_capture_slow(timestamptz, integer),
+                       public.db_stall_slow_capture_trg(),
+                       public.db_stall_slow_cleanup_trg()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Self-test: abort the whole migration if the masker leaks or the capture cannot run.
+DO $chk$
+DECLARE s text; r text;
+BEGIN
+  FOREACH s IN ARRAY ARRAY[
+    'select * from t where n = ''secret'' and id = 12345',
+    'select * from t where n = ''it''''s secret'' and x = ''secr',
+    'select $$secret$$, $tag$secret$tag$',
+    'select 1 -- don''t' || chr(10) || ' where x = ''secret''',
+    'select /* it''s */ ''secret'', ''a''',
+    'select E''it' || chr(92) || '''s secret'', ''b''',
+    'select "o''brien" from t where a = ''secret'' and b = ''secret''',
+    'select ''a -- b'', ''secret''',
+    'select ''{"a":"secret"}''::jsonb, "public"."tab',
+    'select 0xDEAD12345, 1e12345, 12345.12345'
+  ] LOOP
+    r := public.db_stall_mask(s);
+    IF r ~ 'secret|12345' THEN
+      RAISE EXCEPTION 'db_stall_mask self-test failed: %', left(r, 80);
+    END IF;
+  END LOOP;
+  PERFORM public.db_stall_capture_slow(clock_timestamp(), 0);
+END
+$chk$;
+
+-- Hooks last, so nothing fires unless everything above succeeded.
+CREATE TRIGGER db_stall_slow_capture
+  AFTER INSERT ON public.db_stall_readings
+  FOR EACH ROW WHEN ('long_statement' = ANY (NEW.reasons))
+  EXECUTE FUNCTION public.db_stall_slow_capture_trg();
+
+CREATE TRIGGER db_stall_slow_cleanup
+  AFTER UPDATE OF last_cleanup_at ON public.db_stall_heartbeat
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION public.db_stall_slow_cleanup_trg();
+```
+
+### Rollback SQL (for SHARED_WORKSPACE/undo/slow_task_names.down.sql; not written by me)
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '3s';
+DROP TRIGGER IF EXISTS db_stall_slow_capture ON public.db_stall_readings;
+DROP TRIGGER IF EXISTS db_stall_slow_cleanup ON public.db_stall_heartbeat;
+DROP FUNCTION IF EXISTS public.db_stall_slow_capture_trg();
+DROP FUNCTION IF EXISTS public.db_stall_slow_cleanup_trg();
+DROP FUNCTION IF EXISTS public.db_stall_capture_slow(timestamptz, integer);
+DROP FUNCTION IF EXISTS public.db_stall_mask(text);
+DROP TABLE IF EXISTS public.db_stall_slow_queries;
+COMMIT;
+```
+
+The rollback leaves the recorder, its tables and its job exactly as they are now, because the migration never edits them.
+
+### After ship, I would confirm
+
+- Table has RLS on, zero policies, and no anon or authenticated privileges.
+- Both triggers exist; `db_stall_recorder_run` source hash is unchanged (`ee6f8f48…`).
+- The recorder's next minutes show `reading_errors = 0`.
