@@ -1,6 +1,8 @@
-# Naming the slow tasks: monitor-only recorder add-on
+# Plan: two separate items
 
-Plan only. Nothing was changed; every check was a small read-only lookup.
+Plan only. Nothing was changed; every check was a small read-only lookup. The two parts are independent and can be shipped one without the other.
+
+# Part 1 (Ryan): naming the slow tasks, monitor-only recorder add-on
 
 ## Correction to what I said earlier
 
@@ -273,3 +275,26 @@ The rollback leaves the recorder, its tables and its job exactly as they are now
 - Table has RLS on, zero policies, and no anon or authenticated privileges.
 - Both triggers exist; `db_stall_recorder_run` source hash is unchanged (`ee6f8f48…`).
 - The recorder's next minutes show `reading_errors = 0`.
+
+# Part 2 (Jordan): chat button as a tab on the right edge
+
+Today the Chats screen has a small orange circle next to the title that opens direct messages.
+
+What changes, on the Chats screen only:
+
+- The circle becomes a tab that comes out of the right edge of the screen: flat against the edge, rounded on the left side only.
+- Larger than today: about 64 wide by 52 tall (the circle is 40 by 40).
+- Icon inspired by your reference: a speech bubble with three dots, with a second bubble outline behind it. Drawn in the app's own colors (orange tab, light icon), not the blue of the sample.
+- It sits at the same height as the "Chats" title and scrolls with the page, like the circle does now.
+- The red unread number stays, moved to the tab's top-left corner so the screen edge does not clip it.
+- Tapping it opens the same direct-messages panel. Nothing about messages, unread counts or alerts changes.
+
+Not touched: the folding-phone (Duo) layout, which hides this button already; the bottom dock; the support button.
+
+Technical details:
+
+- `src/pages/Messages.tsx`: replace the `action` button's shape and icon; keep `aria-label="Open direct messages"` (Duo CSS hides the button by that label), `onClick`, and the badge logic.
+- Icon as a small inline SVG component in `src/components/messages/`, using `currentColor` and semantic tokens (`bg-accent`, `text-accent-foreground`).
+- Tab reaches the screen edge with a negative right margin equal to the page padding, `rounded-l-full rounded-r-none`; checked at phone and desktop widths, since the page is capped at 640 wide on desktop and the tab should then sit at the column edge.
+
+Open choice: if you would rather the tab stay pinned to the screen edge while you scroll the feed, say so and I will plan it that way instead.
