@@ -92,7 +92,7 @@ export default function Tasks() {
   const summary = (
     <div className="duo-tasks-summary">
       <div className="duo-tasks-big">{completionPercent}<small>%</small></div>
-      <div className="duo-tasks-sub">{tasksStatusText.toLowerCase()}</div>
+      <div className="duo-tasks-sub">{tasksStatusText.toLowerCase().replace(/· (\w)/, (_, c) => `· ${c.toUpperCase()}`)}</div>
       <div className="duo-tasks-rows">
         {(historyStats || []).map((st: any) => (
           <div key={st.id} className="duo-tasks-row"><span>{st.title}</span><b>{st.completedCount}/{st.itemCount}</b></div>
@@ -100,6 +100,37 @@ export default function Tasks() {
         {(completedTempTasks || []).length > 0 && <div className="duo-tasks-row"><span>Quick tasks done</span><b>{completedTempTasks.length}</b></div>}
       </div>
     </div>
+  );
+
+  // Date navigator: steps by day / week / month based on the view.
+  const dateNav = (
+                <DateNavigator
+                  onPrev={() => {
+                    if (viewMode === 'grouped') setHistoryDate(subDays(historyDate, 1));
+                    else if (heatmapRange === 'week') setHistoryDate(subWeeks(historyDate, 1));
+                    else setHistoryDate(subMonths(historyDate, 1));
+                  }}
+                  onNext={() => {
+                    if (viewMode === 'grouped') setHistoryDate(addDays(historyDate, 1));
+                    else if (heatmapRange === 'week') setHistoryDate(addWeeks(historyDate, 1));
+                    else setHistoryDate(addMonths(historyDate, 1));
+                  }}
+                  label={
+                    viewMode === 'grouped'
+                      ? (format(historyDate, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
+                          ? `Today, ${format(historyDate, 'MMM d')}`
+                          : `${format(historyDate, 'EEEE')}, ${format(historyDate, 'MMM d')}`)
+                      : heatmapRange === 'week'
+                        ? `Week of ${format(startOfWeek(historyDate, { weekStartsOn: 1 }), 'MMM d, yyyy')}`
+                        : format(historyDate, 'MMMM yyyy')
+                  }
+                  canGoNext={
+                    viewMode === 'grouped'
+                      ? format(historyDate, 'yyyy-MM-dd') < format(new Date(), 'yyyy-MM-dd')
+                      : historyDate < new Date()
+                  }
+                  className={duo.isDuo ? 'w-full duo-ctl' : 'tasks-date w-full'}
+                />
   );
 
   return (
@@ -155,6 +186,8 @@ export default function Tasks() {
                     options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]}
                   />
                 )}
+                {/* Own row on phones, same row as the switches on iPad and desktop. */}
+                {!duo.isDuo && activeTab === 'history' && dateNav}
           </div>
 
           <TabsContent value="history" className="space-y-4">
@@ -162,34 +195,7 @@ export default function Tasks() {
               <PageSkeleton variant="grid" />
             ) : (
               <>
-                {/* Date navigator — steps by day / week / month based on view */}
-                <DateNavigator
-                  onPrev={() => {
-                    if (viewMode === 'grouped') setHistoryDate(subDays(historyDate, 1));
-                    else if (heatmapRange === 'week') setHistoryDate(subWeeks(historyDate, 1));
-                    else setHistoryDate(subMonths(historyDate, 1));
-                  }}
-                  onNext={() => {
-                    if (viewMode === 'grouped') setHistoryDate(addDays(historyDate, 1));
-                    else if (heatmapRange === 'week') setHistoryDate(addWeeks(historyDate, 1));
-                    else setHistoryDate(addMonths(historyDate, 1));
-                  }}
-                  label={
-                    viewMode === 'grouped'
-                      ? (format(historyDate, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
-                          ? `Today, ${format(historyDate, 'MMM d')}`
-                          : `${format(historyDate, 'EEEE')}, ${format(historyDate, 'MMM d')}`)
-                      : heatmapRange === 'week'
-                        ? `Week of ${format(startOfWeek(historyDate, { weekStartsOn: 1 }), 'MMM d, yyyy')}`
-                        : format(historyDate, 'MMMM yyyy')
-                  }
-                  canGoNext={
-                    viewMode === 'grouped'
-                      ? format(historyDate, 'yyyy-MM-dd') < format(new Date(), 'yyyy-MM-dd')
-                      : historyDate < new Date()
-                  }
-                  className="w-full duo-ctl"
-                />
+                {duo.isDuo && dateNav}
 
                 <div className={duo.isDuo ? 'contents' : 'tasks-split'}>
                 {viewMode === 'grouped' ? (
