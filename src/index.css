@@ -3032,3 +3032,11 @@ html.duo .data-tile{height:100%;min-height:150px}
   html:not(.duo) .dash-sales-card .dash-sales-bar-wrap { margin-bottom: 0; }
   html:not(.duo) .dash-sales-card .dash-sales-hero { margin-top: 0; }
 }
+
+/* Expanded Today/Week/Month detail: labor strip runs flush like the hero,
+   the product strip stays inset with its own rounded border. */
+@media (max-width: 767.98px) {
+  html:not(.duo) .dash-sales-card .dash-sales-expanded { margin-inline: -1rem; }
+  html:not(.duo) .dash-sales-card .dash-sales-expanded > .bg-primary { border-radius: 0 !important; }
+  html:not(.duo) .dash-sales-card .dash-sales-expanded > :not(.bg-primary) { margin-inline: 1rem; }
+}

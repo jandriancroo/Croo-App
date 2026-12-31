@@ -1830,7 +1830,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                     animate={{ opacity: 1, height: "auto", scaleY: 1 }}
                     exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
                     transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1"
+                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
                   >
                     {/* Labor strip */}
                     <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
@@ -2065,7 +2065,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                     animate={{ opacity: 1, height: "auto", scaleY: 1 }}
                     exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
                     transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1"
+                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
                   >
                     <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
                       <div className="flex items-center divide-x divide-white/20">
@@ -2208,7 +2208,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                     animate={{ opacity: 1, height: "auto", scaleY: 1 }}
                     exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
                     transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1"
+                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
                   >
                     <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
                       <div className="flex items-center divide-x divide-white/20">
