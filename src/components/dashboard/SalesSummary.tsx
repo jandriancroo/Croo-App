@@ -734,7 +734,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       const monthEnd = targetDateTime.endOf('month').toFormat('yyyy-MM-dd');
       const end = targetWeekEndStr > monthEnd ? targetWeekEndStr : monthEnd;
       const { data: goals, error: goalError } = await supabase.from('sales_cache')
-        .select('sale_date, initial_projection, living_projection, override_projection')
+        .select('sale_date, guest_count, pizza_count, initial_projection, living_projection, override_projection')
         .eq('location_id', currentLocation.id).gte('sale_date', start).lte('sale_date', end);
       if (goalError) throw goalError;
       const byDate = new Map((goals || []).map(r => [r.sale_date, r]));
@@ -744,7 +744,12 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           const date = d.toFormat('yyyy-MM-dd');
           const old = existing?.find(r => r.date === date);
           const goal = resolveProjection(byDate.get(date));
-          days.push({ ...old, date, sales: old?.sales ?? 0, projected: goal.value ?? 0, projectionSource: goal.source });
+          // The live feed can leave the counts off a day, so fall back to the saved ones.
+          const live = date === dateStr;
+          const pizzaToday = typeof salesData.pizzaCount === 'object' ? salesData.pizzaCount?.daily : salesData.pizzaCount;
+          const guestCount = old?.guestCount || (live ? salesData.guestCount?.daily : byDate.get(date)?.guest_count) || 0;
+          const pizzaCount = old?.pizzaCount || (live ? pizzaToday : byDate.get(date)?.pizza_count) || 0;
+          days.push({ ...old, date, sales: old?.sales ?? 0, guestCount, pizzaCount, projected: goal.value ?? 0, projectionSource: goal.source });
         }
         return days;
       };
