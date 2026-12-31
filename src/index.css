@@ -3017,3 +3017,18 @@ html:not(.duo) .cube-frame { aspect-ratio: auto; }
   html.duo .data-tile__page.sparse .data-tile__stat b { font-size: 18px; }
   html.duo .data-tile__page.solo .data-tile__hero b { font-size: 34px; }
 html.duo .data-tile{height:100%;min-height:150px}
+
+
+/* Phone Dash (not Duo): one card layer, 6px side margin. Radii unchanged.
+   Sales Summary keeps its single card (it holds the charts); the bar and
+   hero sit flush inside it instead of floating in a white frame. */
+@media (max-width: 767.98px) {
+  html:not(.duo) [data-dash-section],
+  html:not(.duo) .quick-task-section { margin-inline: -0.625rem; }
+  html:not(.duo) [data-dash-section] .dash-section-title,
+  html:not(.duo) .quick-task-section .dash-section-title { padding-inline: 0.625rem; }
+  html:not(.duo) .dash-sales-card .dash-sales-content { padding-top: 0; }
+  html:not(.duo) .dash-sales-card .dash-sales-flush { margin-inline: -1rem; width: auto !important; border-radius: 0 !important; }
+  html:not(.duo) .dash-sales-card .dash-sales-bar-wrap { margin-bottom: 0; }
+  html:not(.duo) .dash-sales-card .dash-sales-hero { margin-top: 0; }
+}
