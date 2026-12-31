@@ -2,6 +2,9 @@ import { DateTime } from "luxon";
 import { useState, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChevronDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { uniqueChannelName } from "@/lib/realtimeChannelName";
 import { toast } from "sonner";
@@ -18,8 +21,12 @@ interface OpenShiftCardProps {
   offerId: string;
   /** Shift already began: still listed until it ends, but claim/assign are closed. */
   started?: boolean;
+  /** Store name, shown when the viewer has more than one store. */
+  storeTag?: string | null;
   /** Kept for callers; the card is always the slim feed row now. */
   compact?: boolean;
+  /** 'pill' = the short rounded card in the sideways row above the feed. */
+  variant?: 'row' | 'pill';
 }
 
 interface ShiftClaim {
@@ -36,7 +43,7 @@ interface ShiftClaim {
 
 /** Open shift slim row in the feed's Open Shifts card: Claim (everyone except the poster), Assign (manager+),
  *  Cancel (poster or manager+, with a confirm dialog), Undo via toast. */
-export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) {
+export function OpenShiftCard({ offerId, started = false, variant = 'row', storeTag }: OpenShiftCardProps) {
   const [offer, setOffer] = useState<any>(null);
   const [claims, setClaims] = useState<ShiftClaim[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,7 +131,8 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
           offered_by:profiles!shift_offers_offered_by_user_id_fkey (
             id,
             full_name,
-            nickname
+            nickname,
+            profile_photo_url
           ),
           claimed_by:profiles!shift_offers_claimed_by_user_id_fkey (
             id,
@@ -328,6 +336,109 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
   const dAct = directOfferActions(offer, dViewer, started, direct && !!currentUserId && offer.offered_to_user_id === currentUserId);
   const pillCls = (tone: string) => tone === 'accent' ? 'bg-accent/15 text-accent' : tone === 'warn' ? 'bg-amber-500/15 text-amber-700' : 'bg-muted text-muted-foreground';
 
+  const dialogs = (
+    <>
+      <ShiftOfferConfirmDialog
+        shiftId={offer.shift.id}
+        ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
+        target={confirm}
+        busy={processing}
+        onCancel={() => setConfirm(null)}
+        onConfirm={handleConfirm}
+      />
+      {(direct ? dAct.cancel : canCancel) && (
+        <CancelShiftOfferDialog
+          open={cancelOpen}
+          isMine={isMine}
+          ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
+          shiftLabel={`${d.toFormat('ccc, LLL d')} · ${formatTime(offer.shift.start_time)}–${formatTime(offer.shift.end_time)}`}
+          claimCount={claims.length}
+          busy={processing}
+          onKeep={() => setCancelOpen(false)}
+          onConfirm={handleCancelOffer}
+        />
+      )}
+      {direct && (dAct.pickSomeoneElse) && (
+        <AssignShiftDialog
+          open={redirectOpen}
+          shiftId={offer.shift.id}
+          claimerIds={[]}
+          title="Pick someone else"
+          excludeIds={[offer.offered_by?.id, offer.offered_to_user_id].filter(Boolean)}
+          passedIds={passedIds}
+          onClose={() => setRedirectOpen(false)}
+          onPick={(p) => {
+            setRedirectOpen(false);
+            // Same offer row gets the new recipient; no new offer is created.
+            void runDirect(() => redirectDirectShiftOffer(offerId, p.id), `Offered to ${p.name.split(" ")[0]}`);
+          }}
+        />
+      )}
+      {isManagerPlus && (
+        <AssignShiftDialog
+          open={assignOpen}
+          shiftId={offer.shift.id}
+          claimerIds={claims.map((c) => c.user_id)}
+          onClose={() => setAssignOpen(false)}
+          onPick={(p, info) => {
+            setAssignOpen(false);
+            // Picking someone who claimed approves their claim; anyone else is a direct assign.
+            setConfirm({ verb: info.claimed ? "Approve" : "Assign", person: p, flags: info.flags });
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (variant === 'pill') {
+    // Same actions and rules as the row, as one split button: first is the button, the rest sit under the arrow.
+    const actions: { label: string; run: () => void }[] = [];
+    if (direct ? dAct.claim : canClaim) actions.push({ label: 'Claim', run: handleClaim });
+    if (direct ? dAct.assign : canAssign) actions.push({ label: 'Assign', run: () => setAssignOpen(true) });
+    if (direct && dAct.deny) actions.push({ label: 'Deny', run: () => void runDirect(() => declineDirectShiftOffer(offerId), 'You passed on this shift') });
+    if (direct && dAct.pickSomeoneElse) actions.push({ label: dViewer === 'manager' && offer.direct_state === 'pending' ? 'Assign to someone else' : 'Pick someone else', run: () => void openRedirect() });
+    if (direct && dAct.sendToPool) actions.push({ label: 'Send to pool', run: () => void runDirect(() => sendDirectShiftOfferToPool(offerId), 'Sent to the pool') });
+    if (direct && dAct.denyForThem) actions.push({ label: 'Deny for them', run: () => void runDirect(() => managerDeclineDirectShiftOffer(offerId), 'Declined by manager') });
+    if (direct ? dAct.cancel : canCancel) actions.push({ label: 'Cancel offer', run: () => setCancelOpen(true) });
+    const [first, ...rest] = actions;
+    const who = getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname);
+    const note = status?.t ?? dPill?.text ?? (started ? 'Shift started' : null);
+
+    return (
+      <div className="flex w-[19rem] shrink-0 items-center gap-2.5 rounded-full bg-primary/10 py-2 pl-2 pr-3">
+        <Avatar className="h-11 w-11 shrink-0 ring-2 ring-primary">
+          <AvatarImage src={offer.offered_by.profile_photo_url ?? undefined} alt={who} />
+          <AvatarFallback className="bg-card text-xs font-semibold">{who.slice(0, 2).toUpperCase()}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="truncate text-[13px] font-semibold text-foreground">{who}</div>
+          {(note || offer.shift.template?.position || storeTag) && (
+            <div className="truncate text-[11px] text-muted-foreground">{[storeTag, note ?? offer.shift.template?.position].filter(Boolean).join(' · ')}</div>
+          )}
+          <div className="truncate text-[11px] text-foreground">{d.toFormat('ccc d')} · {formatTime(offer.shift.start_time)}–{formatTime(offer.shift.end_time)}</div>
+        </div>
+        {first && (
+          <div className="flex shrink-0 items-stretch overflow-hidden rounded-full bg-accent text-accent-foreground">
+            <button type="button" className="h-8 max-w-24 truncate px-3 text-xs font-semibold disabled:opacity-50" onClick={first.run} disabled={processing}>{first.label}</button>
+            {rest.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-label="More shift actions" className="border-l border-accent-foreground/30 px-1.5" disabled={processing}>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {rest.map((x) => <DropdownMenuItem key={x.label} onSelect={x.run}>{x.label}</DropdownMenuItem>)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        )}
+        {dialogs}
+      </div>
+    );
+  }
+
   // Slim row: date, time, role, who posted, existing status text, then Claim (everyone) and Assign (manager+).
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5">
@@ -385,55 +496,7 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         <Button size="xs" variant="ghost" className="shrink-0 rounded-full px-2.5 text-muted-foreground" onClick={() => setCancelOpen(true)} disabled={processing} aria-label="Cancel shift offer">Cancel</Button>
       )}
       </div>
-      <ShiftOfferConfirmDialog
-        shiftId={offer.shift.id}
-        ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
-        target={confirm}
-        busy={processing}
-        onCancel={() => setConfirm(null)}
-        onConfirm={handleConfirm}
-      />
-      {(direct ? dAct.cancel : canCancel) && (
-        <CancelShiftOfferDialog
-          open={cancelOpen}
-          isMine={isMine}
-          ownerName={getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
-          shiftLabel={`${d.toFormat('ccc, LLL d')} · ${formatTime(offer.shift.start_time)}–${formatTime(offer.shift.end_time)}`}
-          claimCount={claims.length}
-          busy={processing}
-          onKeep={() => setCancelOpen(false)}
-          onConfirm={handleCancelOffer}
-        />
-      )}
-      {direct && (dAct.pickSomeoneElse) && (
-        <AssignShiftDialog
-          open={redirectOpen}
-          shiftId={offer.shift.id}
-          claimerIds={[]}
-          title="Pick someone else"
-          excludeIds={[offer.offered_by?.id, offer.offered_to_user_id].filter(Boolean)}
-          passedIds={passedIds}
-          onClose={() => setRedirectOpen(false)}
-          onPick={(p) => {
-            setRedirectOpen(false);
-            // Same offer row gets the new recipient; no new offer is created.
-            void runDirect(() => redirectDirectShiftOffer(offerId, p.id), `Offered to ${p.name.split(" ")[0]}`);
-          }}
-        />
-      )}
-      {isManagerPlus && (
-        <AssignShiftDialog
-          open={assignOpen}
-          shiftId={offer.shift.id}
-          claimerIds={claims.map((c) => c.user_id)}
-          onClose={() => setAssignOpen(false)}
-          onPick={(p, info) => {
-            setAssignOpen(false);
-            // Picking someone who claimed approves their claim; anyone else is a direct assign.
-            setConfirm({ verb: info.claimed ? "Approve" : "Assign", person: p, flags: info.flags });
-          }}
-        />
-      )}
+      {dialogs}
     </div>
   );
 }

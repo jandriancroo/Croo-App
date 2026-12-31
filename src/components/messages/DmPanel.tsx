@@ -297,7 +297,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
       <NewChatDialog
         open={isNewChatOpen}
         onOpenChange={setIsNewChatOpen}
-        onChatCreated={(chatId) => { setSelectedChatId(chatId); fetchChats(); setIsNewChatOpen(false); }}
+        onChatCreated={(chatId) => { setSelectedChatId(chatId); fetchChats(); setIsNewChatOpen(false); if (!docked && !open) onOpenChange(true); }}
         canCreateGroup={isAdmin || isManager}
         locationId={currentLocation?.id}
         locationName={currentLocation?.name}

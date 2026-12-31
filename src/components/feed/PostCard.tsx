@@ -1,7 +1,9 @@
+import { PostPhotos } from './PostPhotos';
+import { StoreTag } from './StoreTag';
 import { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { MessageCircle, Eye, Megaphone, Paperclip, ThumbsUp, ThumbsDown, MoreHorizontal } from 'lucide-react';
+import { MessageCircle, Eye, Megaphone, Paperclip, ThumbsUp, ThumbsDown, MoreVertical, Pin } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import type { FeedPost } from '@/hooks/useAnnouncementFeed';
 import { cn } from '@/lib/utils';
@@ -25,6 +27,9 @@ interface PostCardProps {
   onTogglePin?: (postId: string, pinned: boolean) => void | Promise<void>;
   onEdit?: (postId: string, body: string) => void | Promise<void>;
   onMarkSeen?: (postId: string) => boolean | Promise<boolean>;
+  /** Which store(s) this went to; only set when the viewer has more than one. */
+  storeTag?: string | null;
+  storeNames?: string[];
 }
 
 
@@ -43,7 +48,7 @@ function friendlyFileName(m: { name?: string; url: string }) {
   } catch { return 'Attachment'; }
 }
 
-function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggleReaction, onDelete, onTogglePin, onEdit, onMarkSeen }: PostCardProps) {
+function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggleReaction, onDelete, onTogglePin, onEdit, onMarkSeen, storeTag, storeNames }: PostCardProps) {
   const authorName = post.author?.nickname || post.author?.full_name || 'Unknown';
   const isMine = post.author_id === currentUserId;
   const images = post.media.filter(m => m.type === 'image').slice(0, 4);
@@ -101,6 +106,9 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
   const longPressTimer = useRef<number | null>(null);
   const longPressFired = useRef(false);
   const headerRef = useRef<HTMLDivElement>(null);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const hasPhoto = images.length > 0;
+  const menuRef = useRef<HTMLButtonElement>(null);
 
   const clearLongPress = useCallback(() => {
     if (longPressTimer.current != null) {
@@ -129,84 +137,86 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
     setActionsOpen(true);
   };
 
-  return (
-    <article
-      id={`post-${post.id}`}
-      ref={rootRef}
-      className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm transition-shadow hover:shadow-md"
+  // Header: a dark pill over the photo, or the top row of a text-only card.
+  const header = (
+    <div
+      ref={headerRef}
+      className={cn(
+        'flex items-center gap-2 select-none',
+        hasPhoto ? 'max-w-full rounded-full bg-black/60 py-1 pl-1 pr-2 text-white' : cn('pl-4 pt-4', canManage ? 'pr-12' : 'pr-4'),
+        canManage && 'cursor-pointer',
+      )}
+      onPointerDown={startLongPress}
+      onPointerUp={cancelLongPress}
+      onPointerLeave={cancelLongPress}
+      onPointerCancel={cancelLongPress}
+      onContextMenu={handleHeaderContextMenu}
     >
-      {/* Magazine band header */}
-      <header className={cn('relative', post.pinned ? 'bg-accent text-accent-foreground' : 'border-t-4 border-primary bg-primary/10')}>
-        <div
-          ref={headerRef}
-          className={cn(
-            'flex items-start gap-3 px-4 py-3 select-none',
-            canManage && "cursor-pointer",
-          )}
-          onPointerDown={startLongPress}
-          onPointerUp={cancelLongPress}
-          onPointerLeave={cancelLongPress}
-          onPointerCancel={cancelLongPress}
-          onContextMenu={handleHeaderContextMenu}
-        >
-          <Avatar className="h-11 w-11 shrink-0">
-            <AvatarImage src={post.author?.profile_photo_url ?? undefined} alt={authorName} />
-            <AvatarFallback className={cn('font-semibold', post.pinned ? 'bg-accent-foreground/15 text-accent-foreground' : 'bg-primary/15 text-primary')}>
-              {getInitials(authorName)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            {/* Top row: name + timestamp */}
-            <div className="flex items-center gap-2 pr-1">
-              <span className="font-semibold text-sm truncate">{authorName}</span>
-              <span className={cn('text-xs shrink-0', post.pinned ? 'text-accent-foreground/80' : 'text-muted-foreground')}>
-                {formatDistanceToNow(new Date(post.created_at), { addSuffix: true })}
-                {post.edited_at && <span className="ml-1">· edited</span>}
-              </span>
-            </div>
-            {/* Second row: badges */}
-            <div className="flex items-center gap-1 mt-1 min-w-0">
-              {post.is_announcement && (
-                <span className="inline-flex items-center justify-center text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded-md bg-background text-foreground shadow-sm" aria-label="Announcement" title="Announcement"><Megaphone className="h-3.5 w-3.5" /></span>
-              )}
-              {post.badge && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded-md bg-background text-foreground shadow-sm min-w-0">
-                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: post.badge.color ?? 'hsl(var(--primary))' }} />
-                  <span className="truncate">{post.badge.label}</span>
-                </span>
-              )}
-              {post.channel && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded-md bg-background text-foreground shadow-sm min-w-0">
-                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: post.channel.color ?? 'hsl(var(--primary))' }} />
-                  <span className="truncate">{post.channel.name}</span>
-                </span>
-              )}
-            </div>
-          </div>
-          {canManage && (
-            <button
-              type="button"
-              aria-label="Post options"
-              className={cn('shrink-0 -mr-1 -mt-1 h-8 w-8 rounded-full flex items-center justify-center transition-colors', post.pinned ? 'text-accent-foreground/80 hover:bg-accent-foreground/15 hover:text-accent-foreground' : 'text-muted-foreground hover:bg-background/70 hover:text-foreground')}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setActionsOpen((o) => !o);
-              }}
-            >
-              <MoreHorizontal className="h-5 w-5" />
-            </button>
-          )}
-        </div>
-      </header>
+      <Avatar className={cn('shrink-0', hasPhoto ? 'h-7 w-7' : 'h-10 w-10')}>
+        <AvatarImage src={post.author?.profile_photo_url ?? undefined} alt={authorName} />
+        <AvatarFallback className="bg-primary/15 text-primary text-xs font-semibold">{getInitials(authorName)}</AvatarFallback>
+      </Avatar>
+      <div className={cn('min-w-0 flex items-baseline gap-2', !hasPhoto && 'flex-1')}>
+        <span className="truncate text-sm font-semibold">{authorName}</span>
+        <span className={cn('shrink-0 text-xs', hasPhoto ? 'text-white/80' : 'text-muted-foreground')}>
+          {formatDistanceToNow(new Date(post.created_at), { addSuffix: true })}
+          {post.edited_at && <span className="ml-1">· edited</span>}
+        </span>
+      </div>
+      {post.pinned && <Pin aria-label="Pinned" className="h-3.5 w-3.5 shrink-0 opacity-70" />}
+    </div>
+  );
 
+  const chips = (storeTag || post.is_announcement || post.badge || post.channel) && (
+    <div className={cn('flex flex-wrap items-center gap-1 pl-4 pt-3 min-w-0', canManage && hasPhoto ? 'pr-12' : 'pr-4')}>
+      {storeTag && <StoreTag label={storeTag} names={storeNames ?? []} />}
+      {post.is_announcement && (
+        <span className="inline-flex items-center rounded-full bg-muted px-2 py-1" aria-label="Announcement" title="Announcement"><Megaphone className="h-3.5 w-3.5" /></span>
+      )}
+      {[post.badge && { key: 'badge', label: post.badge.label, color: post.badge.color }, post.channel && { key: 'channel', label: post.channel.name, color: post.channel.color }].map((c) => c && (
+        <span key={c.key} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase min-w-0">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color ?? 'hsl(var(--primary))' }} />
+          <span className="truncate">{c.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+
+  return (
+    <article id={`post-${post.id}`} ref={rootRef} className="rounded-[26px]">
+      {/* Photo first: narrower than the card and sitting on top of it, so its corners show. */}
+      {hasPhoto && (
+        <div className="relative z-10 mx-4 overflow-hidden rounded-[26px] bg-muted shadow-lg md:mx-10">
+          <PostPhotos
+            urls={images.map((m) => m.url)}
+            onOpen={(i) => setLightboxIndex(Math.max(0, lightboxItems.indexOf(images[i])))}
+          />
+          <div className="absolute left-2 top-2 max-w-[calc(100%-1rem)]">{header}</div>
+        </div>
+      )}
+
+      <div className={cn('bg-card border border-border rounded-[26px] shadow-sm pb-3', hasPhoto && '-mt-8 pt-8', 'relative')}>
+      {/* Three dots: delete, pin, edit. Upright, top right of the text part. */}
+      {canManage && (
+        <button
+          ref={menuRef}
+          type="button"
+          aria-label="Post options"
+          className={cn('absolute right-2 z-[5] h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground', hasPhoto ? 'top-10' : 'top-4')}
+          onClick={() => setActionsOpen((o) => !o)}
+        >
+          <MoreVertical className="h-5 w-5" />
+        </button>
+      )}
+      {!hasPhoto && header}
+      {chips}
 
       {/* Actions popover (long-press) */}
       {canManage && (
         <PostActionsPopover
           open={actionsOpen}
           onOpenChange={setActionsOpen}
-          triggerRef={headerRef}
+          triggerRef={menuRef}
           canEdit={(isMine || canModerate) && !!onEdit}
           onEdit={() => {
             setEditBody(post.body);
@@ -274,43 +284,9 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
       )}
 
 
-      {/* Media grid — full-width beneath the band */}
-      {images.length > 0 && (
-        <div>
-          <div
-            className={cn(
-              'grid gap-0.5 w-full bg-muted overflow-hidden',
-              images.length === 1 && 'grid-cols-1',
-              images.length === 2 && 'grid-cols-2',
-              images.length === 3 && 'grid-cols-2',
-              images.length === 4 && 'grid-cols-2',
-            )}
-          >
-            {images.map((m, i) => {
-              const idx = lightboxItems.indexOf(m);
-              return (
-                <button
-                  type="button"
-                  key={i}
-                  onClick={() => setLightboxIndex(idx >= 0 ? idx : 0)}
-                  className={cn(
-                    'relative overflow-hidden bg-muted focus:outline-none focus:ring-2 focus:ring-primary',
-                    images.length === 3 && i === 0 && 'row-span-2',
-                    images.length === 1 ? 'aspect-video' : 'aspect-square',
-                  )}
-                >
-                  <img src={m.url} alt="" className="w-full h-full object-cover" loading="lazy" />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-
       {/* Body */}
       {(post.subject || post.body) && (
-        <div className="px-4 pt-4 pb-3 break-words">
+        <div className={cn('pl-4 pt-4 pb-1 break-words', canManage && hasPhoto && !chips ? 'pr-12' : 'pr-4')}>
           {post.is_announcement && post.subject && (
             <div className="mb-2 text-base font-semibold leading-snug text-card-foreground">{post.subject}</div>
           )}
@@ -349,74 +325,46 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
         </div>
       )}
 
-      {/* Reactions bar */}
+      {/* Likes, comments and seen on one line */}
       {(() => {
         const like = post.reactions.find(r => r.emoji === '👍');
         const dislike = post.reactions.find(r => r.emoji === '👎');
+        const pill = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium transition-colors bg-muted';
         return (
-          <div className="px-4 pt-2 flex items-center gap-2 border-t border-border/50">
-            <button
-              type="button"
-              onClick={() => onToggleReaction(post.id, '👍', !!like?.mine)}
-              className={cn(
-                'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-xs font-medium transition-colors',
-                like?.mine ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-muted',
-              )}
-              aria-pressed={!!like?.mine}
-            >
+          <div className={cn('flex flex-wrap items-center gap-2 pl-4 pt-3 text-muted-foreground', canManage && hasPhoto && !chips && !post.body && !post.subject ? 'pr-12' : 'pr-4')}>
+            <button type="button" onClick={() => onToggleReaction(post.id, '👍', !!like?.mine)} className={cn(pill, like?.mine && 'bg-primary/15 text-primary')} aria-pressed={!!like?.mine} aria-label="Like">
               <ThumbsUp className="h-3.5 w-3.5" />
               {like?.count ?? 0}
             </button>
-            <button
-              type="button"
-              onClick={() => onToggleReaction(post.id, '👎', !!dislike?.mine)}
-              className={cn(
-                'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full text-xs font-medium transition-colors',
-                dislike?.mine ? 'bg-destructive/15 text-destructive' : 'text-muted-foreground hover:bg-muted',
-              )}
-              aria-pressed={!!dislike?.mine}
-            >
+            <button type="button" onClick={() => onToggleReaction(post.id, '👎', !!dislike?.mine)} className={cn(pill, dislike?.mine && 'bg-destructive/15 text-destructive')} aria-pressed={!!dislike?.mine} aria-label="Dislike">
               <ThumbsDown className="h-3.5 w-3.5" />
               {dislike?.count ?? 0}
+            </button>
+            <button type="button" onClick={() => setCommentsOpen((o) => !o)} className={pill} aria-expanded={commentsOpen}>
+              <MessageCircle className="h-3.5 w-3.5" />
+              {post.comment_count} {post.comment_count === 1 ? 'comment' : 'comments'}
+            </button>
+            <button type="button" onClick={() => onOpenSeenBy(post)} className="ml-auto inline-flex items-center gap-1.5 text-xs hover:text-foreground">
+              <Eye className="h-3.5 w-3.5" />
+              {post.seen_count} seen
             </button>
           </div>
         );
       })()}
 
-      {/* Meta bar */}
-      <div className="px-4 py-2 flex items-center justify-between text-xs text-muted-foreground">
-        <button
-          type="button"
-          onClick={() => {
-            const el = document.getElementById(`comment-input-${post.id}`);
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              (el as HTMLInputElement).focus({ preventScroll: true });
-            }
-          }}
-          className="inline-flex items-center gap-1.5 hover:text-foreground"
-        >
-          <MessageCircle className="h-3.5 w-3.5" />
-          {post.comment_count} {post.comment_count === 1 ? 'comment' : 'comments'}
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenSeenBy(post)}
-          className="inline-flex items-center gap-1.5 hover:text-foreground"
-        >
-          <Eye className="h-3.5 w-3.5" />
-          {post.seen_count} seen
-        </button>
+      {/* Comments open inside the same card */}
+      {commentsOpen && (
+        <div className="mt-2">
+          <InlineComments
+            postId={post.id}
+            allowComments={post.allow_comments}
+            currentUserId={currentUserId}
+            canModerate={canModerate || post.author_id === currentUserId}
+            initialCount={post.comment_count}
+          />
+        </div>
+      )}
       </div>
-
-      {/* Inline comments */}
-      <InlineComments
-        postId={post.id}
-        allowComments={post.allow_comments}
-        currentUserId={currentUserId}
-        canModerate={canModerate || post.author_id === currentUserId}
-        initialCount={post.comment_count}
-      />
 
       <MediaLightbox
         items={lightboxItems}

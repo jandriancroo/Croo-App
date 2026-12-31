@@ -1,5 +1,7 @@
+import { PostPhotos } from './PostPhotos';
 import { useEffect, useRef, useState } from 'react';
 import { useDuo } from '@/hooks/useDuo';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
@@ -42,13 +44,18 @@ interface PostComposerProps {
   /** Stores the poster may send to (announcementScopeLocations). More than one shows the Locations row. */
   locationOptions?: ScopeLocation[];
   currentLocationId?: string | null;
+  /** Opened from "New announcement": start with the announcement switch on. */
+  startAsAnnouncement?: boolean;
 }
 
 export function PostComposer({
   open, onOpenChange, channels, badges, canAnnounce, canCreateBadges,
-  onSubmit, onCreateBadge, locationOptions = [], currentLocationId = null,
+  onSubmit, onCreateBadge, locationOptions = [], currentLocationId = null, startAsAnnouncement = false,
 }: PostComposerProps) {
   const duo = useDuo();
+  const isMobile = useIsMobile();
+  // Desktop: the same 520px side panel as Chats / Ask Theo. Phone keeps the bottom sheet.
+  const drawer = !duo.isDuo && !isMobile;
   const { user } = useAuth();
   const allowAutoFocus = useDuoSafeAutoFocus();
   const photoRef = useRef<HTMLInputElement>(null);
@@ -90,6 +97,10 @@ export function PostComposer({
       setChannelId(defaultChannelId);
     }
   }, [open, channelId, channels, defaultChannelId]);
+
+  useEffect(() => {
+    if (open && startAsAnnouncement && canAnnounce) setIsAnnouncement(true);
+  }, [open, startAsAnnouncement, canAnnounce]);
 
   const handleFiles = async (files: FileList | null, kind: 'image' | 'file') => {
     if (!files || !user) return;
@@ -162,18 +173,21 @@ export function PostComposer({
   return (
     <>
       <Sheet open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
-        <SheetContent side={duo.isDuo ? 'right' : 'bottom'} className={duo.isDuo ? 'duo-slide p-0 flex flex-col' : 'h-[90vh] rounded-t-2xl p-0 flex flex-col'}>
+        <SheetContent
+          side={duo.isDuo || drawer ? 'right' : 'bottom'}
+          className={duo.isDuo ? 'duo-slide p-0 flex flex-col' : isMobile ? 'h-[90vh] rounded-t-2xl p-0 flex flex-col' : 'desk-drawer w-[520px] sm:max-w-[520px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
+        >
           {/* pr-14 (not Duo): leaves room for the sheet close X (right-4, h-8 w-8) so it no longer sits on the Post button. */}
-          <SheetHeader className={`pt-4 pb-2 pl-4 shrink-0 flex-row items-center justify-between ${duo.isDuo ? 'pr-4' : 'pr-14'}`}>
-            <SheetTitle>{isAnnouncement ? 'New announcement' : 'New post'}</SheetTitle>
+          <SheetHeader className={`pt-4 pb-2 pl-4 shrink-0 flex-row items-center justify-between ${duo.isDuo ? 'pr-4' : 'pr-14'} ${drawer ? 'bg-primary text-primary-foreground pb-3' : ''}`}>
+            <SheetTitle className={drawer ? 'text-primary-foreground' : undefined}>{isAnnouncement ? 'New announcement' : 'New post'}</SheetTitle>
             {!duo.isDuo && (
-              <Button size="sm" onClick={handleSubmit} disabled={!canSubmit}>
+              <Button size="sm" variant={drawer ? 'secondary' : 'default'} onClick={handleSubmit} disabled={!canSubmit}>
                 {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Post'}
               </Button>
             )}
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-4">
+          <div className={`flex-1 overflow-y-auto px-4 pb-4 space-y-4 ${drawer ? 'pt-4' : ''}`}>
             {isAnnouncement && (
               <div className="space-y-1.5">
                 <Label htmlFor="announcement-subject">Subject</Label>
@@ -191,29 +205,34 @@ export function PostComposer({
               value={body}
               onChange={e => setBody(e.target.value)}
               placeholder="Share something with the team..."
-              className="min-h-[140px] text-base border-0 shadow-none focus-visible:ring-0 resize-none p-0"
+              className={`min-h-[140px] text-base border-0 shadow-none focus-visible:ring-0 resize-none ${drawer ? 'p-3' : 'p-0'}`}
               maxLength={4000}
             />
 
             {media.length > 0 && (
               <div className="space-y-2">
-                {media.some(m => m.type === 'image') && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {media.map((m, i) => m.type === 'image' && (
-                      <div key={i} className="relative aspect-square rounded-lg overflow-hidden bg-muted">
-                        <img src={m.url} alt="" className="w-full h-full object-cover" />
-                        <Button variant="ghost" size="icon-sm"
-                         
-                          onClick={() => setMedia(list => list.filter((_, idx) => idx !== i))}
-                          className="[&_svg]:size-auto absolute top-1 right-1 bg-black/60 text-white flex items-center justify-center"
-                          aria-label="Remove image"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
+                {media.some(m => m.type === 'image') && (() => {
+                  const photos = media.filter(m => m.type === 'image');
+                  return (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs uppercase tracking-wide text-muted-foreground">Preview</Label>
+                      <div className="overflow-hidden rounded-[26px] bg-muted shadow-lg">
+                        <PostPhotos
+                          urls={photos.map(m => m.url)}
+                          renderOverlay={(i) => (
+                            <Button variant="ghost" size="icon-sm"
+                              onClick={() => setMedia(list => list.filter(m => m !== photos[i]))}
+                              className="[&_svg]:size-auto absolute top-1 right-1 bg-black/60 text-white flex items-center justify-center"
+                              aria-label="Remove image"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          )}
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
                 {media.filter(m => m.type !== 'image').length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     {media.map((m, i) => m.type !== 'image' && (

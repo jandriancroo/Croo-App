@@ -33,8 +33,8 @@ interface SalesData {
   weekly?: number;
   monthly?: number;
   hourly?: Array<{ hour: string; sales: number; projected?: number; checksCount?: number; laborPercent?: number }>;
-  weeklyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }>;
-  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number }>;
+  weeklyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; pizzaCount?: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }>;
+  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; pizzaCount?: number; laborPercent?: number; laborCost?: number }>;
   guestCount?: { daily: number; weekly: number; monthly: number };
   avgTicket?: number;
   pizzaCount?: number | { daily: number; weekly: number; monthly: number };
@@ -186,7 +186,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       // Week sales + payments (single round-trip)
       supabase
         .from('sales_cache')
-        .select('sale_date, net_sales, guest_count, initial_projection, living_projection, override_projection, payments_data')
+        .select('sale_date, net_sales, guest_count, pizza_count, initial_projection, living_projection, override_projection, payments_data')
         .eq('location_id', currentLocation.id)
         .gte('sale_date', weekStartStr)
         .lte('sale_date', weekEndStr)
@@ -194,7 +194,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       // Month sales + payments (single round-trip)
       supabase
         .from('sales_cache')
-        .select('sale_date, net_sales, guest_count, initial_projection, living_projection, override_projection, payments_data')
+        .select('sale_date, net_sales, guest_count, pizza_count, initial_projection, living_projection, override_projection, payments_data')
         .eq('location_id', currentLocation.id)
         .gte('sale_date', monthStartStr)
         .lte('sale_date', monthEndStr)
@@ -258,7 +258,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     const todayStr = todayTzStr;
     
     // Build full 7-day breakdown with labor data
-    const weeklyBreakdown: { date: string; sales: number; projected: number; guestCount: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }[] = [];
+    const weeklyBreakdown: { date: string; sales: number; projected: number; guestCount: number; pizzaCount?: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }[] = [];
     for (let i = 0; i < 7; i++) {
       const dayStr = weekStart.plus({ days: i }).toFormat('yyyy-MM-dd');
       const existingData = weekDataMap.get(dayStr);
@@ -278,6 +278,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         // Use only the stored daily goal; actual sales stay separate
         projected: resolved.value ?? 0,
         guestCount: existingData?.guest_count || 0,
+        pizzaCount: existingData?.pizza_count || 0,
         laborPercent,
         laborCost,
         projectionSource: resolved.source
@@ -318,7 +319,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     );
 
     
-    const monthlyBreakdownFull: { date: string; sales: number; projected: number; guestCount: number; laborPercent?: number; laborCost?: number }[] = [];
+    const monthlyBreakdownFull: { date: string; sales: number; projected: number; guestCount: number; pizzaCount?: number; laborPercent?: number; laborCost?: number }[] = [];
     
     for (let day = 1; day <= daysInMonth; day++) {
       const dayStr = monthStart.plus({ days: day - 1 }).toFormat('yyyy-MM-dd');
@@ -339,6 +340,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         // Use only the stored daily goal; actual sales stay separate
         projected: resolved.value ?? 0,
         guestCount: existingData?.guest_count || 0,
+        pizzaCount: existingData?.pizza_count || 0,
         laborPercent: mLaborPercent,
         laborCost: mLaborCost,
       });
@@ -451,7 +453,11 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         monthly: monthlyGuests 
       },
       avgTicket: cached?.avg_ticket ? Number(cached.avg_ticket) : undefined,
-      pizzaCount: cached?.pizza_count || 0,
+      pizzaCount: {
+        daily: cached?.pizza_count || 0,
+        weekly: weeklyBreakdown.reduce((sum, d) => sum + (d.pizzaCount || 0), 0),
+        monthly: monthlyBreakdownFull.reduce((sum, d) => sum + (d.pizzaCount || 0), 0),
+      },
       productMix,
       payments: (dailyPayments.length > 0 || weeklyPayments.length > 0 || monthlyPayments.length > 0)
         ? { daily: dailyPayments, weekly: weeklyPayments, monthly: monthlyPayments }
@@ -728,7 +734,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       const monthEnd = targetDateTime.endOf('month').toFormat('yyyy-MM-dd');
       const end = targetWeekEndStr > monthEnd ? targetWeekEndStr : monthEnd;
       const { data: goals, error: goalError } = await supabase.from('sales_cache')
-        .select('sale_date, initial_projection, living_projection, override_projection')
+        .select('sale_date, guest_count, pizza_count, initial_projection, living_projection, override_projection')
         .eq('location_id', currentLocation.id).gte('sale_date', start).lte('sale_date', end);
       if (goalError) throw goalError;
       const byDate = new Map((goals || []).map(r => [r.sale_date, r]));
@@ -738,7 +744,12 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           const date = d.toFormat('yyyy-MM-dd');
           const old = existing?.find(r => r.date === date);
           const goal = resolveProjection(byDate.get(date));
-          days.push({ ...old, date, sales: old?.sales ?? 0, projected: goal.value ?? 0, projectionSource: goal.source });
+          // The live feed can leave the counts off a day, so fall back to the saved ones.
+          const live = date === dateStr;
+          const pizzaToday = typeof salesData.pizzaCount === 'object' ? salesData.pizzaCount?.daily : salesData.pizzaCount;
+          const guestCount = old?.guestCount || (live ? salesData.guestCount?.daily : byDate.get(date)?.guest_count) || 0;
+          const pizzaCount = old?.pizzaCount || (live ? pizzaToday : byDate.get(date)?.pizza_count) || 0;
+          days.push({ ...old, date, sales: old?.sales ?? 0, guestCount, pizzaCount, projected: goal.value ?? 0, projectionSource: goal.source });
         }
         return days;
       };
@@ -747,6 +758,23 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       const todayGoal = resolveProjection(byDate.get(dateStr));
       salesData.projections = { ...salesData.projections, todayProjected: todayGoal.value ?? 0, todaySource: todayGoal.source,
         weekProjected: periodGoal(salesData.weeklyBreakdown), monthProjected: periodGoal(salesData.monthlyBreakdown) };
+    }
+
+    // Month → weekly bars: the live feed sends no daily labor for month days, so fill
+    // only the missing ones from the same server rows the saved view uses.
+    if (currentLocation?.id && salesData?.monthlyBreakdown?.length) {
+      const days = salesData.monthlyBreakdown;
+      try {
+        const { data: rows, error: rowsErr } = await fetchStoreLabor([currentLocation.id], days[0].date, days[days.length - 1].date);
+        if (rowsErr) throw rowsErr;
+        const byDay = new Map((rows || []).map((r) => [r.labor_date, Number(r.labor_cost) || 0]));
+        salesData.monthlyBreakdown = days.map((d) => {
+          const cost = byDay.get(d.date) || 0;
+          return d.laborCost || !cost ? d : { ...d, laborCost: cost, laborPercent: laborPct(cost, d.sales) ?? 0 };
+        });
+      } catch (e) {
+        console.warn('[SalesOverview] month labor fill failed:', e);
+      }
     }
 
     // ── LOCKED (2026-09-18): live labor is ALWAYS punch-based ──────────────
@@ -1185,7 +1213,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     }
     
     // Group by Monday-Sunday weeks, but only count days within the target month
-    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; laborCost: number; laborSales: number; guests: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
+    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; laborCost: number; laborSales: number; guests: number; pizzas: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
     
     salesData.monthlyBreakdown.forEach(day => {
       const date = toBusinessDateTime(day.date);
@@ -1207,6 +1235,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           laborCost: 0,
           laborSales: 0,
           guests: 0,
+          pizzas: 0,
           daysInMonth: 0,
           firstDayInMonth: date,
           lastDayInMonth: date
@@ -1215,6 +1244,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       }
       bucket.sales += day.sales;
       bucket.guests += day.guestCount || 0;
+      bucket.pizzas += day.pizzaCount || 0;
       if ((day.laborCost || 0) > 0) { bucket.laborCost += day.laborCost!; bucket.laborSales += day.sales; }
       
       // Use weeklyBreakdown projection if available (for current week consistency)
@@ -1238,6 +1268,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         projected: bucket.projected,
         laborPercent: laborPct(bucket.laborCost, bucket.laborSales) ?? 0,
         guests: bucket.guests,
+        pizzas: bucket.pizzas,
         dateRange: bucket.firstDayInMonth.toMillis() === bucket.lastDayInMonth.toMillis()
           ? bucket.firstDayInMonth.toFormat('MMM d')
           : `${bucket.firstDayInMonth.toFormat('MMM d')} - ${bucket.lastDayInMonth.toFormat('MMM d')}`
@@ -1521,13 +1552,13 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   const dayPizzas = (typeof pc === 'object' ? pc.daily : pc) || 0;
   const dayPoints = (salesData?.weeklyBreakdown ?? []).map(d => {
     const dt = toBusinessDateTime(d.date);
-    return { label: dt.toFormat('ccc'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
+    return { label: dt.toFormat('ccc'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, pizzas: d.pizzaCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
   });
   const points = view === 'week' ? dayPoints
     : view === 'month' ? (monthByWeek ? monthlyWeeklyAggregated.map(w => ({ ...w, title: w.dateRange }))
       : (salesData?.monthlyBreakdown ?? []).map(d => {
         const dt = toBusinessDateTime(d.date);
-        return { label: dt.toFormat('d'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
+        return { label: dt.toFormat('d'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, pizzas: d.pizzaCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
       }))
       : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, laborPercent: (h.sales || 0) > 0 ? h.laborPercent : undefined, guests: h.checksCount, pizzas: hourTotal > 0 ? ((h.sales || 0) / hourTotal) * dayPizzas : 0, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
   return (

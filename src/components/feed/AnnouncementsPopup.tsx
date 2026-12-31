@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { useEffect, useRef, useState } from 'react';
 import { Lock, MapPin, Maximize2, X } from 'lucide-react';
 import { useLocation } from '@/hooks/useLocation';
@@ -144,8 +145,8 @@ export function AnnouncementsPopup({ enabled }: { enabled: boolean }) {
           if (!post.require_confirm && document.visibilityState === 'visible' && el.scrollTop + el.clientHeight >= el.scrollHeight - 4) void finish();
         }}>
           {images.length > 0 && <div className={images.length > 1 ? 'grid grid-cols-2 gap-2' : undefined}>
-            {images.map(({ m, i }) => <button key={i} type="button" aria-label="View photo" onClick={() => setLightboxIndex(i)} className="relative block w-full aspect-[16/10] overflow-hidden rounded-lg bg-muted">
-              <img src={m.url} alt={m.name || ''} className="h-full w-full object-cover" loading="lazy" />
+            {images.map(({ m, i }) => <button key={i} type="button" aria-label="View photo" onClick={() => setLightboxIndex(i)} className={cn('relative block w-full overflow-hidden rounded-lg bg-muted', images.length > 1 && 'aspect-square')}>
+              <img src={m.url} alt={m.name || ''} className={cn('block w-full object-contain', images.length > 1 ? 'h-full' : 'h-auto min-h-32 max-h-[55dvh]')} loading="lazy" />
               <span className="absolute bottom-2 right-2 grid h-7 w-7 place-items-center rounded-full bg-black/50 text-white"><Maximize2 className="h-3.5 w-3.5" /></span>
             </button>)}
           </div>}
