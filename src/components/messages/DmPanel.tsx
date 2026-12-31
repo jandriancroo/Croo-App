@@ -301,6 +301,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
         canCreateGroup={isAdmin || isManager}
         locationId={currentLocation?.id}
         locationName={currentLocation?.name}
+        stores={data.stores}
       />
     </>
   );

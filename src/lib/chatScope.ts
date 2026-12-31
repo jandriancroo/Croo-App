@@ -28,3 +28,23 @@ export function storeTag(ids: (string | null | undefined)[], stores: ChatStore[]
 export function storeNames(ids: (string | null | undefined)[], stores: ChatStore[]): string[] {
   return stores.filter((s) => ids.includes(s.id)).map((s) => s.name);
 }
+
+/**
+ * Stores a new chat belongs to: the fewest of my stores that cover everyone picked, the current
+ * store first. A one-to-one chat keeps every store we share, so losing one of them doesn't hide it.
+ */
+export function chatStoresFor(memberStores: string[][], myStoreIds: string[], currentId: string, isGroup: boolean): string[] {
+  const mine = [currentId, ...myStoreIds.filter((id) => id !== currentId)];
+  const people = memberStores.map((ids) => ids.filter((id) => mine.includes(id))).filter((ids) => ids.length);
+  if (!people.length) return [currentId];
+  if (!isGroup) return mine.filter((id) => people[0].includes(id));
+  const out: string[] = [];
+  let left = people;
+  while (left.length) {
+    let best = mine[0];
+    for (const id of mine) if (left.filter((p) => p.includes(id)).length > left.filter((p) => p.includes(best)).length) best = id;
+    out.push(best);
+    left = left.filter((p) => !p.includes(best));
+  }
+  return out;
+}

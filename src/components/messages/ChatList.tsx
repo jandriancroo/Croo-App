@@ -3,6 +3,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Users, Pin, PinOff, ChevronDown } from 'lucide-react';
+import { StoreTag } from '@/components/feed/StoreTag';
 import { isToday } from 'date-fns';
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
@@ -28,6 +29,8 @@ interface Chat {
   unreadCount?: number;
   messagePreview?: string;
   isPinned?: boolean;
+  storeTag?: string | null;
+  storeNames?: string[];
   chat_members?: Array<{
     user_id: string;
     profiles: {
@@ -262,6 +265,12 @@ export function ChatList({ chats, selectedChatId, onSelectChat, onTogglePin, loa
             )}
           </div>
         </div>
+        {chat.is_group && chat.storeTag && (
+          // Tapping the tag lists the stores; it must not also open the chat.
+          <div className="mt-0.5 flex" onClick={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+            <StoreTag label={chat.storeTag} names={chat.storeNames ?? []} />
+          </div>
+        )}
         {chat.messagePreview && (
           <div className="flex items-center gap-1.5 mt-1">
             <p className={`text-[14px] truncate flex-1 min-w-0 ${
