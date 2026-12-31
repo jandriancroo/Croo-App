@@ -82,7 +82,9 @@ export default function Hiring() {
   const { counts: unreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
   const hiringUnread = unreadCounts.hiring ?? 0;
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('pending');
+  const [statusFilter, setStatusFilter] = useState<string>('new');
+  // Opens on New; falls back to Pending once, if nothing is new and no filter was picked.
+  const autoFilterRef = useRef(true);
   const [rejectionTemplateFilter, setRejectionTemplateFilter] = useState<string>('all');
   const [locationFilter, setLocationFilter] = useState<string>(currentLocation?.id ?? 'all');
   useEffect(() => {
@@ -239,6 +241,7 @@ export default function Hiring() {
   const showUnassigned = isOrgLevelAccess && !isSingleStore && unassignedCount > 0;
 
   const handleStatusFilterChange = (value: string) => {
+    autoFilterRef.current = false;
     setStatusFilter(value);
     if (value !== 'rejected') setRejectionTemplateFilter('all');
   };
@@ -276,7 +279,10 @@ export default function Hiring() {
         query = query.in('location_id', scopedLocationIds);
       }
 
-      if (statusFilter !== 'all') {
+      if (statusFilter === 'new') {
+        const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+        query = query.eq('status', 'pending').gt('submitted_at', since);
+      } else if (statusFilter !== 'all') {
         query = query.eq('status', statusFilter as ApplicationStatus);
       }
 
@@ -296,6 +302,12 @@ export default function Hiring() {
     enabled: !!organization?.id && orgLocations !== undefined,
     refetchInterval: 20_000,
   });
+
+  useEffect(() => {
+    if (!autoFilterRef.current || statusFilter !== 'new' || !applications) return;
+    autoFilterRef.current = false;
+    if (applications.length === 0) setStatusFilter('pending');
+  }, [applications, statusFilter]);
 
   // Auto-analyze applications that need analysis — each id at most once per page session
   const analyzeAttemptedRef = useRef<Set<string>>(new Set());
@@ -466,7 +478,7 @@ export default function Hiring() {
   useEffect(() => {
     if (!deepLinkAppId || appsLoading || !applications) return;
     // The list opens on Pending; a linked applicant may have moved on, so look through all.
-    if (statusFilter !== 'all') { setStatusFilter('all'); return; }
+    if (statusFilter !== 'all') { autoFilterRef.current = false; setStatusFilter('all'); return; }
     if (applications.some((a: any) => a.id === deepLinkAppId)) setSelectedApplicant(deepLinkAppId);
     const next = new URLSearchParams(hiringParams);
     next.delete('applicationId');
@@ -607,6 +619,7 @@ export default function Hiring() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="new">New</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="interested">Interested</SelectItem>
                     <SelectItem value="interviewing">Interviewing</SelectItem>
@@ -650,6 +663,7 @@ export default function Hiring() {
               {/* Desktop/Tablet: Tab-style selectors */}
               <div className="hidden sm:flex flex-wrap items-center gap-2">
                 {[
+                  { value: 'new', label: 'New' },
                   { value: 'all', label: 'All' },
                   { value: 'pending', label: 'Pending' },
                   { value: 'interested', label: 'Interested' },

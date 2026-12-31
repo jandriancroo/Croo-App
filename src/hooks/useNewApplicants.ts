@@ -13,6 +13,7 @@ export function useNewApplicants(locationId: string | null | undefined, enabled:
         .from('job_applications')
         .select('id', { count: 'exact', head: true })
         .eq('location_id', locationId!)
+        .eq('status', 'pending')
         .gt('submitted_at', since);
       if (error) { console.warn('[new-applicants]', error.message); return 0; }
       return count ?? 0;
