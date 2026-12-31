@@ -48,7 +48,8 @@ import { PullToRefresh } from './PullToRefresh';
 import { useDockToast } from '@/contexts/DockToastContext';
 import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
-import { HiringBubble } from '@/components/hiring/HiringBubble';
+import { HiringBubble, ApplicantBadge } from '@/components/hiring/HiringBubble';
+import { useNewApplicants } from '@/hooks/useNewApplicants';
 import { CompactDashboard } from '@/components/dock/CompactDashboard';
 import { OvationScorePopover, OvationScoreTab, OvationExpandedPanel, OvationTriggerWithPanel, useReviewsData } from '@/components/dashboard/OvationScorePopover';
 import { syncChromeColor } from '@/utils/syncChrome';
@@ -429,12 +430,14 @@ export const Layout = ({
   const { canAccess: hiringInPage } = useCanAccessHiring();
   // Hiring messages badge the Hiring menu item, not Chat (unless the Inbox still holds them).
   const hiringUnread = hiringInPage ? (chatUnreadCounts.hiring ?? 0) : 0;
+  const newApplicants = useNewApplicants(currentLocation?.id, hiringInPage);
   const unreadCount = Math.max(0, (chatUnreadCounts.total ?? 0) - (chatUnreadCounts.support ?? 0) - hiringUnread);
   // The Duo menu reads this to badge its Hiring row.
   useEffect(() => {
     document.documentElement.dataset.hiringUnread = String(hiringUnread);
-    return () => { delete document.documentElement.dataset.hiringUnread; };
-  }, [hiringUnread]);
+    document.documentElement.dataset.newApplicants = String(newApplicants);
+    return () => { delete document.documentElement.dataset.hiringUnread; delete document.documentElement.dataset.newApplicants; };
+  }, [hiringUnread, newApplicants]);
   const { hasPermission, loading: permissionsLoading } = useRolePermissions();
   // Wait for role to load before checking - prevents flash of missing nav items
   const canAccessLogs = !roleLoading && isShiftManager; // Shift managers and above can access logbook
@@ -1206,7 +1209,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="relative flex items-center gap-2 px-2 py-1 rounded-lg transition-all text-primary-foreground/80 hover:bg-white/15 hover:text-primary-foreground">
-                    {hiringUnread > 0 && <span aria-hidden className="absolute left-7 top-0.5 z-10 size-2.5 rounded-full bg-accent ring-2 ring-primary" />}
+                    {hiringUnread + newApplicants > 0 && <span aria-hidden className="absolute left-7 top-0.5 z-10 size-2.5 rounded-full bg-accent ring-2 ring-primary" />}
                     <Avatar className="h-7 w-7 ring-2 ring-white/20">
                       <AvatarImage src={userProfile?.profile_photo_url || ''} />
                       <AvatarFallback className="text-xs bg-white/20 text-primary-foreground">{initials}</AvatarFallback>
@@ -1237,7 +1240,8 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       <DropdownMenuItem onClick={() => navigate('/hiring')} className="gap-2 cursor-pointer">
                         <Briefcase className="h-4 w-4" />
                         <span className="flex-1">Hiring</span>
-                        <HiringBubble count={hiringUnread} />
+                        <ApplicantBadge count={newApplicants} />
+<HiringBubble count={hiringUnread} />
                       </DropdownMenuItem>
                       )}
                       {(isManager || hasPermission('manage_inventory')) && inventoryConfigured && (
@@ -1253,7 +1257,8 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                     <DropdownMenuItem onClick={() => navigate('/hiring')} className="gap-2 cursor-pointer">
                       <Briefcase className="h-4 w-4" />
                       <span className="flex-1">Hiring</span>
-                      <HiringBubble count={hiringUnread} />
+                      <ApplicantBadge count={newApplicants} />
+<HiringBubble count={hiringUnread} />
                     </DropdownMenuItem>
                   )}
                   {!isAdmin && (
@@ -1372,7 +1377,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                 className="duo-folded-hide relative p-1 rounded-full transition-colors ml-auto"
                 title="More options"
               >
-                {hiringUnread > 0 && <span aria-hidden className="absolute right-0 top-0 z-10 size-3 rounded-full bg-accent ring-2 ring-primary" />}
+                {hiringUnread + newApplicants > 0 && <span aria-hidden className="absolute right-0 top-0 z-10 size-3 rounded-full bg-accent ring-2 ring-primary" />}
                 <Avatar className="h-9 w-9 ring-2 ring-white/30">
                   <AvatarImage src={userProfile?.profile_photo_url || ''} />
                   <AvatarFallback className="text-xs bg-white/20 text-primary-foreground">{initials}</AvatarFallback>
@@ -1532,7 +1537,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                             {item.path.startsWith('/inventory') && (
                               <InventoryModeBadge mode={currentInventoryMode} />
                             )}
-                            {item.path === '/hiring' && <HiringBubble count={hiringUnread} />}
+                            {item.path === '/hiring' && <><ApplicantBadge count={newApplicants} /><HiringBubble count={hiringUnread} /></>}
                           </Button>
                         );
                       })}

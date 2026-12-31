@@ -10,3 +10,13 @@ export function HiringBubble({ count, className = '' }: { count: number; classNa
     </span>
   );
 }
+
+/** "3 new" pill for the Hiring menu rows: applications from the last 24 hours. */
+export function ApplicantBadge({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-destructive px-2 text-[11px] font-bold leading-none text-destructive-foreground" aria-label={`${count} new applications`}>
+      {count > 99 ? '99+' : count} new
+    </span>
+  );
+}
