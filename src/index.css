@@ -3024,7 +3024,7 @@ html.duo .data-tile{height:100%;min-height:150px}
    hero sit flush inside it instead of floating in a white frame. */
 @media (max-width: 767.98px) {
   html:not(.duo) [data-dash-section],
-  html:not(.duo) .quick-task-section { margin-inline: -0.625rem; }
+  html:not(.duo) .quick-task-section { margin-inline: -0.625rem; width: auto !important; }
   html:not(.duo) [data-dash-section] .dash-section-title,
   html:not(.duo) .quick-task-section .dash-section-title { padding-inline: 0.625rem; }
   html:not(.duo) .dash-sales-card .dash-sales-content { padding-top: 0; }
