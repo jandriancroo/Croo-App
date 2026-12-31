@@ -29,7 +29,7 @@ export function PostActionsPopover({
   onRestore,
 }: PostActionsPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; placeAbove: boolean } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; tail: number; placeAbove: boolean } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -54,9 +54,13 @@ export function PostActionsPopover({
       if (!trigger) return;
       const r = trigger.getBoundingClientRect();
       const placeAbove = r.top > 140;
+      // Keep the menu on screen when the trigger sits near an edge; the tail still points at it.
+      const center = r.left + r.width / 2;
+      const left = Math.max(100, Math.min(center, window.innerWidth - 100));
       setPos({
         top: placeAbove ? r.top - 8 : r.bottom + 8,
-        left: r.left + r.width / 2,
+        left,
+        tail: center - left,
         placeAbove,
       });
     };
@@ -95,7 +99,7 @@ export function PostActionsPopover({
           aria-hidden
           style={{
             position: 'absolute',
-            left: '50%',
+            left: `calc(50% + ${pos.tail}px)`,
             [pos.placeAbove ? 'bottom' : 'top']: -6,
             width: 12,
             height: 12,
