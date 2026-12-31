@@ -3027,10 +3027,12 @@ html.duo .data-tile{height:100%;min-height:150px}
   }
 }
 
-/* Phone + Duo Sales Summary (SalesSummaryPhone.tsx). Own class names so the Duo
+/* Sales Summary, every screen (SalesSummaryCard.tsx). Own class names so the Duo
    restyle rules for shared utility classes never reach it. */
-.ssp { display: flex; flex-direction: column; gap: 10px; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
+.ssp { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
 .ssp p { margin: 0; }
+.ssp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ssp-plot { height: 190px; }
 .ssp-card { background: hsl(var(--card)); border: 1px solid hsl(var(--border) / 0.6); border-radius: 16px; overflow: clip; }
 .ssp-head { display: flex; align-items: center; justify-content: space-between; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 4px; }
 .ssp-head button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: inherit; }
@@ -3076,3 +3078,11 @@ html.duo .duo-dash .ssp button.ssp-chip-good { color: color-mix(in srgb, hsl(var
 html.duo .duo-dash .ssp button[role=switch] { min-height: 0; }
 html.duo .duo-dash .ssp .ssp-switch-item { min-height: 0; }
 html.duo .duo-dash .ssp .ssp-switch-item[data-state=on] { color: hsl(var(--primary-foreground)); }
+/* Room for both (iPad, desktop): numbers beside the graph. */
+@container (min-width: 640px) {
+  .ssp-grid { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 14px; }
+  .ssp-chart { display: flex; flex-direction: column; }
+  .ssp-plot { flex: 1; height: auto; min-height: 220px; position: relative; }
+  .ssp-plot > .recharts-responsive-container { position: absolute; inset: 0; }
+  .ssp-empty { flex: 1; min-height: 220px; height: auto; }
+}
