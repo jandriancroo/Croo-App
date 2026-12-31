@@ -1,3 +1,4 @@
+import { PostPhotos } from './PostPhotos';
 import { StoreTag } from './StoreTag';
 import { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -186,26 +187,10 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
       {/* Photo first: narrower than the card and sitting on top of it, so its corners show. */}
       {hasPhoto && (
         <div className="relative z-10 mx-4 overflow-hidden rounded-[26px] bg-muted shadow-lg md:mx-10">
-          <div className={cn('grid gap-0.5', images.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
-            {images.map((m, i) => {
-              const idx = lightboxItems.indexOf(m);
-              return (
-                <button
-                  type="button"
-                  key={i}
-                  aria-label="Open photo"
-                  onClick={() => setLightboxIndex(idx >= 0 ? idx : 0)}
-                  className={cn(
-                    'relative overflow-hidden bg-muted focus:outline-none focus:ring-2 focus:ring-primary',
-                    images.length === 3 && i === 0 && 'row-span-2',
-                    images.length === 1 ? 'aspect-video' : 'aspect-square',
-                  )}
-                >
-                  <img src={m.url} alt="" className="w-full h-full object-cover" loading="lazy" />
-                </button>
-              );
-            })}
-          </div>
+          <PostPhotos
+            urls={images.map((m) => m.url)}
+            onOpen={(i) => setLightboxIndex(Math.max(0, lightboxItems.indexOf(images[i])))}
+          />
           <div className="absolute left-2 top-2 max-w-[calc(100%-1rem)]">{header}</div>
         </div>
       )}
