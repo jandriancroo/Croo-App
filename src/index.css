@@ -3019,24 +3019,78 @@ html:not(.duo) .cube-frame { aspect-ratio: auto; }
 html.duo .data-tile{height:100%;min-height:150px}
 
 
-/* Phone (not Duo): 10px side margin on every page (was 16px), one card layer on the Dash. Radii unchanged.
-   Sales Summary keeps its single card (it holds the charts); the bar and
-   hero sit flush inside it instead of floating in a white frame. */
+/* Phone (not Duo): 10px side margin on every page (was 16px). */
 @media (max-width: 767.98px) {
   html:not(.duo) main.container.px-safe {
     padding-left: max(0.625rem, env(safe-area-inset-left));
     padding-right: max(0.625rem, env(safe-area-inset-right));
   }
-  html:not(.duo) .dash-sales-card .dash-sales-content { padding-top: 0; }
-  html:not(.duo) .dash-sales-card .dash-sales-flush { margin-inline: -1rem; width: auto !important; border-radius: 0 !important; }
-  html:not(.duo) .dash-sales-card .dash-sales-bar-wrap { margin-bottom: 0; }
-  html:not(.duo) .dash-sales-card .dash-sales-hero { margin-top: 0; }
 }
 
-/* Expanded Today/Week/Month detail: labor strip runs flush like the hero,
-   the product strip stays inset with its own rounded border. */
-@media (max-width: 767.98px) {
-  html:not(.duo) .dash-sales-card .dash-sales-expanded { margin-inline: -1rem; }
-  html:not(.duo) .dash-sales-card .dash-sales-expanded > .bg-primary { border-radius: 0 !important; }
-  html:not(.duo) .dash-sales-card .dash-sales-expanded > :not(.bg-primary) { margin-inline: 1rem; }
+/* Sales Summary, every screen (SalesSummaryCard.tsx). Own class names so the Duo
+   restyle rules for shared utility classes never reach it. */
+.ssp { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
+.ssp p { margin: 0; }
+.ssp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ssp-plot { height: 190px; }
+.ssp-card { background: hsl(var(--card)); border: 1px solid hsl(var(--border) / 0.6); border-radius: 16px; overflow: clip; }
+.ssp-head { display: flex; align-items: center; justify-content: space-between; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 4px; }
+.ssp-head button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: inherit; }
+.ssp-head button:disabled { opacity: 0.45; }
+.ssp-head svg { width: 20px; height: 20px; }
+.ssp-period { gap: 4px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.ssp-period svg { width: 16px; height: 16px; }
+.ssp-body { padding: 14px; }
+.ssp-label { font-size: 12px; line-height: 1.35; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.ssp-heroes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+.ssp-labor { text-align: right; border-left: 1px solid hsl(var(--border)); padding-left: 14px; }
+.ssp-big { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.ssp-sales { color: color-mix(in srgb, hsl(var(--primary)) 82%, hsl(var(--foreground))); }
+.ssp-labor-num { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }
+.ssp-chip { display: inline-flex; align-items: center; margin-top: 4px; min-height: 24px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ssp-chip-good { background: hsl(var(--success) / 0.14); }
+.ssp-chip-warn { background: hsl(var(--warning) / 0.18); }
+.ssp-chip-bad { background: hsl(var(--destructive) / 0.12); }
+.ssp-chip-good, .ssp-good { color: color-mix(in srgb, hsl(var(--success)) 72%, hsl(var(--foreground))); }
+.ssp-chip-warn { color: color-mix(in srgb, hsl(var(--warning)) 55%, hsl(var(--foreground))); }
+.ssp-chip-bad, .ssp-bad { color: color-mix(in srgb, hsl(var(--destructive)) 72%, hsl(var(--foreground))); }
+.ssp-goal { margin-top: 12px; }
+.ssp-track { height: 6px; border-radius: 99px; background: hsl(var(--muted)); overflow: hidden; margin-bottom: 4px; }
+.ssp-track i { display: block; height: 100%; border-radius: 99px; background: hsl(var(--primary)); }
+.ssp .ssp-switch { margin-top: 12px; height: 46px; border-radius: 14px; border: 1px solid hsl(var(--border)); }
+.ssp .ssp-switch-item { border-radius: 11px; font-size: 15px; font-weight: 700; color: hsl(var(--foreground)); }
+.ssp .ssp-switch-item[data-state=on] { font-weight: 700; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.ssp-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 14px; min-height: 56px; text-align: center; }
+.ssp-stat + .ssp-stat { border-left: 1px solid hsl(var(--border)); }
+.ssp-value { font-size: 18px; line-height: 1.3; font-weight: 800; }
+.ssp-chip svg { width: 13px; height: 13px; margin-right: 4px; flex: none; }
+.ssp-chip .ssp-chip-more { width: 11px; height: 11px; margin: 0 0 0 3px; opacity: 0.7; }
+.ssp-chip-info { background: hsl(var(--primary) / 0.14); color: color-mix(in srgb, hsl(var(--primary)) 72%, hsl(var(--foreground))); }
+.ssp .ssp-chip-sm { min-height: 20px; margin-top: 2px; padding: 1px 6px; font-size: 11px; letter-spacing: -0.01em; }
+.ssp-chip-sm svg:first-child { display: none; }
+.ssp-goal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.ssp-goal-row .ssp-chip { margin-top: 0; }
+.ssp-labor-text { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }
+.ssp-chart { padding: 12px 10px; }
+.ssp-chart-head { display: flex; justify-content: space-between; padding: 0 4px 4px; }
+.ssp-key::before { content: ''; display: inline-block; width: 14px; height: 0; border-top: 2px solid hsl(var(--muted-foreground) / 0.55); vertical-align: middle; margin-right: 5px; }
+.ssp-empty { height: 190px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: hsl(var(--muted-foreground)); }
+/* Dark themes: lift the two hero numbers so they stay easy to read. */
+.dark .ssp-sales, [data-theme="oled"] .ssp-sales { color: color-mix(in srgb, hsl(var(--primary)) 50%, hsl(var(--foreground))); }
+.dark .ssp-labor-num, [data-theme="oled"] .ssp-labor-num { color: color-mix(in srgb, hsl(var(--accent)) 50%, hsl(var(--foreground))); }
+/* The Duo gives every button a 44px minimum and its own ink; chips and the gross switch opt out. */
+html.duo .duo-dash .ssp button.ssp-chip { min-height: 24px; }
+html.duo .duo-dash .ssp button.ssp-chip-sm { min-height: 20px; }
+html.duo .duo-dash .ssp button.ssp-chip-bad { color: color-mix(in srgb, hsl(var(--destructive)) 72%, hsl(var(--foreground))); }
+html.duo .duo-dash .ssp button.ssp-chip-good { color: color-mix(in srgb, hsl(var(--success)) 72%, hsl(var(--foreground))); }
+html.duo .duo-dash .ssp button[role=switch] { min-height: 0; }
+html.duo .duo-dash .ssp .ssp-switch-item { min-height: 0; }
+html.duo .duo-dash .ssp .ssp-switch-item[data-state=on] { color: hsl(var(--primary-foreground)); }
+/* Room for both (iPad, desktop): numbers beside the graph. */
+@container (min-width: 640px) {
+  .ssp-grid { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 14px; }
+  .ssp-chart { display: flex; flex-direction: column; }
+  .ssp-plot { flex: 1; height: auto; min-height: 220px; position: relative; }
+  .ssp-plot > .recharts-responsive-container { position: absolute; inset: 0; }
+  .ssp-empty { flex: 1; min-height: 220px; height: auto; }
 }

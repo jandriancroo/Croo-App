@@ -1,13 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, TrendingUp, TrendingDown, Package, RefreshCcw, Flame, Activity, AlertCircle } from 'lucide-react';
-import { ResponsiveContainer, Tooltip, ComposedChart, Bar, Area, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ChevronDown, Package } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,8 +23,7 @@ import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
 import { useToastFreshness } from '@/hooks/useToastFreshness';
 import { useDuoDashPresentation } from '@/components/duo/DuoDashContext';
-import { DuoSummary } from '@/components/duo/DuoSummary';
-import { DuoSalesBars } from '@/components/duo/DuoSalesBars';
+import { SalesSummaryCard } from '@/components/dashboard/SalesSummaryCard';
 import { Switch } from '@/components/ui/switch';
 import { useShowGross } from '@/hooks/useShowGross';
 import { GROSS_FOOTNOTE, parseGrossPeriods, visibleGross, grossForHour, grossForDay, type GrossPeriods } from '@/lib/grossSales';
@@ -38,7 +34,7 @@ interface SalesData {
   monthly?: number;
   hourly?: Array<{ hour: string; sales: number; projected?: number; checksCount?: number; laborPercent?: number }>;
   weeklyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }>;
-  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number }>;
+  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number }>;
   guestCount?: { daily: number; weekly: number; monthly: number };
   avgTicket?: number;
   pizzaCount?: number | { daily: number; weekly: number; monthly: number };
@@ -107,13 +103,9 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
 
   const [activeTab, setActiveTab] = useState<string>('today');
   const [showProductMix, setShowProductMix] = useState(false);
-  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnosticInfo, setDiagnosticInfo] = useState<DiagnosticInfo | null>(null);
   const [isRepairingWeek, setIsRepairingWeek] = useState(false);
   const isMobile = useIsMobile();
-  const [expandedToday, setExpandedToday] = useState(false);
-  const [expandedWeek, setExpandedWeek] = useState(false);
-  const [expandedMonth, setExpandedMonth] = useState(false);
   const queryClient = useQueryClient();
   const isBackgroundRefreshing = useRef(false);
   const lastIntegrationErrorKey = useRef<string | null>(null);
@@ -1118,7 +1110,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       // Handle midnight (00:00) as end of day - treat as 24
       if (closeHour === 0) closeHour = 24;
       
-      const completeHourly: Array<{ hour: string; sales: number; projected?: number }> = [];
+      const completeHourly: Array<{ hour: string; sales: number; projected?: number; checksCount?: number }> = [];
       for (let hour = openHour; hour < closeHour; hour++) {
         const hourStr24 = `${hour.toString().padStart(2, '0')}:00`;
         const existingData = rawSalesData.hourly?.find(item => {
@@ -1132,7 +1124,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         completeHourly.push({
           hour: formatTime12Hour(hourStr24),
           sales: existingData?.sales || 0,
-          projected: existingData?.projected || 0
+          projected: existingData?.projected || 0,
+          checksCount: existingData?.checksCount || 0
         });
       }
 
@@ -1191,7 +1184,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     }
     
     // Group by Monday-Sunday weeks, but only count days within the target month
-    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
+    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; laborCost: number; laborSales: number; guests: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
     
     salesData.monthlyBreakdown.forEach(day => {
       const date = toBusinessDateTime(day.date);
@@ -1210,6 +1203,9 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           weekStart, 
           sales: 0, 
           projected: 0,
+          laborCost: 0,
+          laborSales: 0,
+          guests: 0,
           daysInMonth: 0,
           firstDayInMonth: date,
           lastDayInMonth: date
@@ -1217,6 +1213,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         weeklyBuckets.push(bucket);
       }
       bucket.sales += day.sales;
+      bucket.guests += day.guestCount || 0;
+      if ((day.laborCost || 0) > 0) { bucket.laborCost += day.laborCost!; bucket.laborSales += day.sales; }
       
       // Use weeklyBreakdown projection if available (for current week consistency)
       // Otherwise fall back to monthlyBreakdown projection
@@ -1237,6 +1235,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         label: `Week ${index + 1}`,
         sales: bucket.sales,
         projected: bucket.projected,
+        laborPercent: laborPct(bucket.laborCost, bucket.laborSales) ?? 0,
+        guests: bucket.guests,
         dateRange: bucket.firstDayInMonth.toMillis() === bucket.lastDayInMonth.toMillis()
           ? bucket.firstDayInMonth.toFormat('MMM d')
           : `${bucket.firstDayInMonth.toFormat('MMM d')} - ${bucket.lastDayInMonth.toFormat('MMM d')}`
@@ -1384,15 +1384,6 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     });
   };
 
-  const getChangePercent = (current: number, previous: number) => {
-    if (previous === 0) return null; // Can't calculate % change from 0
-    return ((current - previous) / previous) * 100;
-  };
-
-  const hasLaborData = !!(salesData?.labor && salesData.labor.laborPercent > 0);
-
-  type PaceStatus = 'ahead' | 'onTrack' | 'behind';
-
   const getPaceStatus = paceStatus;
 
   const todayPace = isToday && salesData?.projections?.todayPaceAdjusted
@@ -1402,153 +1393,6 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   const todayStatus = getPaceStatus(salesData?.daily || 0, todayPace, todayGoal, isToday);
   const weekStatus = getPaceStatus(salesData?.weekly || 0, calculatedWeekPace, calculatedWeekProjected, isCurrentWeek);
   const monthStatus = getPaceStatus(salesData?.monthly || 0, calculatedMonthPace, calculatedMonthProjected, isCurrentMonth);
-
-  const renderPaceVsLastYear = (pace: number, lastYear?: number) => {
-    if (!lastYear || lastYear <= 0 || pace <= 0) return null;
-    const difference = pace - lastYear;
-    const percent = (difference / lastYear) * 100;
-    const isPositive = difference >= 0;
-    return (
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={(event) => event.stopPropagation()}
-            className="mt-1 h-[18px] min-h-0 gap-[3px] whitespace-nowrap rounded-full bg-accent-foreground/20 px-1.5 py-0 text-[9px] font-bold text-accent-foreground ring-1 ring-inset ring-accent-foreground/30 hover:bg-accent-foreground/30 hover:text-accent-foreground"
-            aria-label="Show Pace comparison with last year"
-          >
-            {isPositive ? '+' : ''}{percent.toFixed(1)}% vs LY
-            <ChevronUp className="h-2.5 w-2.5 shrink-0 opacity-80" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          side="top"
-          align="center"
-          sideOffset={6}
-          onClick={(event) => event.stopPropagation()}
-          className="w-auto rounded-md border-border bg-card px-2 py-2 text-popover-foreground shadow-lg"
-        >
-          <p className="font-medium">Pace vs Last Year</p>
-          <p className="text-muted-foreground">Projected: <span className="text-foreground">{formatCurrency(pace)}</span></p>
-          <p className="text-muted-foreground">Last Year: <span className="text-foreground">{formatCurrency(lastYear)}</span></p>
-          <p className={isPositive ? 'text-success' : 'text-destructive'}>
-            Difference: <span className="font-medium">{isPositive ? '+' : '-'}{formatCurrency(Math.abs(difference))} ({isPositive ? '+' : ''}{percent.toFixed(1)}%)</span>
-          </p>
-        </PopoverContent>
-      </Popover>
-    );
-  };
-
-  const renderScoreboard = ({
-    salesLabel,
-    sales,
-    priorComparison,
-    priorComparisonLabel,
-    compLY,
-    compPeriodLabel,
-    goal,
-    pace,
-    lastYear,
-    status,
-    gross,
-  }: {
-    gross?: number | null;
-    salesLabel: string;
-    sales?: number;
-    priorComparison?: number;
-    priorComparisonLabel: string;
-    compLY?: number;
-    compPeriodLabel: string;
-    goal: number;
-    pace: number;
-    lastYear?: number;
-    status: PaceStatus | null;
-  }) => {
-    const chipValue = compLY !== undefined ? compLY : priorComparison;
-    const chipLabel = compLY !== undefined ? 'LY at this point' : priorComparisonLabel;
-    const change = chipValue !== undefined && sales !== undefined ? getChangePercent(sales, chipValue) : null;
-    return (
-      <div className="flex flex-col items-center text-center">
-        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-accent-foreground/85">{salesLabel}</p>
-        <p className="mt-1 whitespace-nowrap text-[37px] font-extrabold leading-none tracking-[-0.02em] tabular-nums text-accent-foreground">
-          {sales !== undefined ? formatCurrency(sales) : '--'}
-        </p>
-        {gross != null && (
-          <p className="mt-1 text-[12px] font-semibold leading-none tabular-nums text-accent-foreground/75" data-testid="gross-sales-line">
-            Gross {formatCurrency(gross)}
-          </p>
-        )}
-
-        {(status || change !== null) && (
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
-            {status && (
-              <span className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-accent-foreground/20 px-2 text-[11px] font-bold text-accent-foreground ring-1 ring-inset ring-accent-foreground/30">
-                {status === 'ahead' && <Flame className="h-[13px] w-[13px]" />}
-                {status === 'onTrack' && <Activity className="h-[13px] w-[13px]" />}
-                {status === 'behind' && <AlertCircle className="h-[13px] w-[13px]" />}
-                {status === 'ahead' ? 'On Fire' : status === 'onTrack' ? 'On Track' : 'Behind'}
-              </span>
-            )}
-            {change !== null && chipValue !== undefined && sales !== undefined && (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={(event) => event.stopPropagation()}
-                    className="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-accent-foreground/20 px-2 text-[11px] font-bold text-accent-foreground ring-1 ring-inset ring-accent-foreground/30 transition-colors hover:bg-accent-foreground/30"
-                    aria-label="Show sales comparison with last year"
-                  >
-                    {change >= 0 ? <TrendingUp className="h-3 w-3 shrink-0 text-success" /> : <TrendingDown className="h-3 w-3 shrink-0 text-destructive" />}
-                    <span>{change >= 0 ? '+' : ''}{change.toFixed(1)}% vs {chipLabel}</span>
-                    <ChevronUp className="h-2.5 w-2.5 shrink-0 opacity-80" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  align="center"
-                  sideOffset={6}
-                  onClick={(event) => event.stopPropagation()}
-                  className="w-auto rounded-md border-border bg-card px-2 py-2 text-popover-foreground shadow-lg"
-                >
-                  <p className="font-medium">
-                    {compLY !== undefined ? `${compPeriodLabel} vs LY at this point` : `vs ${priorComparisonLabel}`}
-                  </p>
-                  <p className="text-muted-foreground">{compPeriodLabel}: <span className="text-foreground">{formatCurrency(sales)}</span></p>
-                  <p className="text-muted-foreground">{chipLabel}: <span className="text-foreground">{formatCurrency(chipValue)}</span></p>
-                  <p className={change >= 0 ? 'text-success' : 'text-destructive'}>
-                    Difference: <span className="font-medium">{change >= 0 ? '+' : '-'}{formatCurrency(Math.abs(sales - chipValue))} ({change >= 0 ? '+' : ''}{change.toFixed(1)}%)</span>
-                  </p>
-                </PopoverContent>
-              </Popover>
-            )}
-          </div>
-        )}
-
-        <div className="mt-2.5 grid w-full grid-cols-3 rounded-xl bg-black/[0.12] px-0.5 py-2">
-          <div className="min-w-0 px-1 text-center">
-            <p className="text-[11px] font-semibold text-accent-foreground/85">Last Year</p>
-            <p className="whitespace-nowrap text-[17px] font-bold leading-[1.3] tabular-nums text-accent-foreground">
-              {lastYear !== undefined && lastYear > 0 ? formatCurrency(lastYear) : '--'}
-            </p>
-          </div>
-          <div className="min-w-0 border-x border-accent-foreground/[0.22] px-1 text-center">
-            <p className="text-[11px] font-semibold text-accent-foreground/85">Goal</p>
-            <p className="whitespace-nowrap text-[17px] font-bold leading-[1.3] tabular-nums text-accent-foreground">
-              {goal > 0 ? formatCurrency(goal) : '--'}
-            </p>
-          </div>
-          <div className="min-w-0 px-1 text-center">
-            <p className="text-[11px] font-semibold text-accent-foreground/85">Pace</p>
-            <p className="whitespace-nowrap text-[17px] font-bold leading-[1.3] tabular-nums text-accent-foreground">
-              {pace > 0 ? formatCurrency(pace) : '--'}
-            </p>
-            {renderPaceVsLastYear(pace, lastYear)}
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   // Show skeleton shimmer only on first load with no cached data
   // If we have cached data, show it immediately (stale-while-revalidate)
@@ -1588,360 +1432,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     );
   }
 
-  if (false && duoPresentation) {
-    const duoLabel = activeTab === 'today'
-      ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
-      : activeTab === 'week'
-        ? (isCurrentWeek ? 'This Week' : `${targetWeekStart.toFormat('MMM d')} - ${targetWeekEnd.toFormat('MMM d')}`)
-        : targetDateTime.toFormat('MMMM yyyy');
-    const duoStep = (direction: 'prev' | 'next') => activeTab === 'today' ? navigateDay(direction) : activeTab === 'week' ? navigateWeek(direction) : navigateMonth(direction);
-    const duoBars = activeTab === 'week'
-      ? (salesData?.weeklyBreakdown ?? []).map(d => ({ label: toBusinessDateTime(d.date).toFormat('ccc'), sales: d.sales, projected: d.projected }))
-      : activeTab === 'month'
-        ? monthlyWeeklyAggregated.map((d: any) => ({ label: d.label, sales: d.sales, projected: d.projected }))
-        : (salesData?.hourly ?? []).map(h => ({ label: h.hour, sales: h.sales, projected: h.projected }));
-    const lab = activeTab === 'week' ? salesData?.weeklyLabor : activeTab === 'month' ? salesData?.monthlyLabor : salesData?.labor;
-    const key = activeTab === 'week' ? 'weekly' : activeTab === 'month' ? 'monthly' : 'daily';
-    const pizzas = salesData?.pizzaCount !== undefined ? (typeof salesData.pizzaCount === 'object' ? String(Math.round(salesData.pizzaCount[key])) : String(salesData.pizzaCount)) : '--';
-    const guests = salesData?.guestCount?.[key];
-    const total = activeTab === 'week' ? salesData?.weekly : activeTab === 'month' ? salesData?.monthly : salesData?.daily;
-    const ticket = activeTab === 'today' ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--') : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
-    const duoStats = [
-      [{ label: 'Labor %', value: lab ? formatLaborPercent(lab.laborPercent, total) : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
-      [{ label: 'Pizzas', value: pizzas }, { label: 'Ticket', value: ticket }, { label: 'Guests', value: guests ? String(guests) : '--' }],
-    ];
-    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
-      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onCycleView={() => cycleView('next')}>{renderScoreboard(activeTab === 'week' ? {
-      salesLabel: 'WEEK-TO-DATE', sales: salesData?.weekly, priorComparison: salesData?.comparison?.prevWeek,
-      priorComparisonLabel: 'Last Week', compLY: salesData?.comparisonLY?.week, compPeriodLabel: 'This week',
-      goal: calculatedWeekProjected, pace: isCurrentWeek ? calculatedWeekPace : 0,
-      lastYear: salesData?.lastYear?.sameWeek, status: weekStatus,
-    } : activeTab === 'month' ? {
-      salesLabel: 'MONTH-TO-DATE', sales: salesData?.monthly, priorComparison: salesData?.comparison?.prevMonth,
-      priorComparisonLabel: 'Last Month', compLY: salesData?.comparisonLY?.month, compPeriodLabel: 'This month',
-      goal: calculatedMonthProjected, pace: isCurrentMonth ? calculatedMonthPace : 0,
-      lastYear: salesData?.lastYear?.sameMonth, status: monthStatus,
-    } : {
-      salesLabel: isToday ? "TODAY'S SALES" : "YESTERDAY'S SALES", sales: salesData?.daily,
-      priorComparison: salesData?.comparison?.prevDay, priorComparisonLabel: `Last ${targetDateTime.toFormat('ccc')}`,
-      compLY: salesData?.comparisonLY?.day, compPeriodLabel: isToday ? 'Today' : 'Yesterday',
-      goal: todayGoal, pace: todayPace, lastYear: salesData?.lastYear?.sameDay, status: todayStatus,
-    })}</DuoSummary>;
-  }
-  return (
-    <div>
-
-      {/* Diagnostics Panel */}
-      {showDiagnostics && (
-        <Card className="mb-4 border-dashed border-yellow-500/50 bg-yellow-500/5">
-          <CardContent className="pt-4">
-            <h4 className="font-semibold text-sm mb-2 text-yellow-600">🔍 Sales API Diagnostics</h4>
-            {diagnosticInfo ? (
-              <div className="text-xs space-y-1 font-mono">
-                <p><strong>Last Fetch:</strong> {diagnosticInfo.lastFetchTime}</p>
-                <p><strong>Location ID:</strong> {diagnosticInfo.locationId || 'N/A'}</p>
-                <p><strong>Location Name:</strong> {diagnosticInfo.locationName || 'N/A'}</p>
-                <p><strong>Target Date:</strong> {diagnosticInfo.targetDate}</p>
-                <p><strong>Error:</strong> {diagnosticInfo.error || 'None'}</p>
-                <p><strong>Authenticated:</strong> {diagnosticInfo.authenticated === undefined ? 'N/A' : diagnosticInfo.authenticated ? 'Yes' : 'No'}</p>
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Raw Response (click to expand)</summary>
-                  <pre className="mt-1 p-2 bg-muted rounded text-[10px] overflow-x-auto max-h-48 overflow-y-auto whitespace-pre-wrap break-all">
-                    {JSON.stringify(diagnosticInfo.rawResponse, null, 2)}
-                  </pre>
-                </details>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">No API call made yet. Switch locations or dates to trigger a fetch.</p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  queryClient.invalidateQueries({ queryKey: ["qubeyond-sales"] });
-                  refetch();
-                }}
-              >
-                Force Refresh
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={isRepairingWeek || !currentLocation?.id}
-                onClick={async () => {
-                  if (!currentLocation?.id) return;
-
-                  setIsRepairingWeek(true);
-                  try {
-                    const weekStart = targetWeekStart;
-                    const dates = Array.from({ length: 7 }).map((_, i) => weekStart.plus({ days: i }).toFormat('yyyy-MM-dd'));
-
-                    const results = await Promise.allSettled(
-                      dates.map((date) =>
-                        supabase.functions.invoke('sales-service', {
-                          body: { locationId: currentLocation.id, date, action: 'sync-day' },
-                        })
-                      )
-                    );
-
-                    const updatedCount = results.filter(
-                      (r) => r.status === 'fulfilled' && (r.value as any)?.data?.status === 'updated'
-                    ).length;
-
-                    toast.success('Re-synced week from source', {
-                      description: `${updatedCount}/7 days updated for ${weekStart.toFormat('MMM d')}-${weekStart.plus({ days: 6 }).toFormat('MMM d')}.`,
-                    });
-                  } catch (e) {
-                    toast.error('Week resync failed', {
-                      description: e instanceof Error ? e.message : 'Unknown error',
-                    });
-                  } finally {
-                    setIsRepairingWeek(false);
-                    queryClient.invalidateQueries({ queryKey: ['qubeyond-sales'] });
-                    refetch();
-                  }
-                }}
-              >
-                <RefreshCcw className={"mr-2 h-4 w-4" + (isRepairingWeek ? ' animate-spin' : '')} />
-                Repair week
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="dash-sales-card">
-        <CardContent className="pt-4 dash-sales-content">
-          <div className="w-full">
-            {/* Unified nav bar: chevrons navigate date, tapping label cycles view */}
-            <div className="mb-2 dash-sales-bar-wrap">
-              <div className="flex items-center justify-between bg-primary rounded-lg px-3 py-1.5 w-full dash-sales-flush">
-                <Button size="icon-sm" 
-                  variant="ghost" 
-                  onClick={() => {
-                    if (activeTab === 'today') navigateDay('prev');
-                    else if (activeTab === 'week') navigateWeek('prev');
-                    else navigateMonth('prev');
-                  }}
-                  disabled={false}
-                  className="text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground disabled:text-primary-foreground/50 rounded-full"
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                </Button>
-                <button
-                  onClick={() => cycleView('next')}
-                  aria-label="Change view: Today, Week, Month"
-                  className="inline-flex items-center justify-center gap-1 text-center px-3 py-1 select-none cursor-pointer rounded-md transition-colors"
-                >
-                  <span className="text-base md:text-lg text-primary-foreground font-semibold whitespace-nowrap">
-                    {activeTab === 'today'
-                      ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
-                      : activeTab === 'week'
-                        ? (isCurrentWeek
-                          ? 'This Week'
-                          : `${targetWeekStart.toFormat('MMM d')} - ${targetWeekEnd.toFormat('MMM d')}`)
-                        : targetDateTime.toFormat('MMMM yyyy')
-                    }
-                  </span>
-                  {/* Same plain down chevron as the mobile schedule My Week label (date-navigator.tsx): no fill, no menu. */}
-                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-primary-foreground/90" />
-                </button>
-                <Button size="icon-sm" 
-                  variant="ghost" 
-                  onClick={() => {
-                    if (activeTab === 'today') navigateDay('next');
-                    else if (activeTab === 'week') navigateWeek('next');
-                    else navigateMonth('next');
-                  }}
-                  disabled={
-                    activeTab === 'today' ? isToday
-                    : activeTab === 'week' ? isCurrentWeek
-                    : isCurrentMonth
-                  }
-                  className="text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground disabled:text-primary-foreground/50 rounded-full"
-                >
-                  <ChevronRight className="h-5 w-5" />
-                </Button>
-              </div>
-            </div>
-            
-            {/* TODAY VIEW */}
-            {activeTab === 'today' && <div className="space-y-0">
-              
-              {/* Scoreboard Hero Tile */}
-              <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush"
-                style={{ borderBottomLeftRadius: expandedToday ? '0' : undefined, borderBottomRightRadius: expandedToday ? '0' : undefined }}
-                onClick={() => setExpandedToday((v) => !v)}
-              >
-                {renderScoreboard({
-                  salesLabel: "TODAY'S SALES",
-                  sales: salesData?.daily,
-                  priorComparison: salesData?.comparison?.prevDay,
-                  priorComparisonLabel: `Last ${targetDateTime.toFormat('ccc')}`,
-                  compLY: salesData?.comparisonLY?.day,
-                  compPeriodLabel: 'Today',
-                  goal: todayGoal,
-                  pace: todayPace,
-                  lastYear: salesData?.lastYear?.sameDay,
-                  status: todayStatus,
-                  gross: visibleGross(showGross, salesData?.gross?.day, salesData?.daily),
-                })}
-                {isToday && toastFresh.isDelayed ? (
-                  <p className="mt-2.5 text-center text-[10px] font-semibold text-amber-300">
-                    Toast data delayed{toastFresh.lastLabel ? `, last update ${toastFresh.lastLabel}` : ''}
-                  </p>
-                ) : null}
-              </div>
-
-              {/* Collapsed tab */}
-              <AnimatePresence mode="wait">
-                {!expandedToday && (
-                  <motion.div
-                    key="collapsed-today"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.25, ease: "easeInOut" }}
-                    className="overflow-hidden"
-                  >
-                    <div
-                      className="mx-auto w-44 bg-primary rounded-b-xl px-4 py-2 flex items-center justify-center gap-2 cursor-pointer select-none shadow-md"
-                      onClick={() => setExpandedToday(true)}
-                    >
-                      <p className="text-sm font-bold text-white">
-                        {salesData?.labor ? formatLaborPercent(salesData.labor.laborPercent, salesData.daily) : '--'}
-                      </p>
-                      <p className="text-xs text-white/60">Labor %</p>
-                      <ChevronDown className="h-3.5 w-3.5 text-white/60" />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Expanded labor + product strips */}
-              <AnimatePresence mode="wait">
-                {expandedToday && (
-                  <motion.div
-                    key="expanded-today"
-                    initial={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    animate={{ opacity: 1, height: "auto", scaleY: 1 }}
-                    exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
-                  >
-                    {/* Labor strip */}
-                    <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-                      <div className="flex items-center divide-x divide-white/20">
-                        {[
-                          { label: "Labor %", value: salesData?.labor ? formatLaborPercent(salesData.labor.laborPercent, salesData.daily) : '--' },
-                          { label: "Labor $", value: salesData?.labor ? formatCurrency(salesData.labor.laborCost) : '--' },
-                          { label: "Hours", value: salesData?.labor ? `${salesData.labor.hoursWorked.toFixed(1)}h` : '--' },
-                        ].map((t) => (
-                          <div key={t.label} className="flex-1 text-center">
-                            <p className="text-sm font-bold text-white">{t.value}</p>
-                            <p className="text-[10px] text-white/60">{t.label}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Product strip */}
-                    <div className="flex items-center divide-x divide-border rounded-xl border border-border py-2">
-                      {[
-                        { label: "Pizzas", value: salesData?.pizzaCount !== undefined 
-                          ? String(typeof salesData.pizzaCount === 'object' ? salesData.pizzaCount.daily : salesData.pizzaCount)
-                          : '--' },
-                        { label: "Ticket", value: salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--' },
-                        { label: "Guests", value: salesData?.guestCount?.daily ? String(salesData.guestCount.daily) : '--' },
-                      ].map((t) => (
-                        <div key={t.label} className="flex-1 text-center">
-                          <p className="text-sm font-bold text-foreground">{t.value}</p>
-                          <p className="text-[10px] text-muted-foreground">{t.label}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="pt-2">
-{(() => {
-                if (!salesData?.hourly) {
-                  return (
-                    <div className="h-[200px] md:h-[280px] flex items-center justify-center text-muted-foreground">
-                      No sales data available
-                    </div>
-                  );
-                }
-                
-                // Calculate total hourly sales for pizza distribution
-                let totalHourlySales = 0;
-                for (const h of salesData.hourly) {
-                  totalHourlySales += h.sales || 0;
-                }
-                const pizzaCount = salesData.pizzaCount 
-                  ? (typeof salesData.pizzaCount === 'object' ? salesData.pizzaCount.daily : salesData.pizzaCount) 
-                  : 0;
-                
-                // Add estimated pizzas to each hour based on sales proportion
-                const hourlyWithPizzas = salesData.hourly.map(h => {
-                  const sales = h.sales || 0;
-                  return {
-                    ...h,
-                    estimatedPizzas: totalHourlySales > 0 && pizzaCount > 0
-                      ? Math.round((sales / totalHourlySales) * pizzaCount * 10) / 10
-                      : 0
-                  };
-                });
-                
-                return (
-                  <ResponsiveContainer width="100%" height={200} className="md:h-[280px]">
-                    <ComposedChart data={hourlyWithPizzas} barCategoryGap="10%" margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                      <XAxis dataKey="hour" className="text-xs" tick={{ fill: 'hsl(var(--foreground))', fontSize: 10 }} interval="preserveStartEnd" angle={-45} textAnchor="end" height={50} axisLine={false} tickLine={false} />
-                      <YAxis className="text-xs" tick={{ fill: 'hsl(var(--foreground))', fontSize: 10 }} tickFormatter={value => `$${value}`} width={40} axisLine={false} tickLine={false} />
-                      <Tooltip 
-                        content={({ active, payload, label }) => {
-                          if (!active || !payload?.length) return null;
-                          const data = payload[0]?.payload;
-                          return (
-                            <div className="bg-card border border-border rounded-md p-2 shadow-lg">
-                              <p className="font-medium">{label}</p>
-                              <p className="text-muted-foreground">Projected: <span className="text-foreground">{formatCurrency(data?.projected || 0)}</span></p>
-                              <p className="text-primary">Actual: <span className="font-medium">{formatCurrency(data?.sales || 0)}</span></p>
-                              {(() => { const g = grossForHour(showGross, salesData?.gross, String(data?.hour ?? label ?? ''), data?.sales); return g != null ? <p className="text-xs text-muted-foreground">Gross: <span className="text-foreground">{formatCurrency(g)}</span></p> : null; })()}
-                              {hasLaborData && data?.laborPercent !== undefined && data.laborPercent > 0 && (
-                                <p className="text-orange-500">Labor: <span className="font-medium">{data.laborPercent.toFixed(1)}%</span></p>
-                              )}
-                              {data?.estimatedPizzas > 0 && (
-                                <p className="text-amber-600 flex items-center gap-1">
-                                  <span>🍕</span> Pizzas: <span className="font-medium">{data.estimatedPizzas}</span>
-                                </p>
-                              )}
-                            </div>
-                          );
-                        }}
-                      />
-                      <Legend 
-                        formatter={(value) => value === 'Projected' ? 'Projected' : 'Actual'}
-                        wrapperStyle={{ fontSize: '12px' }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="projected"
-                        name="Projected"
-                        stroke="hsl(var(--muted-foreground))"
-                        strokeWidth={2}
-                        fill="hsl(var(--muted-foreground) / 0.15)"
-                      />
-                      <Bar dataKey="sales" name="Actual" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                );
-              })()}
+  const todayFooter = (
+    <>
               {lastFetchTimestamp && isToday && (() => {
                 const pos = (currentLocation?.id ? posSourceByLocation.current[currentLocation.id] : undefined) as string | undefined;
                 const label = pos === 'clover' ? 'Clover' : pos === 'qubeyond' ? 'QU' : pos === 'toast' ? 'Toast' : pos === 'aloha' ? 'Aloha' : 'POS';
@@ -1965,10 +1457,10 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                   <p className="text-center text-[10px] text-muted-foreground" data-testid="gross-footnote">{GROSS_FOOTNOTE}</p>
                 )}
               </div>
-              </div>
-
-
-              {/* Product Mix Section */}
+    </>
+  );
+  const productMixSection = (
+    <>
               {salesData?.productMix && salesData.productMix.length > 0 && (() => {
                 const sortedProductMix = [...salesData.productMix]
                   .sort((a, b) => b.sales - a.sales)
@@ -2006,335 +1498,73 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                   </Collapsible>
                 );
               })()}
-            </div>}
-            
-            {/* WEEK VIEW */}
-            {activeTab === 'week' && <div className="space-y-0">
-              
-              {/* Scoreboard Hero Tile - Week */}
-              <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush mt-2"
-                style={{ borderBottomLeftRadius: expandedWeek ? '0' : undefined, borderBottomRightRadius: expandedWeek ? '0' : undefined }}
-                onClick={() => setExpandedWeek((v) => !v)}
-              >
-                {renderScoreboard({
-                  salesLabel: 'WEEK-TO-DATE',
-                  sales: salesData?.weekly,
-                  priorComparison: salesData?.comparison?.prevWeek,
-                  priorComparisonLabel: 'Last Week',
-                  compLY: salesData?.comparisonLY?.week,
-                  compPeriodLabel: 'This week',
-                  goal: calculatedWeekProjected,
-                  pace: isCurrentWeek ? calculatedWeekPace : 0,
-                  lastYear: salesData?.lastYear?.sameWeek,
-                  status: weekStatus,
-                })}
-              </div>
+    </>
+  );
 
-              {/* Collapsed tab */}
-              <AnimatePresence mode="wait">
-                {!expandedWeek && (
-                  <motion.div
-                    key="collapsed-week"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.25, ease: "easeInOut" }}
-                    className="overflow-hidden"
-                  >
-                    <div
-                      className="mx-auto w-44 bg-primary rounded-b-xl px-4 py-2 flex items-center justify-center gap-2 cursor-pointer select-none shadow-md"
-                      onClick={() => setExpandedWeek(true)}
-                    >
-                      <p className="text-sm font-bold text-white">
-                        {salesData?.weeklyLabor ? `${salesData.weeklyLabor.laborPercent.toFixed(1)}%` : '--'}
-                      </p>
-                      <p className="text-xs text-white/60">Labor %</p>
-                      <ChevronDown className="h-3.5 w-3.5 text-white/60" />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Expanded labor + product strips */}
-              <AnimatePresence mode="wait">
-                {expandedWeek && (
-                  <motion.div
-                    key="expanded-week"
-                    initial={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    animate={{ opacity: 1, height: "auto", scaleY: 1 }}
-                    exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
-                  >
-                    <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-                      <div className="flex items-center divide-x divide-white/20">
-                        {[
-                          { label: "Labor %", value: salesData?.weeklyLabor ? `${salesData.weeklyLabor.laborPercent.toFixed(1)}%` : '--' },
-                          { label: "Labor $", value: salesData?.weeklyLabor ? formatCurrency(salesData.weeklyLabor.laborCost) : '--' },
-                          { label: "Hours", value: salesData?.weeklyLabor ? `${salesData.weeklyLabor.hoursWorked.toFixed(1)}h` : '--' },
-                        ].map((t) => (
-                          <div key={t.label} className="flex-1 text-center">
-                            <p className="text-sm font-bold text-white">{t.value}</p>
-                            <p className="text-[10px] text-white/60">{t.label}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center divide-x divide-border rounded-xl border border-border py-2">
-                      {[
-                        { label: "Pizzas", value: salesData?.pizzaCount !== undefined 
-                          ? (typeof salesData.pizzaCount === 'object' ? String(Math.round(salesData.pizzaCount.weekly)) : '--')
-                          : '--' },
-                        { label: "Ticket", value: salesData?.guestCount?.weekly && salesData?.weekly 
-                          ? formatCurrencyDecimal(salesData.weekly / salesData.guestCount.weekly) : '--' },
-                        { label: "Guests", value: salesData?.guestCount?.weekly ? String(salesData.guestCount.weekly) : '--' },
-                      ].map((t) => (
-                        <div key={t.label} className="flex-1 text-center">
-                          <p className="text-sm font-bold text-foreground">{t.value}</p>
-                          <p className="text-[10px] text-muted-foreground">{t.label}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="pt-2">
-              {salesData?.weeklyBreakdown && salesData.weeklyBreakdown.length > 0 ? (
-                <ResponsiveContainer width="100%" height={200} className="md:h-[280px]">
-                  <ComposedChart data={salesData.weeklyBreakdown.map(d => ({
-                    ...d,
-                    label: toBusinessDateTime(d.date).toFormat('ccc')
-                  }))} barCategoryGap="20%">
-                    <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                    <XAxis dataKey="label" className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} axisLine={false} tickLine={false} />
-                    <YAxis className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} tickFormatter={value => `$${value}`} axisLine={false} tickLine={false} />
-                    <Tooltip 
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const data = payload[0]?.payload;
-                        const hasWeeklyLabor = salesData?.weeklyLabor && salesData.weeklyLabor.laborPercent > 0;
-                        return (
-                          <div className="bg-card border border-border rounded-md p-2 shadow-lg">
-                            <p className="font-medium">{data?.date ? toBusinessDateTime(data.date).toFormat('cccc, MMM d') : ''}</p>
-                            <p className="text-muted-foreground">Projected: <span className="text-foreground">{formatCurrency(data?.projected || 0)}</span></p>
-                            <p className="text-primary">Actual: <span className="font-medium">{formatCurrency(data?.sales || 0)}</span></p>
-                            {(() => { const g = grossForDay(showGross, salesData?.gross, data?.date, data?.sales); return g != null ? <p className="text-xs text-muted-foreground">Gross: <span className="text-foreground">{formatCurrency(g)}</span></p> : null; })()}
-                            {hasWeeklyLabor && data?.laborPercent !== undefined && data.laborPercent > 0 && (
-                              <p className="text-blue-500">Labor: <span className="font-medium">{data.laborPercent.toFixed(1)}%</span></p>
-                            )}
-                          </div>
-                        );
-                      }}
-                    />
-                    <Legend 
-                      formatter={(value) => value === 'Projected' ? 'Projected' : 'Actual'}
-                      wrapperStyle={{ fontSize: '12px' }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="projected"
-                      name="Projected"
-                      stroke="hsl(var(--muted-foreground))"
-                      strokeWidth={2}
-                      fill="hsl(var(--muted-foreground) / 0.15)"
-                    />
-                    <Bar dataKey="sales" name="Actual" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-[200px] md:h-[280px] flex items-center justify-center text-muted-foreground">
-                  No weekly data available
-                </div>
-              )}
-              </div>
-            </div>}
-            
-            {/* MONTH VIEW */}
-            {activeTab === 'month' && <div className="space-y-0">
-              
-              {/* Scoreboard Hero Tile - Month */}
-              <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush mt-2"
-                style={{ borderBottomLeftRadius: expandedMonth ? '0' : undefined, borderBottomRightRadius: expandedMonth ? '0' : undefined }}
-                onClick={() => setExpandedMonth((v) => !v)}
-              >
-                {renderScoreboard({
-                  salesLabel: 'MONTH-TO-DATE',
-                  sales: salesData?.monthly,
-                  priorComparison: salesData?.comparison?.prevMonth,
-                  priorComparisonLabel: 'Last Month',
-                  compLY: salesData?.comparisonLY?.month,
-                  compPeriodLabel: 'This month',
-                  goal: calculatedMonthProjected,
-                  pace: isCurrentMonth ? calculatedMonthPace : 0,
-                  lastYear: salesData?.lastYear?.sameMonth,
-                  status: monthStatus,
-                })}
-              </div>
-
-              {/* Collapsed tab */}
-              <AnimatePresence mode="wait">
-                {!expandedMonth && (
-                  <motion.div
-                    key="collapsed-month"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.25, ease: "easeInOut" }}
-                    className="overflow-hidden"
-                  >
-                    <div
-                      className="mx-auto w-44 bg-primary rounded-b-xl px-4 py-2 flex items-center justify-center gap-2 cursor-pointer select-none shadow-md"
-                      onClick={() => setExpandedMonth(true)}
-                    >
-                      <p className="text-sm font-bold text-white">
-                        {salesData?.monthlyLabor ? `${salesData.monthlyLabor.laborPercent.toFixed(1)}%` : '--'}
-                      </p>
-                      <p className="text-xs text-white/60">Labor %</p>
-                      <ChevronDown className="h-3.5 w-3.5 text-white/60" />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Expanded labor + product strips */}
-              <AnimatePresence mode="wait">
-                {expandedMonth && (
-                  <motion.div
-                    key="expanded-month"
-                    initial={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    animate={{ opacity: 1, height: "auto", scaleY: 1 }}
-                    exit={{ opacity: 0, height: 0, scaleY: 0.8 }}
-                    transition={{ duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] }}
-                    className="origin-top overflow-hidden space-y-1 dash-sales-expanded"
-                  >
-                    <div className="rounded-2xl bg-primary px-3 py-2" style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}>
-                      <div className="flex items-center divide-x divide-white/20">
-                        {[
-                          { label: "Labor %", value: salesData?.monthlyLabor ? `${salesData.monthlyLabor.laborPercent.toFixed(1)}%` : '--' },
-                          { label: "Labor $", value: salesData?.monthlyLabor ? formatCurrency(salesData.monthlyLabor.laborCost) : '--' },
-                          { label: "Hours", value: salesData?.monthlyLabor ? `${salesData.monthlyLabor.hoursWorked.toFixed(1)}h` : '--' },
-                        ].map((t) => (
-                          <div key={t.label} className="flex-1 text-center">
-                            <p className="text-sm font-bold text-white">{t.value}</p>
-                            <p className="text-[10px] text-white/60">{t.label}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center divide-x divide-border rounded-xl border border-border py-2">
-                      {[
-                        { label: "Pizzas", value: salesData?.pizzaCount !== undefined 
-                          ? (typeof salesData.pizzaCount === 'object' ? String(Math.round(salesData.pizzaCount.monthly)) : '--')
-                          : '--' },
-                        { label: "Ticket", value: salesData?.guestCount?.monthly && salesData?.monthly 
-                          ? formatCurrencyDecimal(salesData.monthly / salesData.guestCount.monthly) : '--' },
-                        { label: "Guests", value: salesData?.guestCount?.monthly ? String(salesData.guestCount.monthly) : '--' },
-                      ].map((t) => (
-                        <div key={t.label} className="flex-1 text-center">
-                          <p className="text-sm font-bold text-foreground">{t.value}</p>
-                          <p className="text-[10px] text-muted-foreground">{t.label}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="pt-2">
-              {/* Mobile: Show weekly aggregated view, Desktop: Show daily view */}
-              {isMobile ? (
-                monthlyWeeklyAggregated.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={200}>
-                    <ComposedChart data={monthlyWeeklyAggregated} barCategoryGap="20%">
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                      <XAxis dataKey="label" className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} axisLine={false} tickLine={false} />
-                      <YAxis className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} tickFormatter={value => `$${value}`} axisLine={false} tickLine={false} />
-                      <Tooltip 
-                        content={({ active, payload, label }) => {
-                          if (!active || !payload?.length) return null;
-                          const data = payload[0]?.payload;
-                          return (
-                            <div className="bg-card border border-border rounded-md p-2 shadow-lg">
-                              <p className="font-medium">{data?.dateRange || label}</p>
-                              <p className="text-muted-foreground">Projected: <span className="text-foreground">{formatCurrency(data?.projected || 0)}</span></p>
-                              <p className="text-primary">Actual: <span className="font-medium">{formatCurrency(data?.sales || 0)}</span></p>
-                            </div>
-                          );
-                        }}
-                      />
-                      <Legend 
-                        formatter={(value) => value === 'Projected' ? 'Projected' : 'Actual'}
-                        wrapperStyle={{ fontSize: '12px' }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="projected"
-                        name="Projected"
-                        stroke="hsl(var(--muted-foreground))"
-                        strokeWidth={2}
-                        fill="hsl(var(--muted-foreground) / 0.15)"
-                      />
-                      <Bar dataKey="sales" name="Actual" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-[200px] flex items-center justify-center text-muted-foreground">
-                    No monthly data available
-                  </div>
-                )
-              ) : (
-                salesData?.monthlyBreakdown && salesData.monthlyBreakdown.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={280}>
-                    <ComposedChart data={salesData.monthlyBreakdown.map(d => ({
-                      ...d,
-                      label: toBusinessDateTime(d.date).toFormat('d')
-                    }))} barCategoryGap="5%">
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-                      <XAxis dataKey="label" className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} interval={2} axisLine={false} tickLine={false} />
-                      <YAxis className="text-xs" tick={{ fill: 'hsl(var(--foreground))' }} tickFormatter={value => `$${value}`} axisLine={false} tickLine={false} />
-                      <Tooltip 
-                        content={({ active, payload }) => {
-                          if (!active || !payload?.length) return null;
-                          const data = payload[0]?.payload;
-                          return (
-                            <div className="bg-card border border-border rounded-md p-2 shadow-lg">
-                              <p className="font-medium">{data?.date ? toBusinessDateTime(data.date).toFormat('cccc, MMM d') : ''}</p>
-                              <p className="text-muted-foreground">Projected: <span className="text-foreground">{formatCurrency(data?.projected || 0)}</span></p>
-                              <p className="text-primary">Actual: <span className="font-medium">{formatCurrency(data?.sales || 0)}</span></p>
-                              {(() => { const g = grossForDay(showGross, salesData?.gross, data?.date, data?.sales); return g != null ? <p className="text-xs text-muted-foreground">Gross: <span className="text-foreground">{formatCurrency(g)}</span></p> : null; })()}
-                            </div>
-                          );
-                        }}
-                      />
-                      <Legend 
-                        formatter={(value) => value === 'Projected' ? 'Projected' : 'Actual'}
-                        wrapperStyle={{ fontSize: '12px' }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="projected"
-                        name="Projected"
-                        stroke="hsl(var(--muted-foreground))"
-                        strokeWidth={2}
-                        fill="hsl(var(--muted-foreground) / 0.15)"
-                      />
-                      <Bar dataKey="sales" name="Actual" fill="hsl(var(--primary))" radius={[2, 2, 0, 0]} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-[280px] flex items-center justify-center text-muted-foreground">
-                    No monthly data available
-                  </div>
-                )
-              )}
-              </div>
-            </div>}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+  const view = activeTab as 'today' | 'week' | 'month';
+  const step = (d: 'prev' | 'next') => view === 'today' ? navigateDay(d) : view === 'week' ? navigateWeek(d) : navigateMonth(d);
+  const periodKey = view === 'today' ? 'daily' : view === 'week' ? 'weekly' : 'monthly';
+  const total = salesData?.[periodKey];
+  const lab = view === 'today' ? salesData?.labor : view === 'week' ? salesData?.weeklyLabor : salesData?.monthlyLabor;
+  const ly = view === 'today' ? salesData?.comparisonLY?.day : view === 'week' ? salesData?.comparisonLY?.week : salesData?.comparisonLY?.month;
+  const prior = view === 'today' ? salesData?.comparison?.prevDay : view === 'week' ? salesData?.comparison?.prevWeek : salesData?.comparison?.prevMonth;
+  const priorLabel = view === 'today' ? `Last ${targetDateTime.toFormat('ccc')}` : view === 'week' ? 'Last Week' : 'Last Month';
+  const guests = salesData?.guestCount?.[periodKey];
+  const pc = salesData?.pizzaCount;
+  const pizzas = pc === undefined ? '--' : typeof pc === 'object' ? String(Math.round(pc[periodKey])) : view === 'today' ? String(pc) : '--';
+  const ticket = view === 'today'
+    ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--')
+    : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
+  const monthByWeek = isMobile || duoPresentation;
+  const hourTotal = (salesData?.hourly ?? []).reduce((sum, h) => sum + (h.sales || 0), 0);
+  const dayPizzas = (typeof pc === 'object' ? pc.daily : pc) || 0;
+  const dayPoints = (salesData?.weeklyBreakdown ?? []).map(d => {
+    const dt = toBusinessDateTime(d.date);
+    return { label: dt.toFormat('ccc'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
+  });
+  const points = view === 'week' ? dayPoints
+    : view === 'month' ? (monthByWeek ? monthlyWeeklyAggregated.map(w => ({ ...w, title: w.dateRange }))
+      : (salesData?.monthlyBreakdown ?? []).map(d => {
+        const dt = toBusinessDateTime(d.date);
+        return { label: dt.toFormat('d'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
+      }))
+      : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, guests: h.checksCount, pizzas: hourTotal > 0 ? ((h.sales || 0) / hourTotal) * dayPizzas : 0, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
+  return (
+    <SalesSummaryCard
+      view={view}
+      monthByWeek={monthByWeek}
+      periodLabel={view === 'today'
+        ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
+        : view === 'week'
+          ? (isCurrentWeek ? 'This Week' : `${targetWeekStart.toFormat('MMM d')} - ${targetWeekEnd.toFormat('MMM d')}`)
+          : targetDateTime.toFormat('MMMM yyyy')}
+      onPrev={() => step('prev')}
+      onNext={() => step('next')}
+      nextDisabled={view === 'today' ? isToday : view === 'week' ? isCurrentWeek : isCurrentMonth}
+      onCycleView={() => cycleView('next')}
+      salesLabel={view === 'today' ? (isToday ? "Today's sales" : 'Sales') : view === 'week' ? 'Week to date' : 'Month to date'}
+      sales={total}
+      gross={view === 'today' ? visibleGross(showGross, salesData?.gross?.day, salesData?.daily) : null}
+      comparison={ly !== undefined ? { value: ly, label: 'LY', detail: 'Versus last year at this point' }
+        : prior !== undefined ? { value: prior, label: priorLabel, detail: `Versus ${priorLabel.toLowerCase()}` } : null}
+      goal={view === 'today' ? todayGoal : view === 'week' ? calculatedWeekProjected : calculatedMonthProjected}
+      pace={view === 'today' ? todayPace : view === 'week' ? (isCurrentWeek ? calculatedWeekPace : 0) : (isCurrentMonth ? calculatedMonthPace : 0)}
+      paceStatus={view === 'today' ? todayStatus : view === 'week' ? weekStatus : monthStatus}
+      lastYear={view === 'today' ? salesData?.lastYear?.sameDay : view === 'week' ? salesData?.lastYear?.sameWeek : salesData?.lastYear?.sameMonth}
+      labor={lab}
+      laborPercentText={lab ? formatLaborPercent(lab.laborPercent, total) : '--'}
+      goalDate={targetDateStr}
+      pizzas={pizzas}
+      ticket={ticket}
+      guests={guests ? String(guests) : '--'}
+      points={points}
+      laborPoints={view === 'month' ? points : dayPoints}
+      delayedNote={view === 'today' && isToday && toastFresh.isDelayed ? (
+        <p className="mt-2 text-xs font-semibold text-warning">Toast data delayed{toastFresh.lastLabel ? `, last update ${toastFresh.lastLabel}` : ''}</p>
+      ) : null}
+      footer={view === 'today' ? todayFooter : null}
+    >
+      {view === 'today' ? productMixSection : null}
+    </SalesSummaryCard>
   );
 }
