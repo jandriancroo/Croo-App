@@ -16,12 +16,13 @@ export function PinnedTiles({ posts, onSelect, tagFor }: { posts: FeedPost[]; on
           const photo = p.media.find((m) => m.type === 'image')?.url;
           const title = p.subject || p.body.split('\n')[0] || 'Pinned post';
           const tag = tagFor?.(p.store_ids ?? []);
+          const name = p.author?.nickname || p.author?.full_name || '';
           return (
+            <div key={p.id} className="relative shrink-0 pb-2 pr-2">
             <button
-              key={p.id}
               type="button"
               onClick={() => onSelect(p.id)}
-              className={`relative flex h-24 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left shadow-sm ${photo ? 'bg-muted text-white' : COLORS[i % COLORS.length]}`}
+              className={`relative flex h-24 w-32 flex-col justify-between overflow-hidden rounded-[22px] p-3 text-left shadow-sm ${photo ? 'bg-muted text-white' : COLORS[i % COLORS.length]}`}
             >
               {photo ? (
                 <>
@@ -37,6 +38,15 @@ export function PinnedTiles({ posts, onSelect, tagFor }: { posts: FeedPost[]; on
                 <span className="block truncate text-[10px] opacity-80">{tag ?? formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}</span>
               </span>
             </button>
+              {/* Who posted it: sits over the tile's corner, half outside. */}
+              {p.author && (
+                <span title={name} className="pointer-events-none absolute bottom-0 right-0 grid h-8 w-8 place-items-center overflow-hidden rounded-full border-2 border-background bg-muted text-xs font-semibold text-foreground shadow">
+                  {p.author.profile_photo_url
+                    ? <img src={p.author.profile_photo_url} alt={name} className="h-full w-full object-cover" />
+                    : <span aria-label={name}>{name.charAt(0).toUpperCase()}</span>}
+                </span>
+              )}
+            </div>
           );
         })}
       </ScrollRow>

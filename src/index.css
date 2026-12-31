@@ -3044,8 +3044,12 @@ html.duo .data-tile{height:100%;min-height:150px}
 .ssp-period svg { width: 16px; height: 16px; }
 .ssp-body { padding: 14px; }
 .ssp-label { font-size: 12px; line-height: 1.35; font-weight: 600; color: hsl(var(--muted-foreground)); }
-.ssp-heroes { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
-.ssp-labor { text-align: right; border-left: 1px solid hsl(var(--border)); padding-left: 14px; }
+.ssp-heroes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); text-align: center; }
+.ssp-labor { border-left: 1px solid hsl(var(--border)); padding-left: 14px; }
+/* Each half sizes its own number, so a long one shrinks instead of pushing the divider. */
+.ssp-heroes > div { container-type: inline-size; min-width: 0; }
+.ssp-heroes > div:first-child { padding-right: 14px; }
+.ssp-heroes .ssp-big { font-size: min(34px, 20cqw); }
 .ssp-big { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
 .ssp-sales { color: color-mix(in srgb, hsl(var(--primary)) 82%, hsl(var(--foreground))); }
 .ssp-labor-num { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }

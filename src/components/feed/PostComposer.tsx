@@ -1,3 +1,4 @@
+import { PostPhotos } from './PostPhotos';
 import { useEffect, useRef, useState } from 'react';
 import { useDuo } from '@/hooks/useDuo';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -210,23 +211,28 @@ export function PostComposer({
 
             {media.length > 0 && (
               <div className="space-y-2">
-                {media.some(m => m.type === 'image') && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {media.map((m, i) => m.type === 'image' && (
-                      <div key={i} className="relative aspect-square rounded-lg overflow-hidden bg-muted">
-                        <img src={m.url} alt="" className="w-full h-full object-cover" />
-                        <Button variant="ghost" size="icon-sm"
-                         
-                          onClick={() => setMedia(list => list.filter((_, idx) => idx !== i))}
-                          className="[&_svg]:size-auto absolute top-1 right-1 bg-black/60 text-white flex items-center justify-center"
-                          aria-label="Remove image"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
+                {media.some(m => m.type === 'image') && (() => {
+                  const photos = media.filter(m => m.type === 'image');
+                  return (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs uppercase tracking-wide text-muted-foreground">Preview</Label>
+                      <div className="overflow-hidden rounded-[26px] bg-muted shadow-lg">
+                        <PostPhotos
+                          urls={photos.map(m => m.url)}
+                          renderOverlay={(i) => (
+                            <Button variant="ghost" size="icon-sm"
+                              onClick={() => setMedia(list => list.filter(m => m !== photos[i]))}
+                              className="[&_svg]:size-auto absolute top-1 right-1 bg-black/60 text-white flex items-center justify-center"
+                              aria-label="Remove image"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          )}
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  );
+                })()}
                 {media.filter(m => m.type !== 'image').length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     {media.map((m, i) => m.type !== 'image' && (
