@@ -2883,13 +2883,14 @@ html.duo .duo-quick-task .truncate {
     padding: 0;
   }
 
-  /* Ask Theo typed chat: 420px drawer flush to the right edge, teal header. */
+  /* Ask Theo typed chat: 520px drawer flush to the right edge, teal header. */
   html:not(.duo) .theo-chat-panel {
     left: auto !important;
     right: 0 !important;
     top: 12px !important;
     height: calc(100dvh - 24px) !important;
-    width: 420px;
+    width: 520px;
+    max-width: calc(100vw - 24px);
     margin: 0 !important;
     border-radius: 22px 0 0 22px !important;
     border-right-width: 0;

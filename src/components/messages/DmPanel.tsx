@@ -286,7 +286,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={isMobile ? 'bottom' : 'right'}
-          className={duo.isDuo ? 'duo-slide p-0 gap-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 gap-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[420px] sm:max-w-[420px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
+          className={duo.isDuo ? 'duo-slide p-0 gap-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 gap-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[520px] sm:max-w-[520px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
         >
           {headerEl}
           {body}
