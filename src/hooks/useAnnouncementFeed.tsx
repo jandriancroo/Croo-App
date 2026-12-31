@@ -1,3 +1,4 @@
+import { pinStillActive } from '@/lib/pinExpiry';
 import { useCallback, useEffect, useState } from 'react';
 import { useAppResume } from '@/lib/appResume';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
@@ -185,7 +186,7 @@ export function useAnnouncementFeed(
     queryFn: async (): Promise<FeedPost[]> => {
       let q = supabase
         .from('announcement_posts')
-        .select('id, author_id, brand_id, location_id, channel_id, badge_id, is_announcement, require_confirm, subject, body, media, pinned, allow_comments, created_at, edited_at')
+        .select('id, author_id, brand_id, location_id, channel_id, badge_id, is_announcement, require_confirm, subject, body, media, pinned, pinned_at, allow_comments, created_at, edited_at')
         .is('deleted_at', null)
         .order('pinned', { ascending: false })
         .order('created_at', { ascending: false })
@@ -248,6 +249,7 @@ export function useAnnouncementFeed(
         const postReads = (reads ?? []).filter((r: any) => r.post_id === p.id);
         return {
           ...p,
+          pinned: pinStillActive(p.pinned, p.pinned_at, p.created_at),
           media: (Array.isArray(p.media) ? p.media : []) as unknown as FeedMedia[],
           author: authorMap.get(p.author_id) ?? null,
           channel: p.channel_id ? channelMap.get(p.channel_id) ?? null : null,

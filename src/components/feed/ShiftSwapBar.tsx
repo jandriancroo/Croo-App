@@ -1,33 +1,28 @@
-import { ArrowLeftRight } from 'lucide-react';
+import { useState } from 'react';
 import { OpenShiftCard } from '@/components/feed/OpenShiftCard';
+import { ScrollRow } from '@/components/feed/ScrollRow';
 import type { OpenShiftOffer } from '@/hooks/useOpenShiftOffers';
 
-/** "Shift Swaps" bar at the top of the activity feed. Always expanded. */
+/** Open shifts row above the feed: short cards that scroll sideways; "See all" stacks every one. */
 export function ShiftSwapBar({ offers }: { offers: OpenShiftOffer[] }) {
+  const [all, setAll] = useState(false);
   if (!offers.length) return null;
-  const openCount = offers.filter((o) => o.status === 'available').length;
-  const pending = offers.filter((o) => o.status === 'claimed').length;
-  const covered = offers.filter((o) => o.status === 'approved').length;
-  const summary = [openCount && `${openCount} open`, pending && `${pending} awaiting approval`, covered && `${covered} covered`]
-    .filter(Boolean).join(' · ');
   const sorted = [...offers].sort((a, b) => (a.shift_date || '').localeCompare(b.shift_date || ''));
+  const cards = sorted.map((o) => (
+    <OpenShiftCard key={o.id} offerId={o.id} variant="pill" started={o.started} />
+  ));
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-      <div className="flex min-h-[52px] items-center gap-3 px-3 py-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15">
-          <ArrowLeftRight className="h-4 w-4 text-accent" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-foreground">Shift Swaps</span>
-          <span className="block truncate text-xs text-muted-foreground">{summary}</span>
-        </span>
+    <section aria-label="Open shifts" className="space-y-1.5">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/85">Open shifts, {offers.length}</span>
+        {offers.length > 1 && (
+          <button type="button" className="text-xs font-semibold text-primary" onClick={() => setAll((v) => !v)}>
+            {all ? 'Show less' : 'See all'}
+          </button>
+        )}
       </div>
-      <div className="divide-y divide-border border-t border-border">
-        {sorted.map((o) => (
-          <OpenShiftCard key={o.id} offerId={o.id} compact started={o.started} />
-        ))}
-      </div>
-    </div>
+      {all ? <div className="flex flex-wrap gap-2">{cards}</div> : <ScrollRow>{cards}</ScrollRow>}
+    </section>
   );
 }
