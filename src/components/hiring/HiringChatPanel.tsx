@@ -355,7 +355,7 @@ export function HiringChatPanel({ applicationId, applicantName, onConversationDe
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => window.open(`/messages?tab=hiring&applicationId=${applicationId}`, '_blank')}
+              onClick={() => window.open(`/hiring?chat=${applicationId}`, '_blank')}
               className="text-xs"
             >
               <ExternalLink className="h-3 w-3" />
