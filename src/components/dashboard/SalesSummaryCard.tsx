@@ -90,7 +90,7 @@ function ComparePopup({ percent, chipText, title, rows, className = '' }: {
 const OPTIONS: SegmentedOption<SummaryMetric>[] = [
   { value: 'sales', label: 'Sales' },
   { value: 'labor', label: 'Labor' },
-  { value: 'product', label: 'Product' },
+  { value: 'product', label: 'Guests' },
 ];
 
 function Stat({ label, children, tone }: { label: string; children: ReactNode; tone?: 'good' | 'bad' }) {
@@ -223,6 +223,7 @@ export function SalesSummaryCard(p: Props) {
                     {metric === 'sales' && (d.laborPercent || 0) > 0 && <p className="ssp-labor-text">Labor: <span className="font-medium">{d.laborPercent!.toFixed(1)}%</span></p>}
                     {metric === 'sales' && (d.guests || 0) > 0 && <p className="text-muted-foreground">Guests: {d.guests}</p>}
                     {metric !== 'labor' && (d.pizzas || 0) > 0 && <p className="text-muted-foreground">🍕 Pizzas: about {Math.round(d.pizzas!)}</p>}
+                    {metric === 'product' && (d.guests || 0) > 0 && d.sales > 0 && <p className="text-muted-foreground">Avg ticket: ${(d.sales / d.guests!).toFixed(2)}</p>}
                     {metric !== 'sales' && <p className="text-muted-foreground">Sales: {usd(d.sales)}</p>}
                   </div>
                 );
