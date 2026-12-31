@@ -20819,6 +20819,14 @@ export type Database = {
         Args: { _location_id: string; _user_id: string }
         Returns: boolean
       }
+      has_chat_store_access: {
+        Args: {
+          _location_id: string
+          _location_ids: string[]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       has_location_access: {
         Args: { _location_id: string; _user_id: string }
         Returns: boolean
