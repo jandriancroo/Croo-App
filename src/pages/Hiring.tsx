@@ -907,28 +907,25 @@ export default function Hiring() {
               ]}
             />
             {templatesSubTab === 'application' ? (
-              <ApplicationTemplates organizationId={organization.id} />
-            ) : templatesSubTab === 'rejection' ? (
-              <RejectionEmailTemplates organizationId={organization.id} />
-            ) : (
-              <>
+              <div className="space-y-4">
                 <Card>
-                  <CardContent className="flex items-center gap-4 p-4">
-                    <div className="shrink-0 rounded-lg bg-white p-2">
-                      <QRCodeSVG value={applicationUrl} size={88} />
-                    </div>
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <h3 className="font-semibold">Share link</h3>
+                      <h3 className="font-semibold">Application link</h3>
                       <p className="text-sm text-muted-foreground">One link for the whole organization</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <Button size="sm" onClick={copyLink}><Copy className="h-4 w-4 mr-2" />Copy link</Button>
-                        <Button size="sm" variant="outline" onClick={() => setShowQrDialog(true)}><QrCode className="h-4 w-4 mr-2" />Show QR</Button>
-                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button size="sm" className="flex-1 sm:flex-none" onClick={copyLink}><Copy className="h-4 w-4 mr-2" />Copy link</Button>
+                      <Button size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => setShowQrDialog(true)}><QrCode className="h-4 w-4 mr-2" />Show QR</Button>
                     </div>
                   </CardContent>
                 </Card>
-                <JobListings organizationId={organization.id} orgSlug={organization.slug} />
-              </>
+                <ApplicationTemplates organizationId={organization.id} />
+              </div>
+            ) : templatesSubTab === 'rejection' ? (
+              <RejectionEmailTemplates organizationId={organization.id} />
+            ) : (
+              <JobListings organizationId={organization.id} orgSlug={organization.slug} />
             )}
           </TabsContent>
         </Tabs>
