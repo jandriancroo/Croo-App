@@ -16,6 +16,7 @@ import { ChatSearch } from '@/components/messages/ChatSearch';
 import { useMessagesData } from '@/hooks/useMessagesData';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useDuo } from '@/hooks/useDuo';
+import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
 
 type Step = 'dms' | 'hiring';
 
@@ -39,7 +40,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
   const isMobile = useIsMobile() && !duo.isDuo;
   const {
     currentUserId, currentLocation, isAdmin, isManager, isSuperAdmin,
-    showHiringTab,
+    showHiringTab: managesHiring,
     chats, selectedChatId, setSelectedChatId,
     isNewChatOpen, setIsNewChatOpen,
     loading, roleLoading,
@@ -47,6 +48,9 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
     pendingHiringApplicationId, setPendingHiringApplicationId,
     fetchChats, handleTogglePin,
   } = data;
+  // Hiring chats live on the Hiring page. The Inbox keeps them only for managers who can't open it.
+  const access = useCanAccessHiring();
+  const showHiringTab = managesHiring && !access.loading && !access.canAccess;
 
   // Duo action button: New DM
   useEffect(() => {
@@ -99,7 +103,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
   useEffect(() => {
     if (!open) { hiringHandledRef.current = null; return; }
     if (!initialHiringApplicationId || hiringHandledRef.current === initialHiringApplicationId) return;
-    if (loading || roleLoading) return; // wait until role/tab visibility is known
+    if (loading || roleLoading || access.loading) return; // wait until role/tab visibility is known
     hiringHandledRef.current = initialHiringApplicationId;
     if (!showHiringTab) {
       toast.error("You don't have access to hiring chat");
@@ -282,7 +286,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={isMobile ? 'bottom' : 'right'}
-          className={duo.isDuo ? 'duo-slide p-0 gap-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 gap-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[420px] sm:max-w-[420px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
+          className={duo.isDuo ? 'duo-slide p-0 gap-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 gap-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[520px] sm:max-w-[520px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
         >
           {headerEl}
           {body}

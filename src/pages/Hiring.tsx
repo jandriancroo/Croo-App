@@ -1,4 +1,8 @@
 import { PageTitle } from "@/components/PageTitle";
+import { SegmentedControl } from '@/components/ui/segmented-control';
+import { HiringInboxSheet } from '@/components/hiring/HiringInboxSheet';
+import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
+import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +24,7 @@ import { toast } from 'sonner';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useRolePermissions } from '@/hooks/useRolePermissions';
-import { Loader2, Search, ThumbsUp, Users, FileText, QrCode, Link as LinkIcon, Copy, ExternalLink, Sparkles, CalendarDays, Mail, Calendar, Globe } from 'lucide-react';
+import { Loader2, Search, ThumbsUp, Users, FileText, QrCode, Link as LinkIcon, Copy, ExternalLink, Sparkles, CalendarDays, Mail, Calendar, Globe, MessageCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { ApplicationTemplates } from '@/components/hiring/ApplicationTemplates';
 import { JobListings } from '@/components/hiring/JobListings';
@@ -72,6 +76,11 @@ export default function Hiring() {
   const applicantsText = countStatus(applicantsToday, 'NEW APPLICANT TODAY', 'NEW APPLICANTS TODAY', 'NO NEW APPLICANTS TODAY');
   const isOrgLevelAccess = isOrgAdmin || isBrandAdmin || isSuperAdmin; // sees all locations
   const [activeTab, setActiveTab] = useState('applicants');
+  const [applicantsView, setApplicantsView] = useState<'list' | 'interviews'>('list');
+  const [showChats, setShowChats] = useState(false);
+  const [chatApplicationId, setChatApplicationId] = useState<string | null>(null);
+  const { counts: unreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
+  const hiringUnread = unreadCounts.hiring ?? 0;
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [rejectionTemplateFilter, setRejectionTemplateFilter] = useState<string>('all');
@@ -86,6 +95,7 @@ export default function Hiring() {
   useEffect(() => {
     if (!duo.isDuo) return;
     setDuoPageActions('hiring', [
+      { label: 'Hiring chats', icon: MessageCircle, run: () => setShowChats(true) },
       { label: 'Interviews', icon: CalendarDays, run: () => setShowInterviewCalendar(true) },
       { label: 'Share Link', icon: QrCode, run: () => setShowQrDialog(true) },
     ]);
@@ -99,7 +109,7 @@ export default function Hiring() {
   const [bulkApplicantsToReject, setBulkApplicantsToReject] = useState<BulkRejectApplicant[]>([]);
   const [applicantToHire, setApplicantToHire] = useState<{ id: string; full_name: string; email: string; phone?: string } | null>(null);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
-  const [templatesSubTab, setTemplatesSubTab] = useState<'application' | 'rejection'>('application');
+  const [templatesSubTab, setTemplatesSubTab] = useState<'application' | 'rejection' | 'listings'>('application');
   // Queue so bulk "move to Interviewing" walks through the same schedule dialog one applicant at a time.
   type ScheduleTarget = { id: string; full_name: string; reschedule?: boolean; initial?: InterviewScheduleInitial | null };
   const [scheduleQueue, setScheduleQueue] = useState<ScheduleTarget[]>([]);
@@ -125,12 +135,13 @@ export default function Hiring() {
         : null,
     });
 
-  // Redirect if no access
+  // Redirect if no access (wait for roles, so a push link opened cold isn't bounced)
+  const { loading: accessLoading } = useCanAccessHiring();
   useEffect(() => {
-    if (!canAccessHiring) {
+    if (!accessLoading && !canAccessHiring) {
       navigate('/dashboard', { replace: true });
     }
-  }, [canAccessHiring, navigate]);
+  }, [accessLoading, canAccessHiring, navigate]);
   // Get organization for current location
   const { data: organization, isLoading: orgLoading } = useQuery({
     queryKey: ['location-org', currentLocation?.id],
@@ -460,6 +471,17 @@ export default function Hiring() {
     setHiringParams(next, { replace: true });
   }, [deepLinkAppId, appsLoading, applications, hiringParams, setHiringParams]);
 
+  // Deep link (hiring-message push): /hiring?chat=<applicationId> opens that thread.
+  const deepLinkChatId = hiringParams.get('chat');
+  useEffect(() => {
+    if (!deepLinkChatId) return;
+    setChatApplicationId(deepLinkChatId);
+    setShowChats(true);
+    const next = new URLSearchParams(hiringParams);
+    next.delete('chat');
+    setHiringParams(next, { replace: true });
+  }, [deepLinkChatId, hiringParams, setHiringParams]);
+
   const filteredApplicants = applications?.filter(app => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
@@ -523,24 +545,27 @@ export default function Hiring() {
                   <><span className="font-medium text-foreground">{(organization as any).brand_name}</span> — {organization.name}</>
                 ) : (
                   organization.name
-                )} action={duo.isDuo ? undefined : <>              <Button variant="outline" onClick={() => setShowInterviewCalendar(true)}>
-                <CalendarDays className="h-4 w-4 mr-2" />
-                <span className="hidden sm:inline">Interviews</span>
-              </Button>
-              <Button variant="outline" onClick={() => setShowQrDialog(true)}>
-                <QrCode className="h-4 w-4 mr-2" />
-                <span className="hidden sm:inline">Share Link</span>
-              </Button></>}>Hiring</PageTitle>
+                )} action={duo.isDuo ? undefined : (
+          <Button
+            size="icon"
+            onClick={() => setShowChats(true)}
+            className="relative shrink-0 bg-accent text-accent-foreground hover:bg-accent/90 shadow-sm"
+            aria-label="Open hiring chats"
+          >
+            <MessageCircle className="h-5 w-5" fill="currentColor" strokeWidth={1.5} />
+            {hiringUnread > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
+                {hiringUnread > 99 ? '99+' : hiringUnread}
+              </span>
+            )}
+          </Button>
+        )}>Hiring</PageTitle>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
             <TabsTrigger value="applicants" className="gap-2">
               <Users className="h-4 w-4" />
               Applicants
-            </TabsTrigger>
-            <TabsTrigger value="listings" className="gap-2">
-              <Globe className="h-4 w-4" />
-              Job Listings
             </TabsTrigger>
             <TabsTrigger value="templates" className="gap-2">
               <FileText className="h-4 w-4" />
@@ -549,6 +574,17 @@ export default function Hiring() {
           </TabsList>
 
           <TabsContent value="applicants" className="space-y-4 mt-4">
+            <SegmentedControl
+              aria-label="Applicants view"
+              fullWidth
+              className="sm:max-w-[280px]"
+              value={applicantsView}
+              onValueChange={(v) => setApplicantsView(v as 'list' | 'interviews')}
+              options={[{ value: 'list', label: 'List' }, { value: 'interviews', label: 'Interviews' }]}
+            />
+            {applicantsView === 'interviews' ? (
+              <InterviewCalendarDialog inline open={false} onOpenChange={() => {}} organizationId={organization.id} />
+            ) : (<>
             {/* Filters */}
             <div className="flex flex-col gap-3">
               <div className="relative">
@@ -854,35 +890,45 @@ export default function Hiring() {
                 })}
               </div>
             )}
-          </TabsContent>
-
-          <TabsContent value="listings" className="mt-4">
-            <JobListings organizationId={organization.id} orgSlug={organization.slug} />
+            </>)}
           </TabsContent>
 
           <TabsContent value="templates" className="mt-4 space-y-4">
-            <div className="flex gap-2 border-b pb-2">
-              <Button
-                variant={templatesSubTab === 'application' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setTemplatesSubTab('application')}
-              >
-                <FileText className="h-4 w-4 mr-2" />
-                Application Templates
-              </Button>
-              <Button
-                variant={templatesSubTab === 'rejection' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setTemplatesSubTab('rejection')}
-              >
-                <Mail className="h-4 w-4 mr-2" />
-                Rejection Emails
-              </Button>
-            </div>
+            <SegmentedControl
+              aria-label="Templates view"
+              fullWidth
+              className="sm:max-w-[420px]"
+              value={templatesSubTab}
+              onValueChange={(v) => setTemplatesSubTab(v as 'application' | 'rejection' | 'listings')}
+              options={[
+                { value: 'application', label: 'Application' },
+                { value: 'rejection', label: 'Rejection' },
+                { value: 'listings', label: 'Job listings' },
+              ]}
+            />
             {templatesSubTab === 'application' ? (
               <ApplicationTemplates organizationId={organization.id} />
-            ) : (
+            ) : templatesSubTab === 'rejection' ? (
               <RejectionEmailTemplates organizationId={organization.id} />
+            ) : (
+              <>
+                <Card>
+                  <CardContent className="flex items-center gap-4 p-4">
+                    <div className="shrink-0 rounded-lg bg-white p-2">
+                      <QRCodeSVG value={applicationUrl} size={88} />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold">Share link</h3>
+                      <p className="text-sm text-muted-foreground">One link for the whole organization</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" onClick={copyLink}><Copy className="h-4 w-4 mr-2" />Copy link</Button>
+                        <Button size="sm" variant="outline" onClick={() => setShowQrDialog(true)}><QrCode className="h-4 w-4 mr-2" />Show QR</Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <JobListings organizationId={organization.id} orgSlug={organization.slug} />
+              </>
             )}
           </TabsContent>
         </Tabs>
@@ -1049,6 +1095,12 @@ export default function Hiring() {
               setTimeout(() => setScheduleQueue(rest), 150);
             }
           }}
+        />
+
+        <HiringInboxSheet
+          open={showChats}
+          onOpenChange={(o) => { setShowChats(o); if (!o) setChatApplicationId(null); }}
+          applicationId={chatApplicationId}
         />
 
         {/* Interview Calendar Dialog */}
