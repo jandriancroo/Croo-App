@@ -4,12 +4,12 @@ import { ScrollRow } from '@/components/feed/ScrollRow';
 import type { OpenShiftOffer } from '@/hooks/useOpenShiftOffers';
 
 /** Open shifts row above the feed: short cards that scroll sideways; "See all" stacks every one. */
-export function ShiftSwapBar({ offers }: { offers: OpenShiftOffer[] }) {
+export function ShiftSwapBar({ offers, tagFor }: { offers: OpenShiftOffer[]; tagFor?: (ids: (string | undefined)[]) => string | null }) {
   const [all, setAll] = useState(false);
   if (!offers.length) return null;
   const sorted = [...offers].sort((a, b) => (a.shift_date || '').localeCompare(b.shift_date || ''));
   const cards = sorted.map((o) => (
-    <OpenShiftCard key={o.id} offerId={o.id} variant="pill" started={o.started} />
+    <OpenShiftCard key={o.id} offerId={o.id} variant="pill" started={o.started} storeTag={tagFor?.([o.location_id])} />
   ));
 
   return (

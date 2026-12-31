@@ -117,6 +117,8 @@ export interface FeedPost {
   comment_count: number;
   seen_count: number;
   seen_by_me: boolean;
+  /** Home store plus any other stores it was sent to (that the viewer can see). */
+  store_ids?: string[];
 }
 
 export interface FeedChannel {
@@ -136,11 +138,15 @@ const BADGES_KEY = (locationId: string | null) => ['feed-badges', locationId];
 export function useAnnouncementFeed(
   activeChannelId: string | 'all' = 'all',
   activeBadgeId: string | 'all' = 'all',
+  /** Stores whose posts to read (Chats page filter). Default: the current store only. */
+  storeIds?: string[],
 ) {
   const { user } = useAuth();
   const { currentLocation } = useAppLocation();
   const queryClient = useQueryClient();
   const locationId = currentLocation?.id ?? null;
+  const readIds = storeIds?.length ? storeIds : locationId ? [locationId] : [];
+  const readKey = readIds.join(',');
 
   // --- Channels ---
   const channelsQuery = useQuery({
@@ -181,7 +187,7 @@ export function useAnnouncementFeed(
 
   // --- Posts ---
   const postsQuery = useQuery({
-    queryKey: [...POSTS_KEY(locationId), activeChannelId, activeBadgeId],
+    queryKey: [...POSTS_KEY(locationId), activeChannelId, activeBadgeId, readKey],
     enabled: !!locationId && !!user,
     queryFn: async (): Promise<FeedPost[]> => {
       let q = supabase
@@ -190,13 +196,13 @@ export function useAnnouncementFeed(
         .is('deleted_at', null)
         .order('pinned', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(Math.min(50 * Math.max(readIds.length, 1), 150));
       if (locationId) {
         // This store's own posts + posts other stores sent here (one row per post id, so no repeats).
-        const targeted = await fetchTargetedPostIds(locationId);
+        const targeted = Array.from(new Set((await Promise.all(readIds.map(fetchTargetedPostIds))).flat()));
         q = targeted.length
-          ? q.or(`location_id.eq.${locationId},id.in.(${targeted.join(',')})`)
-          : q.eq('location_id', locationId);
+          ? q.or(`location_id.in.(${readKey}),id.in.(${targeted.join(',')})`)
+          : q.in('location_id', readIds);
       }
       if (activeChannelId !== 'all') q = q.eq('channel_id', activeChannelId);
       if (activeBadgeId !== 'all') q = q.eq('badge_id', activeBadgeId);
@@ -227,6 +233,12 @@ export function useAnnouncementFeed(
       const loadError = authorsRes.error ?? channelsRes.error ?? badgesRes.error ?? reactionsRes.error ?? commentsRes.error ?? readsRes.error;
       if (loadError) throw loadError;
 
+      // Other stores each post was also sent to (for the store tag). A missing list only loses the tag.
+      const targetsRes = storeIds?.length
+        ? await (supabase as any).from('announcement_post_locations').select('post_id, location_id').in('post_id', postIds)
+        : null;
+      const targets: { post_id: string; location_id: string }[] = Array.isArray(targetsRes?.data) ? targetsRes.data : [];
+
       const authors = authorsRes.data ?? [];
       const channels = channelsRes.data ?? [];
       const badges = badgesRes.data ?? [];
@@ -251,6 +263,7 @@ export function useAnnouncementFeed(
           ...p,
           pinned: pinStillActive(p.pinned, p.pinned_at, p.created_at),
           media: (Array.isArray(p.media) ? p.media : []) as unknown as FeedMedia[],
+          store_ids: [p.location_id, ...targets.filter((t) => t.post_id === p.id).map((t) => t.location_id)].filter(Boolean),
           author: authorMap.get(p.author_id) ?? null,
           channel: p.channel_id ? channelMap.get(p.channel_id) ?? null : null,
           badge: p.badge_id ? badgeMap.get(p.badge_id) ?? null : null,
@@ -280,10 +293,10 @@ export function useAnnouncementFeed(
     if (!locationId) return;
     const channel = supabase
       .channel(`ann-feed-${locationId}-${resumeNonce}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_posts', filter: `location_id=eq.${locationId}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_posts', filter: `location_id=in.(${readKey})` }, () => {
         queryClient.invalidateQueries({ queryKey: POSTS_KEY(locationId) });
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_post_locations', filter: `location_id=eq.${locationId}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_post_locations', filter: `location_id=in.(${readKey})` }, () => {
         queryClient.invalidateQueries({ queryKey: POSTS_KEY(locationId) });
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'announcement_reactions' }, () => {
@@ -300,7 +313,7 @@ export function useAnnouncementFeed(
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [locationId, queryClient, resumeNonce]);
+  }, [locationId, readKey, queryClient, resumeNonce]);
 
   const markSeen = useCallback(async (postId: string): Promise<boolean> => {
     if (!user) return false;

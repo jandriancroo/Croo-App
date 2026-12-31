@@ -14,6 +14,8 @@ import { PostComposer } from './PostComposer';
 
 import { SeenByDialog } from './SeenByDialog';
 import { ShiftSwapBar } from './ShiftSwapBar';
+import { LocationFilter } from './LocationFilter';
+import { chatStores, storeNames, storeTag } from '@/lib/chatScope';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,14 +55,24 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
   const [seenByPost, setSeenByPost] = useState<FeedPost | null>(null);
   const [activeBadge, setActiveBadge] = useState<string | 'all'>('all');
 
+  // Location filter: the viewer's stores in the current organization. Page-only; never moves the app's store.
+  const stores = useMemo(() => chatStores(myLocations ?? [], currentLocation), [myLocations, currentLocation]);
+  const [storeFilter, setStoreFilter] = useState('all');
+  const activeStore = stores.some((s) => s.id === storeFilter) ? storeFilter : 'all';
+  const storeIds = useMemo(
+    () => (stores.length < 2 ? undefined : activeStore === 'all' ? stores.map((s) => s.id) : [activeStore]),
+    [stores, activeStore],
+  );
+  const tagFor = (ids?: (string | undefined)[]) => storeTag(ids ?? [], stores);
+
   const {
     posts, badges, channels, isLoading, isFetching, toggleReaction, createPost, createBadge, deletePost, updatePost, markSeen,
-  } = useAnnouncementFeed('all', activeBadge);
+  } = useAnnouncementFeed('all', activeBadge, storeIds);
   const composerChannels = useMemo(
     () => channels.filter(c => c.audience_type === 'everyone' || isShiftManager),
     [channels, isShiftManager],
   );
-  const { offers: openShiftOffers } = useOpenShiftOffers();
+  const { offers: openShiftOffers } = useOpenShiftOffers(storeIds);
 
   // Push deep link: show All, scroll to the post, brief highlight. Missing post = just show the feed.
   useEffect(() => {
@@ -86,6 +98,7 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
   // Pinned posts get a tile up top and also stay in the feed, in date order, so people can comment.
   const pinnedPosts = useMemo(() => posts.filter(p => p.pinned), [posts]);
   const feedPosts = useMemo(() => [...posts].sort((a, b) => b.created_at.localeCompare(a.created_at)), [posts]);
+  const namesByPost = useMemo(() => new Map(posts.map((p) => [p.id, storeNames(p.store_ids ?? [], stores)])), [posts, stores]);
   const jumpToPost = (postId: string) => {
     const el = document.getElementById(`post-${postId}`);
     if (!el) return;
@@ -105,8 +118,9 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="px-0 pt-2 pb-3 space-y-3 md:pt-3 md:space-y-3">
           {/* Pinned tiles, then open shifts, then the feed */}
-          <PinnedTiles posts={pinnedPosts} onSelect={jumpToPost} />
-          <ShiftSwapBar offers={openShiftOffers} />
+          <LocationFilter stores={stores} value={activeStore} onChange={setStoreFilter} />
+          <PinnedTiles posts={pinnedPosts} onSelect={jumpToPost} tagFor={tagFor} />
+          <ShiftSwapBar offers={openShiftOffers} tagFor={tagFor} />
 
           {user && (
             <>
@@ -181,6 +195,8 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
                 <PostCard
                   key={p.id}
                   post={p}
+                  storeTag={tagFor(p.store_ids)}
+                  storeNames={namesByPost.get(p.id)}
                   currentUserId={user?.id ?? null}
                   canModerate={canModerate}
                   onOpenSeenBy={setSeenByPost}

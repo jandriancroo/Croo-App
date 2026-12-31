@@ -21,6 +21,8 @@ interface OpenShiftCardProps {
   offerId: string;
   /** Shift already began: still listed until it ends, but claim/assign are closed. */
   started?: boolean;
+  /** Store name, shown when the viewer has more than one store. */
+  storeTag?: string | null;
   /** Kept for callers; the card is always the slim feed row now. */
   compact?: boolean;
   /** 'pill' = the short rounded card in the sideways row above the feed. */
@@ -41,7 +43,7 @@ interface ShiftClaim {
 
 /** Open shift slim row in the feed's Open Shifts card: Claim (everyone except the poster), Assign (manager+),
  *  Cancel (poster or manager+, with a confirm dialog), Undo via toast. */
-export function OpenShiftCard({ offerId, started = false, variant = 'row' }: OpenShiftCardProps) {
+export function OpenShiftCard({ offerId, started = false, variant = 'row', storeTag }: OpenShiftCardProps) {
   const [offer, setOffer] = useState<any>(null);
   const [claims, setClaims] = useState<ShiftClaim[]>([]);
   const [loading, setLoading] = useState(true);
@@ -410,8 +412,8 @@ export function OpenShiftCard({ offerId, started = false, variant = 'row' }: Ope
         </Avatar>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="truncate text-[13px] font-semibold text-foreground">{who}</div>
-          {(note ?? offer.shift.template?.position) && (
-            <div className="truncate text-[11px] text-muted-foreground">{note ?? offer.shift.template?.position}</div>
+          {(note || offer.shift.template?.position || storeTag) && (
+            <div className="truncate text-[11px] text-muted-foreground">{[storeTag, note ?? offer.shift.template?.position].filter(Boolean).join(' · ')}</div>
           )}
           <div className="truncate text-[11px] text-foreground">{d.toFormat('ccc d')} · {formatTime(offer.shift.start_time)}–{formatTime(offer.shift.end_time)}</div>
         </div>
