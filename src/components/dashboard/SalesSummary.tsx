@@ -760,6 +760,23 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         weekProjected: periodGoal(salesData.weeklyBreakdown), monthProjected: periodGoal(salesData.monthlyBreakdown) };
     }
 
+    // Month → weekly bars: the live feed sends no daily labor for month days, so fill
+    // only the missing ones from the same server rows the saved view uses.
+    if (currentLocation?.id && salesData?.monthlyBreakdown?.length) {
+      const days = salesData.monthlyBreakdown;
+      try {
+        const { data: rows, error: rowsErr } = await fetchStoreLabor([currentLocation.id], days[0].date, days[days.length - 1].date);
+        if (rowsErr) throw rowsErr;
+        const byDay = new Map((rows || []).map((r) => [r.labor_date, Number(r.labor_cost) || 0]));
+        salesData.monthlyBreakdown = days.map((d) => {
+          const cost = byDay.get(d.date) || 0;
+          return d.laborCost || !cost ? d : { ...d, laborCost: cost, laborPercent: laborPct(cost, d.sales) ?? 0 };
+        });
+      } catch (e) {
+        console.warn('[SalesOverview] month labor fill failed:', e);
+      }
+    }
+
     // ── LOCKED (2026-09-18): live labor is ALWAYS punch-based ──────────────
     // Today's top-level labor must never come from the QU edge response, so a
     // POS integration can never gate whether labor shows. One shared helper.
