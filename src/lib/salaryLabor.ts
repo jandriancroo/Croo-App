@@ -67,12 +67,17 @@ export function yearlyFromWeekly(weekly: number): number {
 }
 
 /** Validation for the Edit Wage salary form. Server enforces the same rules. */
-export function salaryFormError(input: { weekly: string; startDate: string; today: string; locationId: string | null | undefined }): string | null {
+export function salaryFormError(input: { weekly: string; startDate: string; today: string; locationId: string | null | undefined; /** #10: earliest allowed start (first-time salary, open current pay period). Defaults to today. */ earliestStart?: string | null }): string | null {
   const w = Number(input.weekly);
   if (!input.weekly || !Number.isFinite(w) || w <= 0) return 'Enter a weekly salary above $0';
   if (w > 100000) return 'Weekly salary looks too high';
   if (!input.startDate) return 'Pick a start date';
-  if (input.startDate < input.today) return 'Start date must be today or later so past labor never changes';
+  const earliest = input.earliestStart && input.earliestStart < input.today ? input.earliestStart : input.today;
+  if (input.startDate < earliest) {
+    return earliest < input.today
+      ? `Start date can't be before ${earliest}, the start of the current pay period`
+      : 'Start date must be today or later so past labor never changes';
+  }
   if (!input.locationId) return 'Pick the store this salary books to';
   return null;
 }

@@ -14,7 +14,8 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -241,14 +242,15 @@ export const PunchDeviceManager = ({ organizationId, locations }: Props) => {
 
       {/* Duplicate device name — replace the old tablet, or add another one? */}
       <Dialog open={!!dupPrompt} onOpenChange={(open) => !open && setDupPrompt(null)}>
-        <DialogContent>
-          <DialogHeader>
+        <AppDialogContent>
+          <AppDialogHeader>
             <DialogTitle>“{dupPrompt?.deviceName}” is already paired here</DialogTitle>
             <DialogDescription>
               This location already has an active tablet with that name. Replacing unpairs the old
               tablet right away — it will ask for a new code. Adding keeps both tablets running.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
           <div className="space-y-2 py-1">
             {(dupPrompt?.existingDevices || []).map((d: any) => (
               <div key={d.id} className="rounded-lg border border-border p-2 text-xs text-muted-foreground">
@@ -259,7 +261,8 @@ export const PunchDeviceManager = ({ organizationId, locations }: Props) => {
               </div>
             ))}
           </div>
-          <DialogFooter className="gap-2">
+          </AppDialogBody>
+          <AppDialogFooter className="gap-2">
             <Button variant="ghost" onClick={() => setDupPrompt(null)}>Cancel</Button>
             <Button
               variant="outline"
@@ -279,8 +282,8 @@ export const PunchDeviceManager = ({ organizationId, locations }: Props) => {
             >
               Add a new device
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </Card>
 

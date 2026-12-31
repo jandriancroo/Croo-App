@@ -5,6 +5,10 @@ import {
   deriveChecklistFrequency,
   isPeriodScored,
   schedulePeriodBounds,
+  describeChecklistSchedule,
+  describeDynamicItemSchedule,
+  dynamicItemShowsOn,
+  formatDynamicItemRepeatLabel,
 } from './schedule';
 import { scheduleFormFromRow, scheduleFormToRow, scheduleFormError, defaultScheduleForm } from '@/lib/checklistScheduleForm';
 
@@ -130,4 +134,103 @@ describe('picker form', () => {
   it('needs at least one weekday', () => expect(scheduleFormError({ ...defaultScheduleForm(), weekdays: [] })).not.toBeNull());
   it('monthly last N keeps the month window filled', () =>
     expect(scheduleFormToRow({ ...defaultScheduleForm(), period: 'month', mode: 'last_n', lastN: 14 }, '2026-10-21').visible_days_before_month_end).toBe(14));
+});
+
+describe('dynamicItemShowsOn & repeat labels', () => {
+  it('defaults to weekly when repeat_mode is omitted or weekly (backwards compatible)', () => {
+    expect(dynamicItemShowsOn({ days_of_week: [1] }, '2026-12-29')).toBe(true); // Tue
+    expect(dynamicItemShowsOn({ days_of_week: [1], repeat_mode: 'weekly' }, '2027-01-05')).toBe(true); // Tue
+    expect(dynamicItemShowsOn({ days_of_week: [1], repeat_mode: 'weekly' }, '2026-12-30')).toBe(false); // Wed
+    expect(dynamicItemShowsOn({ days_of_week: [] }, '2026-12-29')).toBe(false);
+    expect(dynamicItemShowsOn({ days_of_week: null }, '2026-12-29')).toBe(false);
+  });
+
+  it('biweekly shows every other week starting on the chosen anchor date', () => {
+    // Sam's parmesan & pepper shakers: every other Tuesday starting Dec 29, 2026
+    const shakers = {
+      days_of_week: [1],
+      repeat_mode: 'biweekly' as const,
+      repeat_start_date: '2026-12-29',
+    };
+    expect(dynamicItemShowsOn(shakers, '2026-12-22')).toBe(false); // before start date
+    expect(dynamicItemShowsOn(shakers, '2026-12-28')).toBe(false); // Mon
+    expect(dynamicItemShowsOn(shakers, '2026-12-29')).toBe(true);  // Week 0 Tue
+    expect(dynamicItemShowsOn(shakers, '2027-01-05')).toBe(false); // Week 1 Tue (skip)
+    expect(dynamicItemShowsOn(shakers, '2027-01-12')).toBe(true);  // Week 2 Tue
+    expect(dynamicItemShowsOn(shakers, '2027-01-19')).toBe(false); // Week 3 Tue (skip)
+    expect(dynamicItemShowsOn(shakers, '2027-01-26')).toBe(true);  // Week 4 Tue
+  });
+
+  it('biweekly with multiple weekdays fires on all selected days in on-weeks and none in off-weeks', () => {
+    const task = {
+      days_of_week: [0, 2], // Mon & Wed
+      repeat_mode: 'biweekly' as const,
+      repeat_start_date: '2026-12-28', // Mon
+    };
+    expect(dynamicItemShowsOn(task, '2026-12-28')).toBe(true);  // Week 0 Mon
+    expect(dynamicItemShowsOn(task, '2026-12-30')).toBe(true);  // Week 0 Wed
+    expect(dynamicItemShowsOn(task, '2027-01-04')).toBe(false); // Week 1 Mon
+    expect(dynamicItemShowsOn(task, '2027-01-06')).toBe(false); // Week 1 Wed
+    expect(dynamicItemShowsOn(task, '2027-01-11')).toBe(true);  // Week 2 Mon
+    expect(dynamicItemShowsOn(task, '2027-01-13')).toBe(true);  // Week 2 Wed
+  });
+
+  it('monthly_weekday fires only on the selected occurrence (1st, 2nd, 3rd, 4th, or last)', () => {
+    // Sam's salt & black pepper shakers: 1st Wednesday of each month
+    const firstWed = {
+      days_of_week: [2],
+      repeat_mode: 'monthly_weekday' as const,
+      repeat_monthly_occurrence: 1,
+    };
+    expect(dynamicItemShowsOn(firstWed, '2027-01-06')).toBe(true);  // 1st Wed Jan 2027
+    expect(dynamicItemShowsOn(firstWed, '2027-01-13')).toBe(false); // 2nd Wed Jan 2027
+    expect(dynamicItemShowsOn(firstWed, '2027-02-03')).toBe(true);  // 1st Wed Feb 2027
+    expect(dynamicItemShowsOn(firstWed, '2027-03-03')).toBe(true);  // 1st Wed Mar 2027
+
+    // 3rd Friday
+    const thirdFri = {
+      days_of_week: [4],
+      repeat_mode: 'monthly_weekday' as const,
+      repeat_monthly_occurrence: 3,
+    };
+    expect(dynamicItemShowsOn(thirdFri, '2027-01-08')).toBe(false); // 2nd Fri
+    expect(dynamicItemShowsOn(thirdFri, '2027-01-15')).toBe(true);  // 3rd Fri
+    expect(dynamicItemShowsOn(thirdFri, '2027-01-22')).toBe(false); // 4th Fri
+
+    // Last Wednesday across 28-, 29-, and 31-day months
+    const lastWed = {
+      days_of_week: [2],
+      repeat_mode: 'monthly_weekday' as const,
+      repeat_monthly_occurrence: -1,
+    };
+    expect(dynamicItemShowsOn(lastWed, '2027-01-20')).toBe(false);
+    expect(dynamicItemShowsOn(lastWed, '2027-01-27')).toBe(true);  // last Wed Jan 2027 (31d)
+    expect(dynamicItemShowsOn(lastWed, '2027-02-17')).toBe(false);
+    expect(dynamicItemShowsOn(lastWed, '2027-02-24')).toBe(true);  // last Wed Feb 2027 (28d)
+    expect(dynamicItemShowsOn(lastWed, '2028-02-23')).toBe(true);  // last Wed Feb 2028 (29d leap)
+  });
+
+  it('labels dynamic checklists as "Dynamic" (not "Dynamic weekly")', () => {
+    expect(describeChecklistSchedule({ template_type: 'dynamic' })).toBe('Dynamic');
+  });
+
+  it('formats short labels and plain-language descriptions for repeat rules', () => {
+    expect(formatDynamicItemRepeatLabel({ days_of_week: [1], repeat_mode: 'weekly' })).toBe('Every week');
+    expect(
+      formatDynamicItemRepeatLabel({ days_of_week: [1], repeat_mode: 'biweekly', repeat_start_date: '2026-12-29' }),
+    ).toBe('Every 2 wks · Dec 29');
+    expect(
+      formatDynamicItemRepeatLabel({ days_of_week: [2], repeat_mode: 'monthly_weekday', repeat_monthly_occurrence: 1 }),
+    ).toBe('1st of month');
+    expect(
+      formatDynamicItemRepeatLabel({ days_of_week: [2], repeat_mode: 'monthly_weekday', repeat_monthly_occurrence: -1 }),
+    ).toBe('Last of month');
+
+    expect(
+      describeDynamicItemSchedule({ days_of_week: [1], repeat_mode: 'biweekly', repeat_start_date: '2026-12-29' }),
+    ).toBe('Shows every other week on Tuesday starting Dec 29');
+    expect(
+      describeDynamicItemSchedule({ days_of_week: [2], repeat_mode: 'monthly_weekday', repeat_monthly_occurrence: 1 }),
+    ).toBe('Shows on the 1st Wednesday of each month');
+  });
 });

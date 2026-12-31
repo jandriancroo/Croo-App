@@ -343,7 +343,7 @@ export default function CreateChecklist() {
   const dynamicHandoff = (
     <div className="rounded-2xl border bg-card p-4 text-center space-y-3">
       <CalendarDays className="mx-auto h-8 w-8 text-primary" />
-      <p className="font-semibold">Dynamic Weekly lists are built on the weekly calendar.</p>
+      <p className="font-semibold">Dynamic lists are built on the weekly calendar.</p>
       <p className="text-sm text-muted-foreground">Different tasks go on different days of the week.</p>
       <Button type="button" className="h-11" onClick={() => { clearDraft(); navigate('/dynamic-checklist/new'); }}>Open the weekly calendar</Button>
     </div>

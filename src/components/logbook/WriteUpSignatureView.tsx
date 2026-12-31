@@ -19,6 +19,7 @@ interface WriteUpSignatureViewProps {
     signed_at?: string | null;
     created_by_profile?: { full_name: string };
     location?: { name: string };
+    location_id?: string | null;
   };
   onComplete: () => void;
   onCancel?: () => void;
@@ -68,6 +69,7 @@ export function WriteUpSignatureView({ writeUp, onComplete, onCancel }: WriteUpS
               body: {
                 type: 'employee_writeup_signed',
                 to: user.email,
+                location_id: writeUp.location_id ?? undefined,
                 data: {
                   reason: writeUp.reason,
                   issue_description: writeUp.issue_description,

@@ -301,6 +301,7 @@ serve(async (req) => {
                 body: {
                   type: "new_subscription",
                   to,
+                  location_id: locId ?? undefined,
                   data: {
                     location_name: locName,
                     organization_name: orgName,

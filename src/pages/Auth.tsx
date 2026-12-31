@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth, DEACTIVATED_MESSAGE } from '@/lib/auth';
+import { takePostLoginRedirect } from '@/lib/postLoginRedirect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -143,7 +144,7 @@ export default function Auth() {
         navigate('/punch-clock', { replace: true });
         return;
       }
-      navigate('/dashboard');
+      navigate(takePostLoginRedirect() ?? '/dashboard');
     }
   }, [user, navigate, showSplash, showCrowAnimation]);
 
@@ -173,7 +174,7 @@ export default function Auth() {
       navigate('/punch-clock', { replace: true });
       return;
     }
-    navigate('/dashboard');
+    navigate(takePostLoginRedirect() ?? '/dashboard');
   };
 
   // Navigate once after successful sign-in animation trigger
@@ -184,7 +185,9 @@ export default function Auth() {
         navigate('/punch-clock', { replace: true });
         return;
       }
-      navigate('/dashboard', { state: { showWelcomeAnimation: true } });
+      const linkedPage = takePostLoginRedirect();
+      if (linkedPage) navigate(linkedPage, { replace: true });
+      else navigate('/dashboard', { state: { showWelcomeAnimation: true } });
     }
   }, [showCrowAnimation, user, navigate]);
 

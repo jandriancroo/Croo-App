@@ -13,7 +13,7 @@ type LooseQuery = PromiseLike<RpcResult> & {
   order: (col: string, opts?: { ascending?: boolean }) => LooseQuery;
 };
 
-export type SalaryRpc = 'get_salary_labor' | 'save_employee_salary' | 'end_employee_salary';
+export type SalaryRpc = 'get_salary_labor' | 'save_employee_salary' | 'end_employee_salary' | 'salary_start_bounds';
 
 export function salaryRpc(fn: SalaryRpc, args: Record<string, unknown>): Promise<RpcResult> {
   return (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<RpcResult>)(fn, args);

@@ -11,7 +11,7 @@ import { useLocationTimezone } from "@/hooks/useLocationTimezone";
 
 import { getDayOfWeekInTimezone } from "@/utils/dateUtils";
 import { getTodayInTimezone } from "@/utils/timezoneUtils";
-import { checklistShowsOn } from "@/lib/taskHistory/schedule";
+import { checklistShowsOn, dynamicItemShowsOn } from "@/lib/taskHistory/schedule";
 import { isItemLive } from "@/utils/checklistArchivePeriod";
 import {
   loadChecklistHistory,
@@ -19,6 +19,7 @@ import {
   loadEventCompletions,
   loadLogbookEntries,
 } from "@/lib/taskHistory/core";
+import { BACKUP_REFRESH_MS, useLiveChecklistProgress } from '@/hooks/useLiveChecklistProgress';
 
 interface UseTasksDataOptions {
   /** When true, the Edit tab is mounted and needs the full checklist edit payload. */
@@ -60,7 +61,7 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
           *,
           checklist_role_tags(role),
           checklist_user_tags(user_id),
-          checklist_items(id, days_of_week, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
         `)
         .eq('location_id', currentLocation.id)
         .order('display_order', { ascending: true });
@@ -85,8 +86,9 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
 
         if (checklist.template_type === 'dynamic') {
           // Crew-facing visibility: archived items are gone immediately.
+          const todayDateStr = getTodayInTimezone(timezone);
           const todayItems = checklist.checklist_items?.filter((item: any) =>
-            isItemLive(item) && item.days_of_week && item.days_of_week.includes(currentDay)
+            isItemLive(item) && dynamicItemShowsOn(item, todayDateStr)
           );
           return todayItems && todayItems.length > 0;
         }
@@ -102,11 +104,15 @@ export function useTasksData(options: UseTasksDataOptions = {}) {
   });
 
 
+  // Checklist progress refreshes when a box is ticked (push), with a slow backup timer.
+  useLiveChecklistProgress(currentLocation?.id);
+
   // ─── Completion History ───────────────────────────────────────
   const { data: rawHistoryStats } = useQuery({
     queryKey: ['completion-history', historyDateStr, user?.id, currentLocation?.id, closeTime],
     staleTime: isHistoryToday ? 2 * 60 * 1000 : 60 * 60 * 1000,
     gcTime: isHistoryToday ? 10 * 60 * 1000 : 60 * 60 * 1000,
+    refetchInterval: isHistoryToday ? BACKUP_REFRESH_MS : false,
     queryFn: async () => {
       if (!currentLocation?.id) return [];
       const { start: periodStart, end: periodEnd } = getBusinessDayRangeInTimezone(historyDateStr);

@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
-import { OPEN_SHIFT_OFFERS_KEY } from '@/lib/shiftMarketplace';
+import { OPEN_SHIFT_OFFERS_KEY, isManagerPlus } from '@/lib/shiftMarketplace';
+import { useUserRole } from '@/hooks/useUserRole';
+import { canSeeShiftOffer } from '@/lib/directShiftOffer';
 
 export interface OpenShiftOffer {
   id: string;
@@ -12,6 +14,11 @@ export interface OpenShiftOffer {
   shift_date: string | null;
   /** Shift has begun (store time); the server refuses claim/approve/assign after start. */
   started: boolean;
+  /** 'direct' = offered to one person (migration 0174). Missing/pool = today's pool offer. */
+  offer_target?: string | null;
+  offered_to_user_id?: string | null;
+  offered_by_user_id?: string | null;
+  direct_state?: string | null;
 }
 
 /** "YYYY-MM-DD HH:MM" for now in the store's timezone. */
@@ -58,15 +65,17 @@ export function useOpenShiftOffers() {
   const { currentLocation } = useAppLocation();
   const locationId = currentLocation?.id ?? null;
   const queryClient = useQueryClient();
+  const { role, isManager } = useUserRole();
+  const viewerIsManagerPlus = isManager || isManagerPlus(role as string | null);
 
   const query = useQuery({
-    queryKey: KEY(locationId),
+    queryKey: [...KEY(locationId), viewerIsManagerPlus],
     enabled: !!locationId,
     queryFn: async (): Promise<OpenShiftOffer[]> => {
       // Grab active offers first (small set), then filter by location via shift → schedule.
       const { data: offers, error } = await supabase
         .from('shift_offers')
-        .select('id, shift_id, status, created_at')
+        .select('*')
         .in('status', ['available', 'claimed'])
         .order('created_at', { ascending: false })
         .limit(50);
@@ -98,6 +107,9 @@ export function useOpenShiftOffers() {
       const { data: ls } = await supabase.from('location_settings').select('timezone').eq('location_id', locationId!).maybeSingle();
       const nowLocal = storeNowKey(ls?.timezone || 'America/Los_Angeles');
 
+      const { data: auth } = await supabase.auth.getUser();
+      const viewerId = auth?.user?.id ?? null;
+
       return offers
         .map(o => {
           const shift = shiftMap.get(o.shift_id);
@@ -106,7 +118,11 @@ export function useOpenShiftOffers() {
           if (locId !== locationId) return null;
           // Visible until claimed+approved or the shift END passes (store time). Starting doesn't hide it.
           if (!offerVisibleInFeed(o.status, shift.shift_date, shift.start_time, shift.end_time, nowLocal)) return null;
-          return { id: o.id, shift_id: o.shift_id, status: o.status, created_at: o.created_at, shift_date: shift.shift_date, started: !!shift.shift_date && !shiftNotStarted(shift.shift_date, shift.start_time, nowLocal) };
+          // Locked rule 1: a direct offer is only listed for the recipient, the offerer, and managers (RLS backs this up).
+          const d = o as any;
+          if (!canSeeShiftOffer(d, viewerId, viewerIsManagerPlus, d.offered_by_user_id)) return null;
+          return { id: o.id, shift_id: o.shift_id, status: o.status, created_at: o.created_at, shift_date: shift.shift_date, started: !!shift.shift_date && !shiftNotStarted(shift.shift_date, shift.start_time, nowLocal),
+            offer_target: d.offer_target ?? 'pool', offered_to_user_id: d.offered_to_user_id ?? null, offered_by_user_id: d.offered_by_user_id ?? null, direct_state: d.direct_state ?? null };
         })
         .filter(Boolean) as OpenShiftOffer[];
     },

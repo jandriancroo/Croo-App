@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { escapeEmailHtml, renderEmailHeader, renderEmailFooter, wrapEmail } from "../_shared/emailHeader.ts";
 import { requireAuthorizedCaller } from "../_shared/callerAuth.ts";
 import { setUserRole } from "../_shared/userRoleWrite.ts";
 
@@ -282,7 +283,11 @@ async function handleResendDiagnostics(req: Request): Promise<Response> {
           from,
           to: [to],
           subject,
-          html: `<p>Diagnostics email for <strong>${to}</strong> at ${new Date().toISOString()}</p>`,
+          html: wrapEmail(
+            renderEmailHeader({ title: "Croo Diagnostics" }) +
+            `<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;"><p>Diagnostics email for <strong>${escapeEmailHtml(to)}</strong> at ${escapeEmailHtml(new Date().toISOString())}</p></td></tr>` +
+            renderEmailFooter(),
+          ),
         }),
       });
 

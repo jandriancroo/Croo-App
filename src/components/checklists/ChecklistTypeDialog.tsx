@@ -14,12 +14,12 @@ const OPTIONS = [
     desc: 'A list your crew works through on a schedule you choose: every day, certain days of the week, monthly, quarterly, or on one date. Same tasks each time.',
   },
   {
-    key: 'training', Icon: GraduationCap, name: 'Training', to: '/create-checklist?type=training',
-    desc: 'For onboarding a new team member. You assign it to a trainee, each trainee gets their own copy, and it is scored per assignment. Managers can sign off on it.',
+    key: 'dynamic', Icon: CalendarDays, name: 'Dynamic', to: '/dynamic-checklist/new',
+    desc: 'Different tasks on different days of the week, set on a weekly calendar. Good for rotating weekly and monthly cleaning.',
   },
   {
-    key: 'dynamic', Icon: CalendarDays, name: 'Dynamic Weekly', to: '/dynamic-checklist/new',
-    desc: 'Different tasks on different days of the week, set on a weekly calendar. Good for rotating weekly and monthly cleaning.',
+    key: 'training', Icon: GraduationCap, name: 'Training', to: '/create-checklist?type=training',
+    desc: 'For onboarding a new team member. You assign it to a trainee, each trainee gets their own copy, and it is scored per assignment. Managers can sign off on it.',
   },
 ] as const;
 

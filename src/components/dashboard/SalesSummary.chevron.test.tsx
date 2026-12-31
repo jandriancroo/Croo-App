@@ -21,6 +21,7 @@ vi.mock('@/hooks/useLocationTimezone', () => ({
   }),
 }));
 vi.mock('@/components/duo/DuoDashContext', () => ({ useDuoDashPresentation: () => duo.on }));
+vi.mock('@/hooks/useLaborGoals', () => ({ useLaborGoals: () => ({ forDate: () => 26, weekly: 26 }), laborGoalTone: () => 'warn' }));
 vi.mock('@/hooks/useToastFreshness', () => ({ useToastFreshness: () => ({ isDelayed: false, lastLabel: null }) }));
 vi.mock('@/integrations/supabase/client', () => {
   const chain: any = new Proxy({}, {
@@ -73,17 +74,23 @@ describe('Sales Summary date label chevron', () => {
     expect(label).toHaveTextContent('Today');
   });
 
-  it('Duo: label no longer opens a menu; tap cycles Today -> Week -> Month -> Today; chevron present', () => {
+  it('Duo uses the phone summary: label cycles, labor % stays visible on every tab, stats follow the switch', () => {
     duo.on = true;
     mount();
-    const label = document.querySelector('.duo-period-label') as HTMLButtonElement;
-    expect(label).not.toBeNull();
+    expect(document.querySelector('.ssp')).not.toBeNull();
+    const label = screen.getByRole('button', { name: /Change view: Today, Week, Month/ });
     expect(label.querySelector('svg.lucide-chevron-down')).not.toBeNull();
-    expect(label).not.toHaveAttribute('aria-label', 'Choose period');
     expect(label).toHaveTextContent('Today');
+    const labor = document.querySelector('.ssp-labor-num')!;
+    expect(screen.getByText('Last year')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Labor' }));
+    expect(screen.getByText('Hours')).toBeInTheDocument();
+    expect(screen.queryByText('Last year')).toBeNull();
+    expect(labor).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Product' }));
+    expect(screen.getByText('Pizzas')).toBeInTheDocument();
+    expect(labor).toBeInTheDocument();
     fireEvent.click(label);
-    expect(document.querySelector('.duo-period-menu')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
     expect(label).toHaveTextContent('This Week');
     fireEvent.click(label);
     expect(label).toHaveTextContent('December 2026');

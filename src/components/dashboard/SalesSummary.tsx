@@ -23,10 +23,10 @@ import { periodGoal, periodPace, paceStatus, scaleLastYear } from '../../../supa
 import { toast } from 'sonner';
 import { resolveProjection, ProjectionSource } from '@/hooks/useResolvedProjection';
 import { fetchStoreLabor } from '@/hooks/useStoreLabor';
+import { ensureFutureWeekLiving } from '@/lib/ensureFutureWeekLiving';
 import { useToastFreshness } from '@/hooks/useToastFreshness';
 import { useDuoDashPresentation } from '@/components/duo/DuoDashContext';
-import { DuoSummary } from '@/components/duo/DuoSummary';
-import { DuoSalesBars } from '@/components/duo/DuoSalesBars';
+import { SalesSummaryPhone } from '@/components/dashboard/SalesSummaryPhone';
 import { Switch } from '@/components/ui/switch';
 import { useShowGross } from '@/hooks/useShowGross';
 import { GROSS_FOOTNOTE, parseGrossPeriods, visibleGross, grossForHour, grossForDay, type GrossPeriods } from '@/lib/grossSales';
@@ -37,7 +37,7 @@ interface SalesData {
   monthly?: number;
   hourly?: Array<{ hour: string; sales: number; projected?: number; checksCount?: number; laborPercent?: number }>;
   weeklyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number; projectionSource?: ProjectionSource }>;
-  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number }>;
+  monthlyBreakdown?: Array<{ date: string; sales: number; projected?: number; guestCount?: number; laborPercent?: number; laborCost?: number }>;
   guestCount?: { daily: number; weekly: number; monthly: number };
   avgTicket?: number;
   pizzaCount?: number | { daily: number; weekly: number; monthly: number };
@@ -162,6 +162,11 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
   // Check database cache for historical dates
   const checkDatabaseCache = async (dateStr: string): Promise<SalesData | null> => {
     if (!currentLocation?.id) return null;
+
+    const weekStartForEnsure = toBusinessDateTime(dateStr).minus({ days: toBusinessDateTime(dateStr).weekday - 1 }).toFormat('yyyy-MM-dd');
+    if (weekStartForEnsure > todayWeekStartStr) {
+      await ensureFutureWeekLiving(currentLocation.id, weekStartForEnsure, todayTzStr, []).catch(() => {});
+    }
     
     const targetDateTime = toBusinessDateTime(dateStr);
     const weekStart = targetDateTime.minus({ days: targetDateTime.weekday - 1 }).startOf('day');
@@ -1112,7 +1117,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       // Handle midnight (00:00) as end of day - treat as 24
       if (closeHour === 0) closeHour = 24;
       
-      const completeHourly: Array<{ hour: string; sales: number; projected?: number }> = [];
+      const completeHourly: Array<{ hour: string; sales: number; projected?: number; checksCount?: number }> = [];
       for (let hour = openHour; hour < closeHour; hour++) {
         const hourStr24 = `${hour.toString().padStart(2, '0')}:00`;
         const existingData = rawSalesData.hourly?.find(item => {
@@ -1126,7 +1131,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         completeHourly.push({
           hour: formatTime12Hour(hourStr24),
           sales: existingData?.sales || 0,
-          projected: existingData?.projected || 0
+          projected: existingData?.projected || 0,
+          checksCount: existingData?.checksCount || 0
         });
       }
 
@@ -1185,7 +1191,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     }
     
     // Group by Monday-Sunday weeks, but only count days within the target month
-    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
+    const weeklyBuckets: Array<{ weekStart: DateTime; sales: number; projected: number; laborCost: number; laborSales: number; guests: number; daysInMonth: number; firstDayInMonth: DateTime; lastDayInMonth: DateTime }> = [];
     
     salesData.monthlyBreakdown.forEach(day => {
       const date = toBusinessDateTime(day.date);
@@ -1204,6 +1210,9 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           weekStart, 
           sales: 0, 
           projected: 0,
+          laborCost: 0,
+          laborSales: 0,
+          guests: 0,
           daysInMonth: 0,
           firstDayInMonth: date,
           lastDayInMonth: date
@@ -1211,6 +1220,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         weeklyBuckets.push(bucket);
       }
       bucket.sales += day.sales;
+      bucket.guests += day.guestCount || 0;
+      if ((day.laborCost || 0) > 0) { bucket.laborCost += day.laborCost!; bucket.laborSales += day.sales; }
       
       // Use weeklyBreakdown projection if available (for current week consistency)
       // Otherwise fall back to monthlyBreakdown projection
@@ -1231,6 +1242,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         label: `Week ${index + 1}`,
         sales: bucket.sales,
         projected: bucket.projected,
+        laborPercent: laborPct(bucket.laborCost, bucket.laborSales) ?? 0,
+        guests: bucket.guests,
         dateRange: bucket.firstDayInMonth.toMillis() === bucket.lastDayInMonth.toMillis()
           ? bucket.firstDayInMonth.toFormat('MMM d')
           : `${bucket.firstDayInMonth.toFormat('MMM d')} - ${bucket.lastDayInMonth.toFormat('MMM d')}`
@@ -1582,46 +1595,136 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     );
   }
 
-  if (false && duoPresentation) {
-    const duoLabel = activeTab === 'today'
-      ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
-      : activeTab === 'week'
-        ? (isCurrentWeek ? 'This Week' : `${targetWeekStart.toFormat('MMM d')} - ${targetWeekEnd.toFormat('MMM d')}`)
-        : targetDateTime.toFormat('MMMM yyyy');
-    const duoStep = (direction: 'prev' | 'next') => activeTab === 'today' ? navigateDay(direction) : activeTab === 'week' ? navigateWeek(direction) : navigateMonth(direction);
-    const duoBars = activeTab === 'week'
-      ? (salesData?.weeklyBreakdown ?? []).map(d => ({ label: toBusinessDateTime(d.date).toFormat('ccc'), sales: d.sales, projected: d.projected }))
-      : activeTab === 'month'
-        ? monthlyWeeklyAggregated.map((d: any) => ({ label: d.label, sales: d.sales, projected: d.projected }))
-        : (salesData?.hourly ?? []).map(h => ({ label: h.hour, sales: h.sales, projected: h.projected }));
-    const lab = activeTab === 'week' ? salesData?.weeklyLabor : activeTab === 'month' ? salesData?.monthlyLabor : salesData?.labor;
-    const key = activeTab === 'week' ? 'weekly' : activeTab === 'month' ? 'monthly' : 'daily';
-    const pizzas = salesData?.pizzaCount !== undefined ? (typeof salesData.pizzaCount === 'object' ? String(Math.round(salesData.pizzaCount[key])) : String(salesData.pizzaCount)) : '--';
-    const guests = salesData?.guestCount?.[key];
-    const total = activeTab === 'week' ? salesData?.weekly : activeTab === 'month' ? salesData?.monthly : salesData?.daily;
-    const ticket = activeTab === 'today' ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--') : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
-    const duoStats = [
-      [{ label: 'Labor %', value: lab ? formatLaborPercent(lab.laborPercent, total) : '--' }, { label: 'Labor $', value: lab ? formatCurrency(lab.laborCost) : '--' }, { label: 'Hours', value: lab ? `${lab.hoursWorked.toFixed(1)}h` : '--' }],
-      [{ label: 'Pizzas', value: pizzas }, { label: 'Ticket', value: ticket }, { label: 'Guests', value: guests ? String(guests) : '--' }],
-    ];
-    return <DuoSummary stats={duoStats} chart={<DuoSalesBars data={duoBars} />} label={duoLabel} onPrev={() => duoStep('prev')} onNext={() => duoStep('next')}
-      nextDisabled={activeTab === 'today' ? isToday : activeTab === 'week' ? isCurrentWeek : isCurrentMonth} onCycleView={() => cycleView('next')}>{renderScoreboard(activeTab === 'week' ? {
-      salesLabel: 'WEEK-TO-DATE', sales: salesData?.weekly, priorComparison: salesData?.comparison?.prevWeek,
-      priorComparisonLabel: 'Last Week', compLY: salesData?.comparisonLY?.week, compPeriodLabel: 'This week',
-      goal: calculatedWeekProjected, pace: isCurrentWeek ? calculatedWeekPace : 0,
-      lastYear: salesData?.lastYear?.sameWeek, status: weekStatus,
-    } : activeTab === 'month' ? {
-      salesLabel: 'MONTH-TO-DATE', sales: salesData?.monthly, priorComparison: salesData?.comparison?.prevMonth,
-      priorComparisonLabel: 'Last Month', compLY: salesData?.comparisonLY?.month, compPeriodLabel: 'This month',
-      goal: calculatedMonthProjected, pace: isCurrentMonth ? calculatedMonthPace : 0,
-      lastYear: salesData?.lastYear?.sameMonth, status: monthStatus,
-    } : {
-      salesLabel: isToday ? "TODAY'S SALES" : "YESTERDAY'S SALES", sales: salesData?.daily,
-      priorComparison: salesData?.comparison?.prevDay, priorComparisonLabel: `Last ${targetDateTime.toFormat('ccc')}`,
-      compLY: salesData?.comparisonLY?.day, compPeriodLabel: isToday ? 'Today' : 'Yesterday',
-      goal: todayGoal, pace: todayPace, lastYear: salesData?.lastYear?.sameDay, status: todayStatus,
-    })}</DuoSummary>;
+  const todayFooter = (
+    <>
+              {lastFetchTimestamp && isToday && (() => {
+                const pos = (currentLocation?.id ? posSourceByLocation.current[currentLocation.id] : undefined) as string | undefined;
+                const label = pos === 'clover' ? 'Clover' : pos === 'qubeyond' ? 'QU' : pos === 'toast' ? 'Toast' : pos === 'aloha' ? 'Aloha' : 'POS';
+                return (
+                  <p className="mt-2 text-center text-[10px] font-medium text-muted-foreground">
+                    Updated from {label} at {formatStore(lastFetchTimestamp, 'h:mm a')}
+                  </p>
+                );
+              })()}
+              <div className="mt-1.5 flex flex-col items-center gap-0.5">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
+                  <Switch
+                    checked={showGross}
+                    onCheckedChange={(v) => setShowGross(v === true)}
+                    aria-label="Show gross sales"
+                    className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3"
+                  />
+                  Show gross
+                </label>
+                {showGross && (
+                  <p className="text-center text-[10px] text-muted-foreground" data-testid="gross-footnote">{GROSS_FOOTNOTE}</p>
+                )}
+              </div>
+    </>
+  );
+  const productMixSection = (
+    <>
+              {salesData?.productMix && salesData.productMix.length > 0 && (() => {
+                const sortedProductMix = [...salesData.productMix]
+                  .sort((a, b) => b.sales - a.sales)
+                  .slice(0, 20);
+                return (
+                  <Collapsible open={showProductMix} onOpenChange={setShowProductMix}>
+                    <CollapsibleTrigger asChild>
+                      <Button variant="ghost" className="w-full justify-between h-9 text-sm">
+                        <span className="flex items-center gap-2">
+                          <Package className="h-4 w-4" />
+                          Top 20 Products by Sales
+                        </span>
+                        <ChevronDown className={`h-4 w-4 transition-transform ${showProductMix ? 'rotate-180' : ''}`} />
+                      </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="pt-2">
+                      <div className="max-h-[300px] overflow-y-auto space-y-1">
+                        {sortedProductMix.map((product, idx) => (
+                          <div key={idx} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-muted/50">
+                            <div className="flex items-center gap-2 flex-1 min-w-0">
+                              <span className="text-xs text-muted-foreground w-5">{idx + 1}.</span>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium truncate">{product.name}</p>
+                                <p className="text-xs text-muted-foreground">{product.category}</p>
+                              </div>
+                            </div>
+                            <div className="text-right ml-2">
+                              <p className="text-sm font-medium">{formatCurrency(product.sales)}</p>
+                              <p className="text-xs text-muted-foreground">{product.quantity} sold</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                );
+              })()}
+    </>
+  );
+
+  if (isMobile || duoPresentation) {
+    const view = activeTab as 'today' | 'week' | 'month';
+    const step = (d: 'prev' | 'next') => view === 'today' ? navigateDay(d) : view === 'week' ? navigateWeek(d) : navigateMonth(d);
+    const periodKey = view === 'today' ? 'daily' : view === 'week' ? 'weekly' : 'monthly';
+    const total = salesData?.[periodKey];
+    const lab = view === 'today' ? salesData?.labor : view === 'week' ? salesData?.weeklyLabor : salesData?.monthlyLabor;
+    const ly = view === 'today' ? salesData?.comparisonLY?.day : view === 'week' ? salesData?.comparisonLY?.week : salesData?.comparisonLY?.month;
+    const prior = view === 'today' ? salesData?.comparison?.prevDay : view === 'week' ? salesData?.comparison?.prevWeek : salesData?.comparison?.prevMonth;
+    const priorLabel = view === 'today' ? `Last ${targetDateTime.toFormat('ccc')}` : view === 'week' ? 'Last Week' : 'Last Month';
+    const guests = salesData?.guestCount?.[periodKey];
+    const pc = salesData?.pizzaCount;
+    const pizzas = pc === undefined ? '--' : typeof pc === 'object' ? String(Math.round(pc[periodKey])) : view === 'today' ? String(pc) : '--';
+    const ticket = view === 'today'
+      ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--')
+      : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
+    const dayPoints = (salesData?.weeklyBreakdown ?? []).map(d => {
+      const dt = toBusinessDateTime(d.date);
+      return { label: dt.toFormat('ccc'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
+    });
+    const points = view === 'week' ? dayPoints
+      : view === 'month' ? monthlyWeeklyAggregated.map(w => ({ ...w, title: w.dateRange }))
+        : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, guests: h.checksCount, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
+    return (
+      <SalesSummaryPhone
+        view={view}
+        periodLabel={view === 'today'
+          ? (isToday ? 'Today' : targetDateTime.toFormat('cccc, MMM d'))
+          : view === 'week'
+            ? (isCurrentWeek ? 'This Week' : `${targetWeekStart.toFormat('MMM d')} - ${targetWeekEnd.toFormat('MMM d')}`)
+            : targetDateTime.toFormat('MMMM yyyy')}
+        onPrev={() => step('prev')}
+        onNext={() => step('next')}
+        nextDisabled={view === 'today' ? isToday : view === 'week' ? isCurrentWeek : isCurrentMonth}
+        onCycleView={() => cycleView('next')}
+        salesLabel={view === 'today' ? (isToday ? "Today's sales" : 'Sales') : view === 'week' ? 'Week to date' : 'Month to date'}
+        sales={total}
+        gross={view === 'today' ? visibleGross(showGross, salesData?.gross?.day, salesData?.daily) : null}
+        comparison={ly !== undefined ? { value: ly, label: 'LY', detail: 'Versus last year at this point' }
+          : prior !== undefined ? { value: prior, label: priorLabel, detail: `Versus ${priorLabel.toLowerCase()}` } : null}
+        goal={view === 'today' ? todayGoal : view === 'week' ? calculatedWeekProjected : calculatedMonthProjected}
+        pace={view === 'today' ? todayPace : view === 'week' ? (isCurrentWeek ? calculatedWeekPace : 0) : (isCurrentMonth ? calculatedMonthPace : 0)}
+        paceStatus={view === 'today' ? todayStatus : view === 'week' ? weekStatus : monthStatus}
+        lastYear={view === 'today' ? salesData?.lastYear?.sameDay : view === 'week' ? salesData?.lastYear?.sameWeek : salesData?.lastYear?.sameMonth}
+        labor={lab}
+        laborPercentText={lab ? formatLaborPercent(lab.laborPercent, total) : '--'}
+        goalDate={targetDateStr}
+        pizzas={pizzas}
+        ticket={ticket}
+        guests={guests ? String(guests) : '--'}
+        points={points}
+        laborPoints={view === 'month' ? points : dayPoints}
+        delayedNote={view === 'today' && isToday && toastFresh.isDelayed ? (
+          <p className="mt-2 text-xs font-semibold text-warning">Toast data delayed{toastFresh.lastLabel ? `, last update ${toastFresh.lastLabel}` : ''}</p>
+        ) : null}
+        footer={view === 'today' ? todayFooter : null}
+      >
+        {view === 'today' ? productMixSection : null}
+      </SalesSummaryPhone>
+    );
   }
+
   return (
     <div>
 
@@ -1936,70 +2039,12 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
                   </ResponsiveContainer>
                 );
               })()}
-              {lastFetchTimestamp && isToday && (() => {
-                const pos = (currentLocation?.id ? posSourceByLocation.current[currentLocation.id] : undefined) as string | undefined;
-                const label = pos === 'clover' ? 'Clover' : pos === 'qubeyond' ? 'QU' : pos === 'toast' ? 'Toast' : pos === 'aloha' ? 'Aloha' : 'POS';
-                return (
-                  <p className="mt-2 text-center text-[10px] font-medium text-muted-foreground">
-                    Updated from {label} at {formatStore(lastFetchTimestamp, 'h:mm a')}
-                  </p>
-                );
-              })()}
-              <div className="mt-1.5 flex flex-col items-center gap-0.5">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
-                  <Switch
-                    checked={showGross}
-                    onCheckedChange={(v) => setShowGross(v === true)}
-                    aria-label="Show gross sales"
-                    className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3"
-                  />
-                  Show gross
-                </label>
-                {showGross && (
-                  <p className="text-center text-[10px] text-muted-foreground" data-testid="gross-footnote">{GROSS_FOOTNOTE}</p>
-                )}
-              </div>
+              {todayFooter}
               </div>
 
 
               {/* Product Mix Section */}
-              {salesData?.productMix && salesData.productMix.length > 0 && (() => {
-                const sortedProductMix = [...salesData.productMix]
-                  .sort((a, b) => b.sales - a.sales)
-                  .slice(0, 20);
-                return (
-                  <Collapsible open={showProductMix} onOpenChange={setShowProductMix}>
-                    <CollapsibleTrigger asChild>
-                      <Button variant="ghost" className="w-full justify-between h-9 text-sm">
-                        <span className="flex items-center gap-2">
-                          <Package className="h-4 w-4" />
-                          Top 20 Products by Sales
-                        </span>
-                        <ChevronDown className={`h-4 w-4 transition-transform ${showProductMix ? 'rotate-180' : ''}`} />
-                      </Button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="pt-2">
-                      <div className="max-h-[300px] overflow-y-auto space-y-1">
-                        {sortedProductMix.map((product, idx) => (
-                          <div key={idx} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-muted/50">
-                            <div className="flex items-center gap-2 flex-1 min-w-0">
-                              <span className="text-xs text-muted-foreground w-5">{idx + 1}.</span>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium truncate">{product.name}</p>
-                                <p className="text-xs text-muted-foreground">{product.category}</p>
-                              </div>
-                            </div>
-                            <div className="text-right ml-2">
-                              <p className="text-sm font-medium">{formatCurrency(product.sales)}</p>
-                              <p className="text-xs text-muted-foreground">{product.quantity} sold</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-                );
-              })()}
+              {productMixSection}
             </div>}
             
             {/* WEEK VIEW */}

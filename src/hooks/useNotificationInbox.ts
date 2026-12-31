@@ -10,6 +10,7 @@ export interface InboxItem {
   held: boolean;
   created_at: string;
   seen_at: string | null;
+  location_id?: string | null;
 }
 
 /** The person's own alerts list (headline only). Works whether or not do-not-disturb is on. */
@@ -21,7 +22,7 @@ export function useNotificationInbox(limit = 100) {
   const refresh = useCallback(async () => {
     if (!user?.id) { setItems([]); setLoading(false); return; }
     const { data } = await (supabase as any).from('notification_inbox')
-      .select('id,notification_type,headline,link_url,held,created_at,seen_at')
+      .select('id,notification_type,headline,link_url,held,created_at,seen_at,location_id')
       .eq('user_id', user.id).order('created_at', { ascending: false }).limit(limit);
     setItems((data || []) as InboxItem[]);
     setLoading(false);

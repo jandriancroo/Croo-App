@@ -76,6 +76,7 @@ serve(async (req) => {
       body: {
         type: "billing_initiated",
         to: recipient_email,
+        location_id,
         data: {
           location_name: loc.name,
           recipient_name: recipient_name || null,

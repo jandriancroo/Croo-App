@@ -12,14 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   ShieldCheck,
   Eye,
@@ -173,8 +167,8 @@ export function MyPunchPinCard() {
       </Card>
 
       <Dialog open={open} onOpenChange={(o) => !submitting && setOpen(o)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <AppDialogContent className="sm:max-w-md">
+          <AppDialogHeader>
             <DialogTitle>
               {hasPin ? "Change your 6-digit PIN" : "Set your 6-digit PIN"}
             </DialogTitle>
@@ -182,7 +176,8 @@ export function MyPunchPinCard() {
               Pick something only you know. Avoid obvious patterns like 123456
               or 000000.
             </DialogDescription>
-          </DialogHeader>
+          </AppDialogHeader>
+          <AppDialogBody>
 
           <div className="space-y-4 py-2">
             <div className="space-y-2">
@@ -218,8 +213,8 @@ export function MyPunchPinCard() {
               />
             </div>
           </div>
-
-          <DialogFooter>
+          </AppDialogBody>
+          <AppDialogFooter>
             <Button
               variant="ghost"
               onClick={() => setOpen(false)}
@@ -234,8 +229,8 @@ export function MyPunchPinCard() {
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Save PIN
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </AppDialogFooter>
+        </AppDialogContent>
       </Dialog>
     </>
   );

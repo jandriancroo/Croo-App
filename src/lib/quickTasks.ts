@@ -88,6 +88,18 @@ export async function saveQuickTask(opts: {
   return task;
 }
 
+/** True while a scheduled quick task has not reached its start time. */
+export function isScheduledAhead(task: { starts_at?: string | null }, now: number = Date.now()): boolean {
+  return !!task.starts_at && new Date(task.starts_at).getTime() > now;
+}
+
+export const PAST_START_MESSAGE = 'Choose a start date and time in the future.';
+
+/** Hours for a Visibility Duration option; null = Until Complete. */
+export function durationHours(duration: string): number | null {
+  return QUICK_TASK_DURATIONS.find((d) => d.value === duration)?.hours ?? null;
+}
+
 /** A STANDARD quick task (dialog defaults unless given). */
 export async function createStandardQuickTask(opts: {
   locationId: string;
@@ -101,13 +113,17 @@ export async function createStandardQuickTask(opts: {
   showOnDashboard?: boolean;
   shareable?: boolean;
   subtasks?: QuickSubtask[];
+  /** Optional scheduled start (ISO instant already converted from the store's local time). */
+  startsAt?: string | null;
 }) {
   const title = opts.title.trim();
   if (!title) throw new Error('Task needs a title');
   if (opts.employeeIds.length === 0 && opts.roles.length === 0) throw new Error('Assign at least one role or employee');
-  const hours = QUICK_TASK_DURATIONS.find((d) => d.value === opts.duration)?.hours;
+  const hours = durationHours(opts.duration);
   const subtasks = opts.subtasks ?? [];
-  const taskData = {
+  const startsAt = opts.startsAt ?? null;
+  if (startsAt && new Date(startsAt).getTime() <= Date.now()) throw new Error(PAST_START_MESSAGE);
+  const taskData: Record<string, any> = {
     location_id: opts.locationId,
     title,
     description: opts.description?.trim() || null,
@@ -120,7 +136,22 @@ export async function createStandardQuickTask(opts: {
     shareable: subtasks.length > 0 ? !!opts.shareable : false,
     expires_at: hours ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString() : null,
   };
-  return saveQuickTask({ taskData, employeeIds: opts.employeeIds, roles: opts.roles, assign: true, subtasks, notify: true });
+  if (startsAt) {
+    // Scheduled: hidden and silent until startsAt. The database sets expires_at from
+    // startsAt + visibility_hours, and the server queues the alert at startsAt.
+    taskData.starts_at = startsAt;
+    taskData.visibility_hours = hours;
+    taskData.expires_at = hours ? new Date(new Date(startsAt).getTime() + hours * 60 * 60 * 1000).toISOString() : null;
+  }
+  // Scheduled tasks are alerted by the server at their start, never from the browser now.
+  return saveQuickTask({ taskData, employeeIds: opts.employeeIds, roles: opts.roles, assign: true, subtasks, notify: !startsAt });
+}
+
+/** Turn a database error from the scheduled-start guard into its clear message. */
+export function quickTaskErrorMessage(error: any, fallback: string): string {
+  const msg = String(error?.message ?? '');
+  if (msg.includes('start date and time') || msg.includes('already started') || msg.includes('scheduled start')) return msg;
+  return fallback;
 }
 
 /** The existing quick-task delete (Tasks page delete and Theo's Undo). */

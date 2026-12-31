@@ -273,6 +273,7 @@ export function LaborRulesWizard({ locationId, open, onOpenChange, initial }: Pr
                   {toggleRow('meal_break_paid')}
                   {waiverRow('meal_waiver_max_hours', 'Meal waivers on file', 6)}
                   {form.second_meal_break_hours != null && waiverRow('second_meal_waiver_max_hours', '2nd meal waivers on file', 12)}
+                  {toggleRow('six_hour_meal_waiver_flag', FIELD_META.six_hour_meal_waiver_flag.help)}
                 </>
               )}
               <div className="border-t pt-4 grid grid-cols-2 gap-4">

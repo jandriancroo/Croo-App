@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
@@ -67,6 +68,24 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // #10: earliest start the server allows for the stores this salary books to. A first-time salary may
+  // start on the first day of the current pay period while that period is open; otherwise today.
+  const boundsStores = (splitOn ? splitRows.map((r) => r.location_id) : [locationId]).filter((id): id is string => !!id);
+  const boundsKey = [...boundsStores].sort().join(',');
+  const { data: bounds } = useQuery({
+    queryKey: ['salary-start-bounds', user?.id ?? null, boundsKey, today],
+    enabled: open && !!user?.id && boundsStores.length > 0,
+    staleTime: 30 * 1000,
+    queryFn: async () => {
+      const { data, error: rpcError } = await salaryRpc('salary_start_bounds', { _user_id: user!.id, _location_ids: boundsStores });
+      if (rpcError || !data) return null;
+      return data as { earliest: string | null; first_time: boolean; period_open: boolean; today: string | null };
+    },
+  });
+  const earliestStart = bounds?.earliest && bounds.earliest < today ? bounds.earliest : today;
+  const canBackdate = earliestStart < today;
+  const earliestLabel = new Date(`${earliestStart}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
   // Reset whenever the dialog opens for someone (or their salary finishes loading).
   useEffect(() => {
     if (!open) return;
@@ -102,7 +121,7 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
 
   const saveSalary = async () => {
     if (!user) return;
-    const msg = salaryFormError({ weekly, startDate, today, locationId: splitOn ? 'split' : locationId })
+    const msg = salaryFormError({ weekly, startDate, today, locationId: splitOn ? 'split' : locationId, earliestStart })
       ?? (splitOn ? splitError(splitRows) : null);
     if (msg) { setError(msg); return; }
     if (unchangedSalary) { onOpenChange(false); return; }
@@ -196,8 +215,16 @@ export function EditWageDialog({ open, onOpenChange, user, today, locations, def
               </div>
               <div className="space-y-2">
                 <Label htmlFor="salary-start">Start Date</Label>
-                <Input id="salary-start" type="date" min={today} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-                <p className="text-xs text-muted-foreground">Today or later, so past labor never changes.</p>
+                <Input id="salary-start" type="date" min={earliestStart} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                {canBackdate ? (
+                  <p className="text-xs text-muted-foreground" data-testid="salary-earliest">
+                    Earliest allowed date: {earliestLabel} (start of the current open pay period). Earlier days' labor updates when you save.
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground" data-testid="salary-earliest">
+                    Earliest allowed date: {earliestLabel} (today). Past labor never changes.
+                  </p>
+                )}
               </div>
               {stores.length > 1 && (
                 <label htmlFor="salary-split-toggle" className="flex items-center gap-2 min-h-11 text-sm text-foreground cursor-pointer">

@@ -56,7 +56,7 @@ const STATUS_COLORS: Record<string, string> = {
   resolved: 'bg-green-500/20 text-green-500 border-green-500/30',
 };
 
-export function UserSupportView() {
+export function UserSupportView({ initialTicketId }: { initialTicketId?: string | null } = {}) {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
@@ -112,6 +112,14 @@ export function UserSupportView() {
       };
     }
   }, [selectedTicket?.id]);
+
+  // Support-reply email link: open the linked ticket once it is in this person's own list.
+  useEffect(() => {
+    if (!initialTicketId || selectedTicket) return;
+    const linked = tickets.find(t => t.id === initialTicketId);
+    if (linked) setSelectedTicket(linked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTicketId, tickets]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

@@ -1,12 +1,16 @@
 import { resolveGoal } from "../_shared/cubeMetrics.ts";
+import { escapeEmailHtml, renderEmailDateLine, renderEmailFooter, renderEmailHeader, resolveEmailBrandForUser, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 // @ts-nocheck
 import { aiFetchWithShadow } from "../_shared/ai-shadow.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { requireCaller } from "../_shared/callerAuth.ts";
-import { checklistShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
+import { buildSupportSummary, type SummaryTicket } from "../_shared/supportSummary.ts";
+import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from "../_shared/taskHistory/schedule.ts";
 import { isDemoPulseLocation } from "../_shared/demoPulseSkip.ts";
+import { loadLaborBoxDisplay, laborBadgeHtml } from "../_shared/dailyPulseLaborBadge.ts";
+import { fetchStoreLabor, resolveLabor, keepLaborNumbersWhenPresent, loadWeekLabor } from "../_shared/dailyPulseLabor.ts";
 
 /** Day-scored Standard list (weekdays / a set day / one date), or a Dynamic list. */
 const isDayList = (c: any) => c.template_type === "dynamic" || (c.template_type !== "training" && !isPeriodScored(c));
@@ -187,20 +191,21 @@ const WHITE_LOGO = "https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/p
 const TRANSPARENT_LOGO = "https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
-function getUnifiedHeader(title: string): string {
-  return `<tr><td style="background:${primaryColor};border-radius:16px 16px 0 0;padding:18px 16px;position:relative;"><div style="position:absolute;left:16px;top:50%;transform:translateY(-50%);"><div style="width:36px;height:36px;background:#fff;border-radius:8px;text-align:center;line-height:36px;"><img src="${WHITE_LOGO}" alt="CrooHQ" style="height:24px;vertical-align:middle;" /></div></div><h1 style="color:#fff;font-size:18px;font-weight:500;margin:0;font-family:${systemFontStack};letter-spacing:-0.2px;text-align:center;padding:8px 0;">${title}</h1></td></tr>`;
+function getUnifiedHeader(title: string, location?: string | null, brand?: { logoUrl?: string | null; alt?: string | null; location?: string | null }): string {
+  return renderEmailHeader({ title, logoUrl: brand?.logoUrl, alt: brand?.alt || undefined, location: location || brand?.location || undefined });
 }
 
 // Pulse-specific header with brand logo and location info
-function getPulseHeader(title: string, brandLogoUrl: string | null, locationName: string, storeNumber: string | null, dateInfo: string): string {
-  return `<tr><td style="background:${primaryColor};border-radius:16px 16px 0 0;padding:24px 24px 20px;"><table style="width:100%;border-collapse:collapse;"><tr><td style="vertical-align:middle;text-align:left;">${brandLogoUrl ? `<img src="${brandLogoUrl}" alt="Brand" style="height:40px;width:40px;border-radius:10px;object-fit:contain;background:#fff;" />` : `<div style="width:36px;height:36px;background:#fff;border-radius:8px;text-align:center;line-height:36px;"><img src="${WHITE_LOGO}" alt="CrooHQ" style="height:24px;vertical-align:middle;" /></div>`}</td><td style="vertical-align:middle;text-align:right;"><p style="color:#fff;font-size:13px;font-weight:600;margin:0;font-family:${systemFontStack};">${locationName}${storeNumber ? ` #${storeNumber}` : ''}</p><p style="color:rgba(255,255,255,0.65);font-size:12px;margin:2px 0 0;font-family:${systemFontStack};">${dateInfo}</p></td></tr></table><h1 style="color:#fff;font-size:22px;font-weight:700;margin:14px 0 0;letter-spacing:0.3px;font-family:${systemFontStack};">${title}</h1></td></tr>`;
+function getPulseHeader(title: string, brandLogoUrl: string | null, locationName: string, storeNumber: string | null, _dateInfo: string): string {
+  // Unified header (Jordan, Dec 26, 2026): logo left, title centered, location right. Date moves to the body.
+  return renderEmailHeader({ title, logoUrl: brandLogoUrl, alt: "Brand", location: `${locationName ?? ""}${storeNumber ? ` #${storeNumber}` : ""}` });
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:12px 24px;border-top:1px solid #e8e5df;border-radius:0 0 16px 16px;"><table role="presentation" style="width:100%;"><tr><td style="text-align:left;vertical-align:middle;"><div style="display:inline-flex;align-items:center;gap:6px;"><span style="color:#3a5f7d;font-size:12px;font-weight:400;">Powered by</span><img src="${TRANSPARENT_LOGO}" alt="CrooHQ" style="height:28px;" /></div></td><td style="text-align:right;vertical-align:middle;"><p style="color:#999;font-size:11px;margin:0;">&copy; ${new Date().getFullYear()} Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 function getCTAButton(url: string, text: string): string {
@@ -209,8 +214,26 @@ function getCTAButton(url: string, text: string): string {
 
 // ============ SUPPORT TICKET ACTIONS ============
 
+// The support group: gets new-ticket, status-change and nightly-summary emails.
+// Add a helper's CrooHQ login email here to include them.
+const SUPPORT_ADMIN_EMAILS = ["jordan@jo-pizza.com"];
+
+// Support group = Jordan + everyone with the System Admin role (Jordan, 12/28:
+// "the system admin role should also get the support alerts").
+async function getSupportGroup(supabase: any): Promise<{ id: string; email: string }[]> {
+  const { data: sysAdmins } = await supabase.from("system_admins").select("user_id");
+  const ids = (sysAdmins || []).map((r: any) => r.user_id).filter(Boolean);
+  const [{ data: byEmail }, { data: byId }] = await Promise.all([
+    supabase.from("profiles").select("id, email").in("email", SUPPORT_ADMIN_EMAILS),
+    ids.length ? supabase.from("profiles").select("id, email").in("id", ids) : Promise.resolve({ data: [] }),
+  ]);
+  const seen = new Map<string, { id: string; email: string }>();
+  for (const p of [...(byEmail || []), ...(byId || [])]) if (p?.id && p?.email && !seen.has(p.id)) seen.set(p.id, p);
+  return [...seen.values()];
+}
+
 async function notifySupportTicket(payload: any): Promise<Response> {
-  const { ticket_id, event_type, message_content, sender_name, preview } = payload;
+  const { ticket_id, event_type, message_content, sender_name, preview, old_status, new_status, change_key } = payload;
   
   // Preview mode - return sample HTML without needing a real ticket
   if (preview) {
@@ -299,11 +322,11 @@ async function notifySupportTicket(payload: any): Promise<Response> {
               </td>
               <td style="vertical-align:top;width:33%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Category</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${categoryLabel}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(categoryLabel)}</p>
               </td>
               <td style="vertical-align:top;width:33%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${userName}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(userName)}</p>
               </td>
             </tr>
           </table>
@@ -311,7 +334,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
         <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Description</p>
         <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
-          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${ticket.description}</p>
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.description)}</p>
         </div>
        `;
       break;
@@ -330,7 +353,7 @@ async function notifySupportTicket(payload: any): Promise<Response> {
               </td>
               <td style="vertical-align:top;width:50%;padding:4px 0;">
                 <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
-                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${sender_name || userName}</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(sender_name || userName)}</p>
               </td>
             </tr>
           </table>
@@ -338,26 +361,65 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
         <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Message</p>
         <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
-          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${message_content || "(no content)"}</p>
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(message_content || "(no content)")}</p>
         </div>
        `;
       break;
+    case "status_changed": {
+      // Sent by trigger trg_support_ticket_status_email (database), one per status change.
+      const statusLabel = (s?: string) => ({ open: 'Open', in_progress: 'In Progress', resolved: 'Resolved' } as Record<string, string>)[s || ''] || s || 'Unknown';
+      const toLabel = statusLabel(new_status || ticket.status);
+      emailSubject = `${ticketNumber} is now ${toLabel}`;
+      pushTitle = "";
+      pushBody = "";
+      emailContent = `
+        <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Status Changed</p>
+        <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;margin-bottom:16px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <tr>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Ticket</p>
+                <p style="color:${primaryColor};font-size:16px;font-weight:700;margin:0;">${ticketNumber}</p>
+              </td>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">Status</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(statusLabel(old_status))} → ${escapeEmailHtml(toLabel)}</p>
+              </td>
+              <td style="vertical-align:top;width:33%;padding:4px 0;">
+                <p style="color:#888;font-size:11px;font-weight:500;text-transform:uppercase;margin:0 0 2px;">From</p>
+                <p style="color:${textColor};font-size:14px;font-weight:600;margin:0;">${escapeEmailHtml(userName)}</p>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div style="border-top:1px solid #e8e5df;margin-bottom:16px;"></div>
+        <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Original Issue</p>
+        <div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;border-left:4px solid ${primaryColor};">
+          <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.description)}</p>
+        </div>
+        ${ticket.resolution_notes ? `<p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:16px 0 12px;">Resolution Notes</p><div style="background:#f5f4f1;border-radius:16px;padding:16px 20px;"><p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">${escapeEmailHtml(ticket.resolution_notes)}</p></div>` : ''}
+       `;
+      break;
+    }
     default:
       return new Response(JSON.stringify({ success: true, message: "No action taken" }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
-   const emailHtml = wrapEmail(`
-     ${getUnifiedHeader("Support Ticket")}
+   const ticketBrand = await resolveEmailBrandForUser(supabase, { userId: ticket.user_id });
+  const emailHtml = wrapEmail(`
+     ${getUnifiedHeader("Support Ticket", null, ticketBrand)}
      <tr><td style="padding:28px 32px;">${emailContent}<div style="margin-top:24px;">${getCTAButton("https://croohq.com", "View in Croo")}</div></td></tr>
      ${getEmailFooter()}
    `);
 
-  const SUPPORT_ADMIN_EMAILS = ["jordan@jo-pizza.com"];
-  const { data: adminProfiles } = await supabase.from("profiles").select("id, email").in("email", SUPPORT_ADMIN_EMAILS);
+  const adminProfiles = await getSupportGroup(supabase);
   const adminIds = adminProfiles?.map(p => p.id) || [];
   const adminEmails = adminProfiles?.map(p => p.email).filter(Boolean) || [];
 
-  for (const email of adminEmails) {
+  // Email rules (Jordan, 12/28): new tickets from people and status changes email the
+  // support group; follow-up messages and automatic system tickets only push.
+  const sendEmail = event_type !== "new_message" && !(event_type === "new_ticket" && ticket.is_system);
+  for (const email of sendEmail ? adminEmails : []) {
     try {
       await queueEmail({
         from: "CrooHQ Support <support@croohq.email>",
@@ -365,14 +427,15 @@ async function notifySupportTicket(payload: any): Promise<Response> {
         subject: emailSubject,
         html: emailHtml,
         source: 'support_ticket',
-        dedupKey: `support_${event_type}_${ticket_id}_${email}`,
+        // change_key makes each status change its own email (otherwise only the first would send).
+        dedupKey: `support_${event_type}_${ticket_id}${change_key ? `_${change_key}` : ''}_${email}`,
       });
     } catch (e) {
       console.error("Error queuing email to", email, e);
     }
   }
 
-  if (adminIds.length > 0) {
+  if (adminIds.length > 0 && pushTitle) {
     try {
       await supabase.functions.invoke("send-push-notification", {
         body: { user_ids: adminIds, title: pushTitle, body: pushBody, data: { type: "support_ticket", ticketId: ticket.id }, notification_type: "support_tickets" },
@@ -393,6 +456,8 @@ async function sendSupportResolution(payload: any): Promise<Response> {
   const { data: ticket } = await supabase.from("support_tickets").select("*, profiles:user_id (full_name, email)").eq("id", ticketId).single();
   if (!ticket) return new Response(JSON.stringify({ error: "Ticket not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
+  const resolutionBrand = await resolveEmailBrandForUser(supabase, { userId: ticket.user_id });
+
   const ticketNumber = `#SUP-${String(ticket.ticket_number).padStart(3, '0')}`;
   const userEmail = ticket.profiles?.email;
   const userName = ticket.profiles?.full_name || "Team Member";
@@ -403,7 +468,7 @@ async function sendSupportResolution(payload: any): Promise<Response> {
       from: "CrooHQ Support <support@croohq.email>",
       to: [userEmail],
       subject: `Your support ticket ${ticketNumber} has been resolved`,
-      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved")}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${firstName}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${ticket.description}</p></div>${getCTAButton("https://croohq.com", "Open Croo")}</td></tr>${getEmailFooter()}`),
+      html: wrapEmail(`${getUnifiedHeader("Ticket Resolved", null, resolutionBrand)}<tr><td style="padding:30px 40px;"><p style="color:${textColor};font-size:15px;margin:0 0 16px;">Good news, ${escapeEmailHtml(firstName)}!</p><p style="color:${textColor};font-size:15px;margin:0 0 20px;">Your support ticket <strong style="color:${primaryColor};">${ticketNumber}</strong> has been resolved.</p><div style="background:${containerBg};border-radius:12px;padding:16px 20px;margin-bottom:24px;"><p style="color:#888;font-size:11px;text-transform:uppercase;margin:0 0 8px;font-weight:500;">Original Issue</p><p style="color:${textColor};font-size:14px;margin:0;">${escapeEmailHtml(ticket.description)}</p></div>${getCTAButton(`https://croohq.com/settings?support_ticket=${encodeURIComponent(ticket.id)}`, "Open Croo")}</td></tr>${getEmailFooter()}`),
       source: 'support_resolution',
       dedupKey: `support_resolution_${ticketId}`,
     });
@@ -485,12 +550,12 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
     supabase.from("locations").select("id, name, organization_id, store_number").eq("id", location_id).single(),
     supabase.from("sales_cache").select("net_sales, guest_count, pizza_count, avg_ticket, override_projection, living_projection, initial_projection, product_mix, yoy_net_sales").eq("location_id", location_id).eq("sale_date", entry_date).maybeSingle(),
     supabase.from("sales_cache").select("sale_date, net_sales").eq("location_id", location_id).in("sale_date", [lwStr, lyStr]),
-    supabase.from("labor_cache").select("labor_hours, labor_cost").eq("location_id", location_id).eq("labor_date", entry_date),
+    supabase.from("labor_cache").select("labor_hours, labor_cost, source").eq("location_id", location_id).eq("labor_date", entry_date),
     supabase.rpc("labor_goal_pct", { _location_id: location_id, _date: entry_date }),
     supabase.from("logbook_entries").select(`id, entry_date, created_at, category:category_id (name), created_by_profile:created_by (full_name)`).eq("location_id", location_id).eq("entry_date", entry_date),
     // Use business day boundaries matching app's getBusinessDayRangeInTimezone
     supabase.from("checklist_submissions").select("id, checklist_id, submitted_at, submitted_by_profile:submitted_by (full_name)").eq("location_id", location_id).gte("submitted_at", businessDayStartUTC).lt("submitted_at", businessDayEndUTC),
-    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, deleted_at)").eq("location_id", location_id),
+    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)").eq("location_id", location_id),
     supabase.from("user_locations").select("user_id").eq("location_id", location_id),
   ]);
 
@@ -596,14 +661,20 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
   const lwPct = lwSales > 0 ? ((netSales - lwSales) / lwSales * 100).toFixed(1) : null;
   const lyPct = lySales > 0 ? ((netSales - lySales) / lySales * 100).toFixed(1) : null;
 
-  // Labor
-  const totalLaborHours = laborData?.reduce((sum: number, l: any) => sum + (l.labor_hours || 0), 0) || 0;
-  const totalLaborCost = laborData?.reduce((sum: number, l: any) => sum + (l.labor_cost || 0), 0) || 0;
+  // Labor: the ONE server labor source (_store_labor, same as get_store_labor on the dashboard),
+  // so salaried staff's daily salary share is included. labor_cache rows stay for the source badge
+  // and empty-labor wording, and are the fallback only if the RPC fails.
+  const serverLabor = await fetchStoreLabor(supabase, location_id, entry_date, "DAILY-SUMMARY");
+  const resolvedLabor = resolveLabor(serverLabor, laborData);
+  const totalLaborHours = resolvedLabor.hours;
+  const totalLaborCost = resolvedLabor.cost;
   const laborPercent = netSales > 0 ? (totalLaborCost / netSales * 100) : 0;
   const laborGoal = locationSettings != null ? Number(locationSettings) : 25; // labor_goal_pct (store-goal Weekly Template)
   const laborGoalDollars = netSales * (laborGoal / 100);
   const laborOverUnder = totalLaborCost - laborGoalDollars;
   const laborColor = laborPercent <= laborGoal ? "#22c55e" : "#ef4444";
+  // Display only: source badge + empty-labor wording for the Labor box (numbers above unchanged).
+  const laborBox = keepLaborNumbersWhenPresent(await loadLaborBoxDisplay(supabase, location_id, entry_date, laborData), resolvedLabor);
 
   // Top 5 items from product_mix
   let topItems: { name: string; qty: number; sales: number }[] = [];
@@ -631,7 +702,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
     const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayRange.start));
     const isDynamic = c.template_type === "dynamic";
     const todayItems = isDynamic
-      ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(dayOfWeek))
+      ? items.filter((i: any) => dynamicItemShowsOn(i, entry_date))
       : items; // Regular checklists: all items are active every day
     checklistItemCounts[c.id] = todayItems.length;
     for (const i of todayItems) activeItemIds.add(i.id);
@@ -773,11 +844,11 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         ? `<span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span>`
         : `<span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#ef4444;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✗</span>`;
       const itemsColor = c.pct >= 100 ? '#22c55e' : '#ef4444';
-      const statusText = c.completed ? (c.completers.length > 0 ? c.completers.join(', ') : '') : '<span style="color:#ef4444;">Not Started</span>';
+      const statusText = c.completed ? (c.completers.length > 0 ? c.completers.map((n) => escapeEmailHtml(n)).join(', ') : '') : '<span style="color:#ef4444;">Not Started</span>';
       const border = i < checklistRows.length - 1 ? 'border-bottom:1px solid #e8e5df;' : '';
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;">${statusIcon}</td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${c.title}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(c.title)}</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${itemsColor};font-weight:600;">${c.itemsCompleted}/${c.itemsTotal}</span></td>
         <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${timeStr ? `${statusText ? statusText.replace(/<[^>]*>/g, '') + ' · ' : ''}${timeStr}` : statusText}</span></td>
       </tr>`;
@@ -797,9 +868,9 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       const completedTime = c.completedAt ? formatTimePST(c.completedAt) : "";
       rows.push(`<tr style="border-bottom:1px solid #e8e5df;">
         <td style="padding:8px 12px;width:20px;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span></td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Safe Count — ${shiftVal}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Safe Count — ${escapeEmailHtml(shiftVal)}</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:#22c55e;font-weight:600;">Completed</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
     if (safeCounts.length === 0) {
@@ -824,7 +895,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         <td style="padding:8px 12px;width:20px;">${statusIcon}</td>
         <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Drawer Count</span></td>
         <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${varianceColor};font-weight:600;">${varianceStr}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
     if (drawerCounts.length === 0) {
@@ -842,8 +913,8 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       rows.push(`<tr>
         <td style="padding:8px 12px;width:20px;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#22c55e;text-align:center;line-height:18px;color:#fff;font-size:11px;font-weight:700;">✓</span></td>
         <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">Bank Deposit</span></td>
-        <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${textColor};font-weight:600;">${amountField?.value || ""}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${c.author}${completedTime ? ` · ${completedTime}` : ""}</span></td>
+        <td style="padding:8px 4px;text-align:right;"><span style="font-size:11px;color:${textColor};font-weight:600;">${escapeEmailHtml(amountField?.value || "")}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(c.author)}${completedTime ? ` · ${completedTime}` : ""}</span></td>
       </tr>`);
     }
 
@@ -865,15 +936,16 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
       const iconBg = categoryName.toLowerCase().includes('complaint') ? '#ef4444' : categoryName.toLowerCase().includes('equipment') ? '#f59e0b' : primaryColor;
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;vertical-align:top;"><span style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${iconBg};text-align:center;line-height:18px;color:#fff;font-size:10px;font-weight:700;">${icon}</span></td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${categoryName}</span></td>
-        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${authorName}${timeStr ? ` · ${timeStr}` : ""}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(categoryName)}</span></td>
+        <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:#888;">${escapeEmailHtml(authorName)}${timeStr ? ` · ${timeStr}` : ""}</span></td>
       </tr>`;
     }).join("")}
   </table>` : '';
 
   const emailHtml = wrapEmail(`
     ${getPulseHeader("Daily Pulse", brandLogoUrl, location.name, location.store_number, displayDate)}
-    <tr><td style="padding:24px;">
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine(displayDate)}
 
       <!-- SALES + LABOR ROW -->
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
@@ -889,9 +961,10 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
           </td>
           <td style="vertical-align:top;width:50%;text-align:right;border-left:1px solid #e8e5df;padding-left:20px;">
             <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px;">Labor</p>
-            <p style="margin:0;"><strong style="color:${laborColor};font-size:28px;">${laborPercent.toFixed(1)}%</strong></p>
+            ${laborBox.emptyMessage ? `<p style="margin:0;"><strong style="color:#888;font-size:16px;">${laborBox.emptyMessage}</strong></p>` : `<p style="margin:0;"><strong style="color:${laborColor};font-size:28px;">${laborPercent.toFixed(1)}%</strong></p>
             <p style="color:#888;font-size:13px;margin:4px 0 0;">$${totalLaborCost.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} &middot; ${totalLaborHours.toFixed(1)}h</p>
-            <p style="color:${laborColor};font-size:13px;font-weight:600;margin:4px 0 0;">${laborOverUnder > 0 ? "+" : "-"}$${Math.abs(laborOverUnder).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} vs ${laborGoal}% goal</p>
+            <p style="color:${laborColor};font-size:13px;font-weight:600;margin:4px 0 0;">${laborOverUnder > 0 ? "+" : "-"}$${Math.abs(laborOverUnder).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} vs ${laborGoal}% goal</p>`}
+            ${laborBadgeHtml(laborBox.badge)}
           </td>
         </tr>
       </table>
@@ -921,7 +994,7 @@ async function sendDailyLogbookSummary(payload: any): Promise<Response> {
         ${topItems.map((item, i) => `
         <tr style="border-bottom:1px solid #f0ebe1;">
           <td style="padding:6px 0;color:${primaryColor};font-weight:700;font-size:14px;width:24px;">${i + 1}</td>
-          <td style="padding:6px 0;color:${textColor};font-size:13px;">${item.name}</td>
+          <td style="padding:6px 0;color:${textColor};font-size:13px;">${escapeEmailHtml(item.name)}</td>
           <td style="padding:6px 0;color:#888;font-size:13px;text-align:center;width:50px;">${item.qty}</td>
           <td style="padding:6px 0;color:${textColor};font-size:13px;text-align:right;font-weight:600;width:70px;">$${item.sales.toLocaleString()}</td>
         </tr>`).join("")}
@@ -982,7 +1055,7 @@ async function sendTestEmail(payload: any): Promise<Response> {
     from: "CrooHQ <hello@croohq.email>",
     to: [to],
     subject,
-    html: wrapEmail(`<tr><td style="background:${primaryColor};padding:40px;text-align:center;"><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-white.webp" alt="Croo" style="height:80px;margin-bottom:16px;"/><h1 style="color:#fff;font-size:28px;margin:0;">Welcome to Croo!</h1></td></tr><tr><td style="padding:40px;"><p style="color:${textColor};font-size:16px;">Hey there! 👋</p><p style="color:${textColor};font-size:16px;">This is a test email from <strong style="color:${primaryColor};">Croo</strong>.</p></td></tr>`),
+    html: wrapEmail(`${getUnifiedHeader("Welcome to Croo!")}<tr><td class="croo-content" style="padding:40px;"><p style="color:${textColor};font-size:16px;">Hey there! 👋</p><p style="color:${textColor};font-size:16px;">This is a test email from <strong style="color:${primaryColor};">Croo</strong>.</p></td></tr>${getEmailFooter()}`),
   });
 
   return new Response(JSON.stringify({ success: true, data: emailResponse }), { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } });
@@ -1131,7 +1204,7 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
     supabase.from("sales_cache").select("sale_date, net_sales, guest_count, pizza_count, override_projection, living_projection, initial_projection").eq("location_id", location_id).gte("sale_date", week_start).lte("sale_date", week_end),
     supabase.from("labor_cache").select("labor_date, labor_hours, labor_cost").eq("location_id", location_id).gte("labor_date", week_start).lte("labor_date", week_end),
     supabase.rpc("labor_goal_pct", { _location_id: location_id, _date: null }),
-    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, deleted_at)").eq("location_id", location_id),
+    supabase.from("checklists").select("id, title, frequency, template_type, scheduled_date, visible_days_before_month_end, schedule_repeats, schedule_period, schedule_mode, schedule_weekdays, schedule_day, schedule_quarter_month, schedule_last_n, is_active, family_id, replaces_checklist_id, superseded_at, checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)").eq("location_id", location_id),
     supabase.from("logbook_entries").select("id, entry_date, created_at, category:category_id (name), created_by_profile:created_by (full_name)").eq("location_id", location_id).gte("entry_date", week_start).lte("entry_date", week_end),
   ]);
 
@@ -1183,8 +1256,11 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
   const projColor = projDiff >= 0 ? "#22c55e" : "#ef4444";
 
   // ---- Aggregate Labor ----
-  const totalLaborHours = (laborRows || []).reduce((sum: number, l: any) => sum + (l.labor_hours || 0), 0);
-  const totalLaborCost = (laborRows || []).reduce((sum: number, l: any) => sum + (l.labor_cost || 0), 0);
+  // _store_labor per day (same source as the dashboard / get_store_labor) so salaried staff count.
+  // A day whose RPC fails falls back to that day's labor_cache rows.
+  const weekLabor = await loadWeekLabor(supabase, location_id, weekDates, laborRows);
+  const totalLaborHours = weekLabor.hours;
+  const totalLaborCost = weekLabor.cost;
   const laborPercent = totalSales > 0 ? (totalLaborCost / totalSales * 100) : 0;
   const laborGoal = locationSettings != null ? Number(locationSettings) : 25; // labor_goal_pct (store-goal Weekly Template)
   const laborGoalDollars = totalSales * (laborGoal / 100);
@@ -1216,7 +1292,7 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
       const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayStart));
       const isDynamic = c.template_type === "dynamic";
       const todayItems = isDynamic
-        ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(monDow))
+        ? items.filter((i: any) => dynamicItemShowsOn(i, dateStr))
         : items;
       totalExpectedItems += todayItems.length;
       for (const i of todayItems) expectedItemIds.add(i.id);
@@ -1278,13 +1354,8 @@ async function sendWeeklySummaryEmail(payload: any): Promise<Response> {
   }
 
   // ---- Per-day labor data ----
-  const dailyLaborMap: Record<string, { hours: number; cost: number }> = {};
-  for (const l of (laborRows || [])) {
-    const ld = l.labor_date;
-    if (!dailyLaborMap[ld]) dailyLaborMap[ld] = { hours: 0, cost: 0 };
-    dailyLaborMap[ld].hours += l.labor_hours || 0;
-    dailyLaborMap[ld].cost += l.labor_cost || 0;
-  }
+  // Per-day labor from the same _store_labor reads as the weekly total above.
+  const dailyLaborMap: Record<string, { hours: number; cost: number }> = weekLabor.byDate;
 
   // ---- Recipients ----
   const { data: locationUsers } = await supabase.from("user_locations").select("user_id").eq("location_id", location_id);
@@ -1426,7 +1497,7 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
       // (4/5, not 4/4) — items archived after that day started are still expected.
       const items = (c.checklist_items || []).filter((i: any) => expectedInPeriod(i, dayStart));
       const isDynamic = c.template_type === "dynamic";
-      const todayItems = isDynamic ? items.filter((i: any) => i.days_of_week && i.days_of_week.includes(monDow)) : items;
+      const todayItems = isDynamic ? items.filter((i: any) => dynamicItemShowsOn(i, dateStr)) : items;
       if (todayItems.length > 0) {
         activeDays++;
         const startIso = dayStart.toISOString();
@@ -1450,7 +1521,7 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
       const border = i < weeklyChecklistData.length - 1 ? 'border-bottom:1px solid #e8e5df;' : '';
       return `<tr style="${border}">
         <td style="padding:8px 12px;width:20px;">${icon}</td>
-        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${c.title}</span></td>
+        <td style="padding:8px 4px;"><span style="font-size:13px;color:${textColor};font-weight:600;">${escapeEmailHtml(c.title)}</span></td>
         <td style="padding:8px 12px;text-align:right;"><span style="font-size:11px;color:${statusColor};font-weight:600;">${c.daysCompleted}/${c.totalDays} days</span></td>
       </tr>`;
     }).join("")}
@@ -1458,7 +1529,8 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
 
   const emailHtml = wrapEmail(`
     ${getPulseHeader("Weekly Pulse", brandLogoUrl, location.name, location.store_number, displayRange)}
-    <tr><td style="padding:24px;">
+    <tr><td class="croo-content" style="padding:24px;">
+      ${renderEmailDateLine(displayRange)}
 
       <!-- SALES + LABOR ROW -->
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
@@ -1573,6 +1645,57 @@ Write concise insights about sales trends, labor efficiency, cash handling, and 
   return new Response(JSON.stringify({ success: true, recipientCount: eligibleRecipients.length }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
+
+// Overnight support summary (pg_cron "support-summary-overnight", midnight Pacific, last 24 hours). Service callers only.
+async function sendSupportSummary(payload: any, callerKind: string): Promise<Response> {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (callerKind !== "service") return json({ error: "Forbidden" }, 403);
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+  const now = new Date();
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const cols = "id, user_id, ticket_number, status, category, description, created_at, resolved_at, is_system, profiles:user_id (full_name)";
+  const [openRes, recentRes, resolvedRes] = await Promise.all([
+    supabase.from("support_tickets").select(cols).neq("status", "resolved").limit(500),
+    supabase.from("support_tickets").select(cols).gte("created_at", since).limit(500),
+    supabase.from("support_tickets").select(cols).gte("resolved_at", since).limit(500),
+  ]);
+  const err = openRes.error || recentRes.error || resolvedRes.error;
+  if (err) return json({ error: err.message }, 500);
+  const byNo = new Map<number, SummaryTicket>();
+  for (const r of [...(openRes.data || []), ...(recentRes.data || []), ...(resolvedRes.data || [])] as any[]) {
+    byNo.set(r.ticket_number, { ...r, from_name: r.is_system ? null : (r.profiles?.full_name ?? null) });
+  }
+  // Latest chat message on each open ticket from a person (for flags and the preview line).
+  const openPeopleIds = [...byNo.values()].filter((t: any) => !t.is_system && t.status !== "resolved").map((t: any) => t.id);
+  if (openPeopleIds.length) {
+    const { data: msgs } = await supabase.from("support_messages").select("ticket_id, sender_id, content, created_at")
+      .in("ticket_id", openPeopleIds).order("created_at", { ascending: false }).limit(2000);
+    const latest = new Map<string, any>();
+    for (const m of msgs || []) if (!latest.has(m.ticket_id)) latest.set(m.ticket_id, m);
+    for (const t of byNo.values() as Iterable<any>) {
+      const m = latest.get(t.id);
+      if (m) t.last_message = { content: m.content || "(photo)", created_at: m.created_at, from_filer: m.sender_id === t.user_id };
+    }
+  }
+  const dateLabel = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" });
+  const dateKey = now.toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+  const summary = buildSupportSummary([...byNo.values()], now, dateLabel, { primary: primaryColor, text: textColor, container: containerBg });
+  const html = wrapEmail(`${getUnifiedHeader("Support Summary")}${summary.bodyHtml.replace("</td></tr>", `<div style="margin-top:24px;">${getCTAButton("https://croohq.com/settings", "Open Support")}</div></td></tr>`)}${getEmailFooter()}`);
+  const sample = payload?.sample === true;
+  const groupEmails = (await getSupportGroup(supabase)).map((p) => p.email);
+  for (const email of sample ? SUPPORT_ADMIN_EMAILS : groupEmails) {
+    await queueEmail({
+      from: "CrooHQ Support <support@croohq.email>",
+      to: [email],
+      subject: sample ? `[Sample] ${summary.subject}` : summary.subject,
+      html,
+      source: "support_summary",
+      dedupKey: sample ? `support_summary_sample_${now.getTime()}_${email}` : `support_summary_${dateKey}_${email}`,
+    });
+  }
+  return json({ success: true, counts: summary.counts });
+}
+
 // ============ HANDLER ============
 
 const handler = async (req: Request): Promise<Response> => {
@@ -1593,6 +1716,7 @@ const handler = async (req: Request): Promise<Response> => {
     switch (action) {
       case "support_ticket": return await notifySupportTicket(payload);
       case "send_support_resolution": return await sendSupportResolution(payload);
+      case "send_support_summary": return await sendSupportSummary(payload, auth.caller.kind);
       case "send_daily_logbook_summary": return await sendDailyLogbookSummary(payload);
       case "send_weekly_summary_email": return await sendWeeklySummaryEmail(payload);
       case "send_test": return await sendTestEmail(payload);

@@ -6,6 +6,11 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
 import { whenInviteAllowed } from '@/lib/startupSequence';
 import { useNotificationInbox, formatInboxStamp } from '@/hooks/useNotificationInbox';
+import { useMyDnd } from '@/hooks/useMyDnd';
+import { useLocation } from '@/hooks/useLocation';
+import { useUserRole } from '@/hooks/useUserRole';
+import { supabase } from '@/integrations/supabase/client';
+import { isClockedInFromPunches, whileYouWereGoneAlerts } from '@/lib/whileYouWereGone';
 
 const dismissedKey = (uid: string) => `croo-wygg-dismissed:${uid}`;
 const readDismissed = (uid: string): string[] => {
@@ -21,13 +26,67 @@ export function WhileYouWereGoneCard() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const uid = user?.id ?? 'anon';
-  const { unseen, markSeen } = useNotificationInbox(50);
+  const { unseen, items, markSeen } = useNotificationInbox(50);
+  // #4: only held alerts, only for people whose role has do-not-disturb on at this store's organization,
+  // and only after they clock in. Read-only checks; nothing about punches is written.
+  const dndOnAnywhere = useMyDnd();
+  const { currentLocation } = useLocation();
+  const { role } = useUserRole();
+  const orgId = (currentLocation as { organization_id?: string | null } | null)?.organization_id ?? null;
+  const [dndOrgIds, setDndOrgIds] = useState<Set<string>>(new Set());
+  const [orgByLocation, setOrgByLocation] = useState<Map<string, string | null>>(new Map());
+  const [clockedIn, setClockedIn] = useState(false);
+  const locationIds = [...new Set(items.map((i) => (i as { location_id?: string | null }).location_id).filter((x): x is string => !!x))].sort().join(',');
+
+  useEffect(() => {
+    let live = true;
+    if (!user?.id || !dndOnAnywhere || !role) { setDndOrgIds(new Set()); return; }
+    (supabase as any).from('role_dnd_settings').select('organization_id').eq('role', role).eq('enabled', true)
+      .then(({ data }: { data: Array<{ organization_id: string }> | null }) => {
+        if (live) setDndOrgIds(new Set((data ?? []).map((r) => r.organization_id)));
+      });
+    return () => { live = false; };
+  }, [user?.id, dndOnAnywhere, role]);
+
+  useEffect(() => {
+    let live = true;
+    const ids = locationIds ? locationIds.split(',') : [];
+    if (ids.length === 0) { setOrgByLocation(new Map()); return; }
+    supabase.from('locations').select('id, organization_id').in('id', ids)
+      .then(({ data }) => {
+        if (live) setOrgByLocation(new Map(((data ?? []) as Array<{ id: string; organization_id: string | null }>).map((l) => [l.id, l.organization_id])));
+      });
+    return () => { live = false; };
+  }, [locationIds]);
+
+  useEffect(() => {
+    let live = true;
+    if (!user?.id || !dndOnAnywhere) { setClockedIn(false); return; }
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+    (async () => {
+      const [{ data: punches }, { data: toast }] = await Promise.all([
+        supabase.from('time_punches').select('punch_type, punch_time, location_id').eq('user_id', user.id).gte('punch_time', since).order('punch_time'),
+        (supabase as any).from('toast_shifts').select('in_time, out_time').eq('croo_user_id', user.id).is('out_time', null).gte('in_time', since),
+      ]);
+      if (!live) return;
+      const byLoc = new Map<string, Array<{ punch_type: string; punch_time: string }>>();
+      for (const p of (punches ?? []) as Array<{ punch_type: string; punch_time: string; location_id: string }>) {
+        byLoc.set(p.location_id, [...(byLoc.get(p.location_id) ?? []), p]);
+      }
+      const onPunch = [...byLoc.values()].some((ps) => isClockedInFromPunches(ps));
+      const onToast = ((toast ?? []) as Array<{ in_time: string | null }>).some((t) => !!t.in_time && new Date(t.in_time).getTime() <= Date.now());
+      setClockedIn(onPunch || onToast);
+    })().catch(() => { if (live) setClockedIn(false); });
+    return () => { live = false; };
+  }, [user?.id, dndOnAnywhere, unseen.length]);
+
+  const dndOnHere = dndOnAnywhere && !!orgId && dndOrgIds.has(orgId);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(uid));
 
   useEffect(() => { setOpen(false); setDismissed(readDismissed(uid)); }, [uid]);
 
-  const fresh = unseen.filter(i => !dismissed.includes(i.id));
+  const fresh = whileYouWereGoneAlerts(unseen, { dndOnHere, clockedIn, dndOrgIds, orgByLocation }).filter(i => !dismissed.includes(i.id));
   const shown = fresh.slice(0, 4);
   const hasFresh = fresh.length > 0;
 

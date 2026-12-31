@@ -1,4 +1,4 @@
-import { escapeEmailHtml, renderEmailHeader, resolveEmailLogo } from './emailHeader.ts';
+import { escapeEmailHtml, escapeEmailTextWithBreaks, renderEmailDateLine, renderEmailFooter, renderEmailHeader, resolveEmailLogo, wrapEmail } from './emailHeader.ts';
 import { defaultEmailEnabled, emailSettingsKey, EMAIL_FALLBACK_KEYS } from './notificationDefaults.ts';
 import { DateTime } from 'https://esm.sh/luxon@3.7.2';
 import { equipmentAlertCopy } from './equipmentCheck.ts';
@@ -76,6 +76,7 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
   let owner: string | null = null;
   let subject: string | undefined;
   let headerTitle: string | undefined;
+  let announcement: { subject: string; body: string; posted: string } | null = null;
   const postId = d.post_id ?? d.postId;
   const chatId = d.chat_id ?? d.chatId;
   if (EMAIL_ALWAYS_KEYS.has(i.notification_type)) {
@@ -141,6 +142,8 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
     const post = await load('announcement_posts', postId);
     if (!post || post.deleted_at) return null;
     paragraph = post.subject ? `New announcement: ${post.subject}` : 'A new team announcement is ready.';
+    // Full announcement goes in the email (Jordan, Dec 26, 2026). Stored row only, escaped at render.
+    announcement = { subject: String(post.subject ?? ''), body: String(post.body ?? ''), posted: String(post.created_at ?? '') };
     ref = `${post.id}:${post.updated_at ?? post.created_at}`;
     path = `/messages?post=${encodeURIComponent(post.id)}`;
   } else if (chatId) {
@@ -168,6 +171,8 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
     ref = `${record.id}:${record.updated_at ?? record.published_at ?? record.created_at}`;
     paragraph = key === 'shift_approvals' ? 'Your shift offer or approval has an update.' : key === 'late_arrivals' ? 'A scheduled shift needs attention.' : 'Your schedule has an update. Check your shifts.';
     path = '/schedule';
+    // Shift offers open Messages, same as the shift-offer push (url '/messages').
+    if (d.offer_id && key === 'shift_approvals') path = '/messages';
     if (MANAGER_CLOCK_ALERT_TYPES.has(i.notification_type) && record.user_id) {
       const employee = await load('profiles', record.user_id);
       const store = await load('locations', i.location_id ?? '');
@@ -190,13 +195,13 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
     if (cert && !i.eligible_user_ids.includes(record.user_id)) return null;
     ref = `${record.id}:${record.updated_at ?? record.created_at}`;
     paragraph = cert ? 'Your certification needs attention. Check its expiration date.' : `A task is ready: ${record.title || 'Assigned task'}.`;
-    path = cert ? '/settings' : '/dashboard';
+    path = cert ? `/certifications?cert=${encodeURIComponent(record.id)}` : '/dashboard';
   } else if (d.ticket_id) {
     const ticket = await load('support_tickets', d.ticket_id);
     if (!ticket) return null;
     ref = `${ticket.id}:${ticket.updated_at ?? ticket.created_at}`;
     paragraph = 'There is a new response from CrooHQ support.';
-    path = '/settings';
+    path = `/settings?support_ticket=${encodeURIComponent(ticket.id)}`;
   } else if (['logbook_entry', 'cash_drawer_count', 'cash_safe_count', 'cash_bank_deposit', 'catering_order'].includes(key)) {
     let q = client.from(key === 'catering_order' ? 'catering_orders' : 'logbook_entries').select('id,updated_at,created_at').eq('location_id', i.location_id);
     if (d.entry_id || d.order_id) q = q.eq('id', d.entry_id ?? d.order_id);
@@ -208,7 +213,7 @@ async function template(client: any, i: NotifyEmailInput, key: string) {
   if (typeof d.dedup_ref === 'string' && d.dedup_ref.length <= 500) ref = d.dedup_ref;
   if (!ref || !LABELS[key]) return null;
   if (key === 'hourly_sales_pulse' || key === 'day_part_pulse') ref = `${i.location_id}:${ref}`;
-  return { ref, paragraph, path, chat, owner, subject, headerTitle };
+  return { ref, paragraph, path, chat, owner, subject, headerTitle, announcement };
 }
 
 export async function notifyEmail(client: any, i: NotifyEmailInput): Promise<{ emailed: number; emailed_fallback: number }> {
@@ -240,7 +245,17 @@ export async function notifyEmail(client: any, i: NotifyEmailInput): Promise<{ e
     const label = LABELS[key];
     const headerTitle = content.headerTitle ?? label;
     const mailSubject = content.subject ?? `${label} — ${loc.data.name}`;
-    const html = `<html><body style="background:#f4f5f6;font-family:Arial,sans-serif"><table role="presentation" style="max-width:600px;width:100%;margin:auto;background:#fff">${renderEmailHeader({ title: headerTitle, logoUrl: logo.logoUrl, alt: logo.alt, line1: loc.data.name })}<tr><td style="padding:28px"><p>${e(content.paragraph)}</p><a href="${e('https://croohq.com' + content.path)}" style="display:inline-block;background:#0a7a8a;color:#fff;padding:12px 20px;text-decoration:none">Open CrooHQ</a><p style="font-size:12px;color:#666">You're getting this because email is on for ${e(label)}, or push isn't set up on your phone. Manage: <a href="https://croohq.com/settings?section=notifications">https://croohq.com/settings</a> (Notifications).</p></td></tr></table></body></html>`;
+    let postedLabel = '';
+    if (content.announcement?.posted) {
+      const tzRow = await client.from('location_settings').select('timezone').eq('location_id', i.location_id).maybeSingle();
+      const postedAt = DateTime.fromISO(String(content.announcement.posted), { zone: tzRow.data?.timezone ?? 'America/Los_Angeles' });
+      if (postedAt.isValid) postedLabel = postedAt.toFormat('cccc, LLLL d, yyyy');
+    }
+    const bodyHtml = content.announcement
+      ? `${content.announcement.subject ? `<h2 style="margin:0 0 16px;font-size:21px;line-height:28px;font-weight:700;color:#0f1215;">${e(content.announcement.subject)}</h2>` : ''}${content.announcement.body.trim() ? `<div style="background:#f5f4f1;border-radius:12px;padding:18px 20px;"><p style="margin:0;">${escapeEmailTextWithBreaks(content.announcement.body.trim())}</p></div>` : `<p>${e(content.paragraph)}</p>`}`
+      : `<p>${e(content.paragraph)}</p>`;
+    const ctaText = content.announcement ? 'View Announcement' : 'Open CrooHQ';
+    const html = wrapEmail(`${renderEmailHeader({ title: headerTitle, logoUrl: logo.logoUrl, alt: logo.alt, location: loc.data.name })}<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;overflow-wrap:anywhere;">${renderEmailDateLine(postedLabel)}${bodyHtml}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;"><tr><td align="center"><a href="${e('https://croohq.com' + content.path)}" style="display:inline-block;background:#f58220;color:#ffffff;text-decoration:none;padding:13px 32px;border-radius:10px;font-size:15px;line-height:20px;font-weight:700;">${ctaText}</a></td></tr></table></td></tr>${renderEmailFooter({ note: `You're getting this because email is on for ${e(label)}, or push isn't set up on your phone. <a href="https://croohq.com/settings?section=notifications" style="color:#3a5f7d;text-decoration:underline;">Manage notifications</a>.` })}`);
     const queued = await client.rpc('queue_notification_email', { _user_id: p.id, _location_id: i.location_id, _type: i.notification_type, _ref: content.ref, _email: email, _subject: mailSubject, _html: html, _chat_id: key === 'chat_messages' ? content.chat : null });
     if (queued.error) throw new Error('notification_email_queue');
     if (queued.data === true) { counts.emailed++; if (fallback) counts.emailed_fallback++; }

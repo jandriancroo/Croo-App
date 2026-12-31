@@ -451,7 +451,11 @@ export function RequestAvailabilityDialog({ open, onOpenChange, onSuccess }: Req
     } catch (error: any) {
       console.error("Error submitting request:", error);
       // RC-166: the database's paid time off check (0165) names the store and dates; show it as-is.
-      toast.error(paidEligibilityErrorMessage(error) ?? "Failed to submit request");
+      toast.error(
+        error?.code === "23505"
+          ? "You already have a time-off request for this date. Edit or withdraw the existing request in Availability instead."
+          : paidEligibilityErrorMessage(error) ?? "Failed to submit request"
+      );
     } finally {
       setSubmitting(false);
     }

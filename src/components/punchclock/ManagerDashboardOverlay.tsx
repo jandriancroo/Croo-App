@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { checklistShowsOn, isPeriodScored } from '@/lib/taskHistory/schedule';
+import { checklistShowsOn, dynamicItemShowsOn, isPeriodScored } from '@/lib/taskHistory/schedule';
 import { useClock } from '@/hooks/useClock';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -38,19 +38,15 @@ import { Badge } from '@/components/ui/badge';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
+import { AppDialogBody, AppDialogContent, AppDialogFooter, AppDialogHeader } from "@/components/ui/app-dialog";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
-import { getBusinessDateInTimezone, getDayOfWeekInTimezone, getTimezoneOffset, parseDateStringInTimezone, getEndOfDateStringInTimezone } from '@/utils/timezoneUtils';
+import { getBusinessDateInTimezone, getBusinessDayRangeInTimezone, getDayOfWeekInTimezone, parseDateStringInTimezone, getEndOfDateStringInTimezone } from '@/utils/timezoneUtils';
 import { filterEventsByRole } from '@/utils/eventRoleFilter';
 import { fetchLiveLaborForToday } from '@/utils/liveLabor';
 import { useCutSavingsTotal } from '@/hooks/useCutSavingsTotal';
@@ -61,7 +57,6 @@ import { resolveProjection, ProjectionSource } from '@/hooks/useResolvedProjecti
 import { ProjectionIcon } from '@/components/ui/projection-tag';
 import type { AppRole } from '@/hooks/useUserRole';
 import { AlarmTaskOverlay } from './AlarmTaskOverlay';
-import { TeamTasksView } from './TeamTasksView';
 import { ThemeToggleIcons } from './ThemeToggleIcons';
 
 interface ManagerDashboardOverlayProps {
@@ -223,7 +218,6 @@ export function ManagerDashboardOverlay({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [customTime, setCustomTime] = useState('');
   const [selectedHour, setSelectedHour] = useState<SelectedHourInfo | null>(null);
-  const [showTeamTasks, setShowTeamTasks] = useState(false);
 
   // Build storage key for labor cuts persistence
   const laborCutsStorageKey = useMemo(() => 
@@ -585,7 +579,7 @@ export function ManagerDashboardOverlay({
   });
 
   // Fetch today's checklists with REAL completion status
-  // Uses same logic as ChecklistCompletionAlerts - counts actual responses vs items
+  // Same done-item source and rule as the Dash checklist card (get_checklist_answered_items)
   const todayDayOfWeek = getDayOfWeekInTimezone(timezone);
   
   const { data: checklistsData = [] } = useQuery({
@@ -608,7 +602,7 @@ export function ManagerDashboardOverlay({
           schedule_day,
           schedule_quarter_month,
           schedule_last_n,
-          checklist_items(id, days_of_week, deleted_at)
+          checklist_items(id, days_of_week, repeat_mode, repeat_start_date, repeat_monthly_occurrence, deleted_at)
         `)
         .eq('location_id', locationId)
         .eq('is_active', true);
@@ -621,7 +615,7 @@ export function ManagerDashboardOverlay({
         if (c.template_type === 'dynamic') {
           // Only include dynamic checklists if they have items for today
           const todayItems = c.checklist_items?.filter((item: any) => 
-            !item.deleted_at && item.days_of_week && item.days_of_week.includes(todayDayOfWeek)
+            !item.deleted_at && dynamicItemShowsOn(item, todayStr)
           );
           return todayItems && todayItems.length > 0;
         }
@@ -632,19 +626,26 @@ export function ManagerDashboardOverlay({
 
       if (relevantChecklists.length === 0) return [];
 
-      // Get today's submissions WITH responses to check actual completion
-      const { data: submissions, error: subError } = await supabase
-        .from('checklist_submissions')
-        .select(`
-          checklist_id, 
-          id,
-          checklist_responses(id, item_id)
-        `)
-        .eq('location_id', locationId)
-        .gte('submitted_at', new Date(`${todayStr}T00:00:00${getTimezoneOffset(timezone)}`).toISOString())
-        .lte('submitted_at', new Date(`${todayStr}T23:59:59${getTimezoneOffset(timezone)}`).toISOString());
+      // Which items are done today, per list — same server source and same rule as the
+      // Dash checklist card: each answer counts by its own time inside today's business
+      // day. (Submissions are stamped when a list is first opened, so counting by them
+      // disagreed with the Dash.) The paired iPad can't read answers directly; the
+      // server returns item ids only, for this iPad's own store.
+      const { start: dayStart, end: dayEnd } = getBusinessDayRangeInTimezone(todayStr, timezone, closeTime);
+      const { data: answered, error: answeredError } = await supabase.rpc('get_checklist_answered_items' as any, {
+        _location_id: locationId,
+        _windows: relevantChecklists.map(c => ({
+          checklist_id: c.id,
+          start_at: dayStart.toISOString(),
+          end_at: dayEnd.toISOString(),
+        })),
+      } as any);
 
-      if (subError) throw subError;
+      if (answeredError) throw answeredError;
+      const answeredByChecklist = new Map<string, string[]>();
+      ((answered as { checklist_id: string; item_ids: string[] | null }[] | null) || []).forEach(row => {
+        answeredByChecklist.set(row.checklist_id, row.item_ids || []);
+      });
 
       // Calculate actual completion status for each checklist
       return relevantChecklists.map(c => {
@@ -653,25 +654,17 @@ export function ManagerDashboardOverlay({
         let activeItems: any[] = (c.checklist_items || []).filter((item: any) => !item.deleted_at);
         if (c.template_type === 'dynamic') {
           activeItems = activeItems.filter((item: any) => 
-            item.days_of_week && item.days_of_week.includes(todayDayOfWeek)
+            dynamicItemShowsOn(item, todayStr)
           );
         }
         const totalItems = activeItems.length;
         const activeItemIds = new Set(activeItems.map((item: any) => item.id));
 
-        // Get all submissions for this checklist today
-        const checklistSubmissions = (submissions || []).filter(s => s.checklist_id === c.id);
-        
         // Count unique completed items that are ALSO active today
-        const uniqueItemIds = new Set<string>();
-        checklistSubmissions.forEach((sub: any) => {
-          sub.checklist_responses?.forEach((response: any) => {
-            if (response.item_id && activeItemIds.has(response.item_id)) {
-              uniqueItemIds.add(response.item_id);
-            }
-          });
-        });
-        
+        const uniqueItemIds = new Set<string>(
+          (answeredByChecklist.get(c.id) || []).filter(id => activeItemIds.has(id))
+        );
+
         const completedItems = uniqueItemIds.size;
         const isComplete = totalItems > 0 && completedItems >= totalItems;
 
@@ -1038,25 +1031,10 @@ export function ManagerDashboardOverlay({
 
   const hasAnyCuts = laborCuts.length > 0;
 
-  if (showTeamTasks) {
-    return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className={`fixed inset-0 z-[100] ${isDayMode ? 'bg-background' : 'bg-neutral-900'}`}
-      >
-        <TeamTasksView
-          locationId={locationId}
-          timezone={timezone}
-          onBack={() => setShowTeamTasks(false)}
-          isDayMode={isDayMode}
-        />
-      </motion.div>
-    );
-  }
-
-  // Swipe RIGHT on the dashboard to return to the punch clock
+  // Swipe RIGHT on the dashboard to return to the punch clock.
+  // These hooks used to sit below a Team Tasks early return, which skipped them and threw
+  // React #300 ("Rendered fewer hooks than expected"). Team Tasks is removed; keep them here,
+  // above every return, so the hook order stays constant.
   const overlayRef = useRef<HTMLDivElement>(null);
   useSwipe(overlayRef, { onSwipeRight: onClose });
 
@@ -1454,14 +1432,6 @@ export function ManagerDashboardOverlay({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onPointerDown={(e) => { e.stopPropagation(); }}
-                      onClick={(e) => { e.stopPropagation(); setShowTeamTasks(true); }}
-                      className={`mt-3 w-full rounded-full min-h-11 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] transition-all ${isDayMode ? 'bg-primary text-primary-foreground hover:bg-primary/90' : 'bg-white text-neutral-900 hover:bg-neutral-200'}`}
-                    >
-                      Team Tasks
-                    </button>
                   </div>
                 </div>
               </div>
@@ -1477,16 +1447,17 @@ export function ManagerDashboardOverlay({
             setShowPreviewModal(open);
           }}
         >
-          <DialogContent 
+          <AppDialogContent 
             className={`max-w-md ${isDayMode ? 'bg-card border-border text-foreground' : 'bg-neutral-900 border-neutral-700 text-white'}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <DialogHeader>
+            <AppDialogHeader>
               <DialogTitle className={`flex items-center gap-2 ${isDayMode ? 'text-foreground' : 'text-white'}`}>
                 <Calculator className="h-5 w-5 text-primary" />
                 Labor Savings Preview
               </DialogTitle>
-            </DialogHeader>
+            </AppDialogHeader>
+            <AppDialogBody>
             
             <div className="space-y-6 py-4">
               {/* Employees being cut */}
@@ -1583,6 +1554,9 @@ export function ManagerDashboardOverlay({
 
 
               {/* Actions */}
+            </div>
+            </AppDialogBody>
+            <AppDialogFooter className="sm:flex-col">
               <div className="flex gap-3">
                 <Button
                   variant="outline"
@@ -1602,8 +1576,8 @@ export function ManagerDashboardOverlay({
                   {cutsSaved ? 'Saved ✓' : 'Save Cuts'}
                 </Button>
               </div>
-            </div>
-          </DialogContent>
+            </AppDialogFooter>
+          </AppDialogContent>
         </Dialog>
       </motion.div>
       

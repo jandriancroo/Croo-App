@@ -1,7 +1,7 @@
 import { DateTime } from 'https://esm.sh/luxon@3.7.2';
-import { checklistScorePeriod, checklistShowsOn } from '../_shared/taskHistory/schedule.ts';
+import { checklistScorePeriod, checklistShowsOn, dynamicItemShowsOn } from '../_shared/taskHistory/schedule.ts';
 import { deliverableEmail, suppressedEmailSet } from '../_shared/emailRecipients.ts';
-import { escapeEmailHtml, renderEmailHeader, resolveEmailLogo } from '../_shared/emailHeader.ts';
+import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, resolveEmailLogo, wrapEmail } from '../_shared/emailHeader.ts';
 
 type Row = Record<string, any>;
 const MANAGER_ROLES = ['shift_manager','manager','general_manager','admin','org_admin','brand_admin','super_admin','fbc'];
@@ -20,10 +20,10 @@ export function closeWindow(now: DateTime, timezone: string, hoursClose?: string
 }
 
 /** Alert scoring: live items only; answered child also completes its section header. */
-export function remainingItems(checklist: Row, items: Row[], answered: Set<string>, weekday: number): Row[] {
+export function remainingItems(checklist: Row, items: Row[], answered: Set<string>, weekday: number, dateStr?: string): Row[] {
   const live = items.filter(i => i.deleted_at == null).sort((a,b) => a.order_index-b.order_index);
   const scoped = live.filter(i => i.item_type === 'section_header' || checklist.template_type !== 'dynamic'
-    || (Array.isArray(i.days_of_week) && i.days_of_week.includes(weekday)));
+    || (dateStr ? dynamicItemShowsOn(i, dateStr) : (Array.isArray(i.days_of_week) && i.days_of_week.includes(weekday))));
   const sections = new Set<number>();
   for (const item of scoped) {
     if (item.item_type === 'section_header' || !answered.has(item.id)) continue;
@@ -51,7 +51,7 @@ async function overdueAt(client: any, loc: Row, window: ReturnType<typeof closeW
   if (!candidates.length) return [];
   const ids = candidates.map(c=>c.id);
   const [items,tags,stations,hours] = await Promise.all([
-    rows(client.from('checklist_items').select('id,checklist_id,item_type,order_index,days_of_week,deleted_at,station_id,assigned_role').in('checklist_id',ids)),
+    rows(client.from('checklist_items').select('id,checklist_id,item_type,order_index,days_of_week,repeat_mode,repeat_start_date,repeat_monthly_occurrence,deleted_at,station_id,assigned_role').in('checklist_id',ids)),
     rows(client.from('checklist_role_tags').select('checklist_id,role').in('checklist_id',ids)),
     rows(client.from('location_stations').select('id,name').eq('location_id',loc.id)),
     rows(client.from('location_hours').select('day_of_week,close_time').eq('location_id',loc.id)),
@@ -69,7 +69,7 @@ async function overdueAt(client: any, loc: Row, window: ReturnType<typeof closeW
     const end = period.kind === 'day' ? start.plus({days:1}) : DateTime.fromFormat(period.end,'yyyy-MM-dd',{zone:window.local.zoneName ?? 'America/Los_Angeles'}).plus({days:1}).startOf('day');
     const submissions = await rows(client.from('checklist_submissions').select('id').eq('checklist_id',c.id).eq('location_id',loc.id).gte('submitted_at',start.toUTC().toISO()).lt('submitted_at',end.toUTC().toISO()));
     const responses = submissions.length ? await rows(client.from('checklist_responses').select('item_id').in('submission_id',submissions.map(s=>s.id))) : [];
-    const pending = remainingItems(c,items.filter(i=>i.checklist_id===c.id),new Set(responses.map(r=>r.item_id)),window.local.weekday-1);
+    const pending = remainingItems(c,items.filter(i=>i.checklist_id===c.id),new Set(responses.map(r=>r.item_id)),window.local.weekday-1,window.date);
     const family = c.family_id ?? c.id;
     if (!pending.length || families.has(family)) continue;
     families.add(family);
@@ -111,7 +111,7 @@ export async function runDigest(client: any, now: DateTime = DateTime.now(), dry
     const logo = await resolveEmailLogo(client,{locationId:loc.id});
     const subject = `${loc.name}: ${overdue.length} checklists overdue today`;
     const e=escapeEmailHtml;
-    const html=`<html><body style="background:#f4f5f6;font-family:Arial,sans-serif"><table role="presentation" style="max-width:600px;width:100%;margin:auto;background:#fff">${renderEmailHeader({title:'Overdue checklists',logoUrl:logo.logoUrl,alt:logo.alt,line1:loc.name})}<tr><td style="padding:28px"><p>${e(String(overdue.length))} checklists are still incomplete today.</p><ul>${overdue.map(c=>`<li><strong>${e(c.title)}</strong> — due ${e(DateTime.fromFormat(c.due,'HH:mm').toFormat('h:mm a'))}; ${e(c.assigned)}</li>`).join('')}</ul><a href="https://croohq.com/dashboard" style="display:inline-block;background:#0a7a8a;color:#fff;padding:12px 20px;text-decoration:none">Open CrooHQ</a><p style="font-size:12px;color:#666">Manage notification emails at <a href="https://croohq.com/settings?section=notifications">CrooHQ Settings</a>.</p></td></tr></table></body></html>`;
+    const html=wrapEmail(`${renderEmailHeader({title:'Overdue checklists',logoUrl:logo.logoUrl,alt:logo.alt,line1:loc.name})}<tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;"><p>${e(String(overdue.length))} checklists are still incomplete today.</p><ul>${overdue.map(c=>`<li><strong>${e(c.title)}</strong> — due ${e(DateTime.fromFormat(c.due,'HH:mm').toFormat('h:mm a'))}; ${e(c.assigned)}</li>`).join('')}</ul><a href="https://croohq.com/dashboard" style="display:inline-block;background:#0a7a8a;color:#fff;padding:12px 20px;text-decoration:none">Open CrooHQ</a><p style="font-size:12px;color:#666">Manage notification emails at <a href="https://croohq.com/settings?section=notifications">CrooHQ Settings</a>.</p></td></tr>${renderEmailFooter()}`);
     for (const profile of profiles) {
       // Resolve highest role server-side; do not let a secondary crew role suppress a manager.
       const roleResult = await client.rpc('get_user_role',{_user_id:profile.id});

@@ -1,3 +1,4 @@
+import { escapeEmailHtml, renderEmailFooter, renderEmailHeader, resolveEmailBrandForUser, wrapEmail as sharedWrapEmail } from "../_shared/emailHeader.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.38.4";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -21,31 +22,31 @@ const textColor = "#0f1215";
 const systemFontStack = "'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:30px 40px;border-top:1px solid #e8e5df;"><table role="presentation" style="width:100%;"><tr><td style="text-align:center;padding-bottom:12px;"><div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;"><span style="color:#3a5f7d;font-size:16px;font-weight:400;letter-spacing:-0.2px;">Powered by</span><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp" alt="CrooHQ" style="height:44px;" /></div></td></tr><tr><td style="text-align:center;"><p style="color:#999;font-size:12px;margin:0;">&copy; 2026 Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
-function getHeader(title: string): string {
-  return `<tr><td style="background:${primaryColor};padding:24px 32px;text-align:center;">
-    <img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-white.webp" alt="CrooHQ" style="height:36px;margin-bottom:12px;" />
-    <h1 style="color:#fff;font-size:24px;font-weight:700;margin:0;font-family:${systemFontStack};">${title}</h1>
-  </td></tr>`;
+type AuthBrand = { logoUrl?: string | null; alt?: string | null; location?: string | null };
+
+function getHeader(title: string, brand?: AuthBrand): string {
+  // Store brand when the account belongs to exactly one brand; otherwise CrooHQ.
+  return renderEmailHeader({ title, logoUrl: brand?.logoUrl, alt: brand?.alt || undefined, location: brand?.location || undefined });
 }
 
-function buildAuthEmail(type: string, actionUrl: string, email: string): { subject: string; html: string } {
+function buildAuthEmail(type: string, actionUrl: string, email: string, brand?: AuthBrand): { subject: string; html: string } {
   switch (type) {
     case 'recovery':
       return {
         subject: 'Reset Your CrooHQ Password',
         html: wrapEmail(`
-          ${getHeader('Reset Your Password')}
+          ${getHeader('Reset Your Password', brand)}
           <tr><td style="padding:28px 32px;">
-            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 20px;">We received a request to reset the password for your CrooHQ account (<strong>${email}</strong>).</p>
+            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 20px;">We received a request to reset the password for your CrooHQ account (<strong>${escapeEmailHtml(email)}</strong>).</p>
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to set a new password:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Reset Password</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Reset Password</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -55,10 +56,10 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Your CrooHQ Login Link',
         html: wrapEmail(`
-          ${getHeader('Sign In to CrooHQ')}
+          ${getHeader('Sign In to CrooHQ', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to sign in to your CrooHQ account:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Sign In</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Sign In</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 1 hour.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -69,10 +70,10 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Confirm Your CrooHQ Email',
         html: wrapEmail(`
-          ${getHeader('Confirm Your Email')}
+          ${getHeader('Confirm Your Email', brand)}
           <tr><td style="padding:28px 32px;">
-            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Please confirm your email address (<strong>${email}</strong>) to complete your CrooHQ account setup:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email</a></div>
+            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Please confirm your email address (<strong>${escapeEmailHtml(email)}</strong>) to complete your CrooHQ account setup:</p>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -82,10 +83,10 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'You\'ve Been Invited to CrooHQ',
         html: wrapEmail(`
-          ${getHeader('You\'re Invited!')}
+          ${getHeader('You\'re Invited!', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You've been invited to join CrooHQ. Click the button below to accept the invitation and set up your account:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Accept Invitation</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Accept Invitation</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -95,10 +96,10 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'Confirm Your New Email - CrooHQ',
         html: wrapEmail(`
-          ${getHeader('Confirm Email Change')}
+          ${getHeader('Confirm Email Change', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">You requested to change your email address. Click below to confirm:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email Change</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Confirm Email Change</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">If you didn't request this, you can safely ignore this email.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -109,10 +110,10 @@ function buildAuthEmail(type: string, actionUrl: string, email: string): { subje
       return {
         subject: 'CrooHQ - Action Required',
         html: wrapEmail(`
-          ${getHeader('Action Required')}
+          ${getHeader('Action Required', brand)}
           <tr><td style="padding:28px 32px;">
             <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Click the button below to continue:</p>
-            <div style="text-align:center;margin:28px 0;"><a href="${actionUrl}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Continue</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Continue</a></div>
           </td></tr>
           ${getEmailFooter()}`),
       };
@@ -148,10 +149,11 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { subject, html } = buildAuthEmail(emailType, actionUrl, recipientEmail);
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const brand = await resolveEmailBrandForUser(supabase, { email: recipientEmail });
+    const { subject, html } = buildAuthEmail(emailType, actionUrl, recipientEmail, brand);
 
     // Queue directly to email_queue for Resend delivery
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { error: queueError } = await supabase.from('email_queue').insert({
       from_address: 'CrooHQ <noreply@croohq.email>',
       to_addresses: [recipientEmail],

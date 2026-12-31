@@ -9,6 +9,10 @@ import { useUserRole } from "@/hooks/useUserRole";
 import { getDisplayName } from "@/utils/displayName";
 import { ShiftOfferConfirmDialog, AssignShiftDialog, CancelShiftOfferDialog, type ConfirmTarget } from "@/components/schedule/ShiftMarketplaceDialogs";
 import { approveShiftOffer, assignShiftOffer, undoShiftOffer, cancelShiftOffer, OPEN_SHIFT_OFFERS_KEY, UNDO_MS } from "@/lib/shiftMarketplace";
+import {
+  canSeeShiftOffer, declineDirectShiftOffer, directOfferActions, directOfferPill, directViewerRole, isDirectOffer,
+  loadPassedUserIds, managerDeclineDirectShiftOffer, redirectDirectShiftOffer, sendDirectShiftOfferToPool,
+} from "@/lib/directShiftOffer";
 
 interface OpenShiftCardProps {
   offerId: string;
@@ -45,6 +49,9 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
   const [assignOpen, setAssignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [redirectOpen, setRedirectOpen] = useState(false);
+  const [passedIds, setPassedIds] = useState<string[]>([]);
+  const [userLoaded, setUserLoaded] = useState(false);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -56,7 +63,7 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         if (p) setCurrentUserName(getDisplayName(p.full_name, p.nickname));
       }
     };
-    getCurrentUser();
+    getCurrentUser().finally(() => setUserLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -99,11 +106,11 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
 
   const fetchOffer = async () => {
     try {
+      // "*" so the direct-offer columns (migration 0174) come along once they exist, and nothing breaks before.
       const { data, error } = await supabase
         .from("shift_offers")
         .select(`
-          id,
-          status,
+          *,
           shift:scheduled_shifts (
             id,
             shift_date,
@@ -129,7 +136,14 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         .single();
 
       if (error) throw error;
-      setOffer(data);
+      // Recipient name for direct offers, looked up separately (no FK embed, so nothing depends on the new FK name).
+      let offered_to: any = null;
+      const toId = (data as any)?.offered_to_user_id;
+      if ((data as any)?.offer_target === 'direct' && toId) {
+        const { data: rp } = await supabase.from("profiles").select("id, full_name, nickname").eq("id", toId).maybeSingle();
+        offered_to = rp ?? { id: toId, full_name: '', nickname: null };
+      }
+      setOffer(data ? { ...(data as any), offered_to } : data);
     } catch (error) {
       console.error("Error fetching shift offer:", error);
     } finally {
@@ -258,7 +272,30 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
     }
   };
 
-  if (loading) {
+  const refreshAfterDirect = async () => {
+    await queryClient.invalidateQueries({ queryKey: [OPEN_SHIFT_OFFERS_KEY] });
+    await fetchOffer();
+  };
+
+  const runDirect = async (fn: () => Promise<unknown>, ok: string) => {
+    setProcessing(true);
+    try {
+      await fn();
+      toast.success(ok);
+      await refreshAfterDirect();
+    } catch (error: any) {
+      toast.error(error?.message || "Not saved");
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const openRedirect = async () => {
+    setPassedIds(await loadPassedUserIds(offerId));
+    setRedirectOpen(true);
+  };
+
+  if (loading || !userLoaded) {
     return <div className="text-sm text-muted-foreground">Loading shift...</div>;
   }
 
@@ -282,6 +319,15 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
   // Poster can withdraw their own offer; manager+ can also pull someone else's open offer.
   const canCancel = open && !started && (isMine || isManagerPlus);
 
+  // ---- Direct offer (one person) ----
+  const direct = isDirectOffer(offer);
+  if (direct && !canSeeShiftOffer(offer, currentUserId, isManagerPlus, offer.offered_by?.id)) return null;
+  const dViewer = direct ? directViewerRole(offer, currentUserId, isManagerPlus, offer.offered_by?.id) : 'none';
+  const recipientName = offer.offered_to ? getDisplayName(offer.offered_to.full_name, offer.offered_to.nickname) : null;
+  const dPill = direct && !started ? directOfferPill(offer, dViewer, recipientName) : null;
+  const dAct = directOfferActions(offer, dViewer, started, direct && !!currentUserId && offer.offered_to_user_id === currentUserId);
+  const pillCls = (tone: string) => tone === 'accent' ? 'bg-accent/15 text-accent' : tone === 'warn' ? 'bg-amber-500/15 text-amber-700' : 'bg-muted text-muted-foreground';
+
   // Slim row: date, time, role, who posted, existing status text, then Claim (everyone) and Assign (manager+).
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5">
@@ -294,18 +340,48 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
           {offer.shift.template?.position || 'Shift'} · {getDisplayName(offer.offered_by.full_name, offer.offered_by.nickname)}
         </div>
         {status && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${status.c}`}>{status.t}</span>}
+        {dPill && !status && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${pillCls(dPill.tone)}`}>{dPill.text}</span>}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 empty:hidden">
       {open && started && (
         <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Shift started</span>
       )}
-      {canClaim && (
+      {!direct && canClaim && (
         <Button size="xs" className="shrink-0 rounded-full px-4" onClick={handleClaim} disabled={processing}>Claim</Button>
       )}
-      {canAssign && (
+      {!direct && canAssign && (
         <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" onClick={() => setAssignOpen(true)} disabled={processing}>Assign</Button>
       )}
-      {canCancel && (
+      {direct && dAct.claim && (
+        <Button size="xs" className="shrink-0 rounded-full px-4" onClick={handleClaim} disabled={processing}>Claim</Button>
+      )}
+      {direct && dAct.deny && (
+        <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" disabled={processing}
+          onClick={() => runDirect(() => declineDirectShiftOffer(offerId), "You passed on this shift")}>
+          Deny
+        </Button>
+      )}
+      {direct && dAct.pickSomeoneElse && (
+        <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" onClick={openRedirect} disabled={processing}>
+          {dViewer === 'manager' && offer.direct_state === 'pending' ? 'Assign to someone else' : 'Pick someone else'}
+        </Button>
+      )}
+      {direct && dAct.sendToPool && (
+        <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" disabled={processing}
+          onClick={() => runDirect(() => sendDirectShiftOfferToPool(offerId), "Sent to the pool")}>
+          Send to pool
+        </Button>
+      )}
+      {direct && dAct.denyForThem && (
+        <Button size="xs" variant="ghost" className="shrink-0 rounded-full px-2.5 text-muted-foreground" disabled={processing}
+          onClick={() => runDirect(() => managerDeclineDirectShiftOffer(offerId), "Declined by manager")}>
+          Deny for them
+        </Button>
+      )}
+      {direct && dAct.assign && (
+        <Button size="xs" variant="outline" className="shrink-0 rounded-full px-3" onClick={() => setAssignOpen(true)} disabled={processing}>Assign</Button>
+      )}
+      {(direct ? dAct.cancel : canCancel) && (
         <Button size="xs" variant="ghost" className="shrink-0 rounded-full px-2.5 text-muted-foreground" onClick={() => setCancelOpen(true)} disabled={processing} aria-label="Cancel shift offer">Cancel</Button>
       )}
       </div>
@@ -317,7 +393,7 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
         onCancel={() => setConfirm(null)}
         onConfirm={handleConfirm}
       />
-      {canCancel && (
+      {(direct ? dAct.cancel : canCancel) && (
         <CancelShiftOfferDialog
           open={cancelOpen}
           isMine={isMine}
@@ -327,6 +403,22 @@ export function OpenShiftCard({ offerId, started = false }: OpenShiftCardProps) 
           busy={processing}
           onKeep={() => setCancelOpen(false)}
           onConfirm={handleCancelOffer}
+        />
+      )}
+      {direct && (dAct.pickSomeoneElse) && (
+        <AssignShiftDialog
+          open={redirectOpen}
+          shiftId={offer.shift.id}
+          claimerIds={[]}
+          title="Pick someone else"
+          excludeIds={[offer.offered_by?.id, offer.offered_to_user_id].filter(Boolean)}
+          passedIds={passedIds}
+          onClose={() => setRedirectOpen(false)}
+          onPick={(p) => {
+            setRedirectOpen(false);
+            // Same offer row gets the new recipient; no new offer is created.
+            void runDirect(() => redirectDirectShiftOffer(offerId, p.id), `Offered to ${p.name.split(" ")[0]}`);
+          }}
         />
       )}
       {isManagerPlus && (

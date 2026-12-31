@@ -36,31 +36,6 @@ export type Database = {
         }
         Relationships: []
       }
-      _bak_pin6_plaintext_20261208: {
-        Row: {
-          id: string | null
-          pin_pending: string | null
-          pin_pending_plaintext: string | null
-          pin_pending_set_at: string | null
-          pin_pending_set_by: string | null
-        }
-        ComputedFields: never
-        Insert: {
-          id?: string | null
-          pin_pending?: string | null
-          pin_pending_plaintext?: string | null
-          pin_pending_set_at?: string | null
-          pin_pending_set_by?: string | null
-        }
-        Update: {
-          id?: string | null
-          pin_pending?: string | null
-          pin_pending_plaintext?: string | null
-          pin_pending_set_at?: string | null
-          pin_pending_set_by?: string | null
-        }
-        Relationships: []
-      }
       _bak_sm_monthly_20261209: {
         Row: {
           activation_at: string | null
@@ -1080,6 +1055,8 @@ export type Database = {
           at: string
           id: string
           location_id: string | null
+          restored_at: string | null
+          restored_by: string | null
           user_id: string
         }
         ComputedFields: never
@@ -1088,6 +1065,8 @@ export type Database = {
           at?: string
           id?: string
           location_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
           user_id: string
         }
         Update: {
@@ -1095,6 +1074,8 @@ export type Database = {
           at?: string
           id?: string
           location_id?: string | null
+          restored_at?: string | null
+          restored_by?: string | null
           user_id?: string
         }
         Relationships: []
@@ -2481,6 +2462,9 @@ export type Database = {
           reference_link: string | null
           reference_notes: string | null
           reference_video_url: string | null
+          repeat_mode: string
+          repeat_monthly_occurrence: number | null
+          repeat_start_date: string | null
           requires_temperature_validation: boolean
           station_id: string | null
           temperature_alert_enabled: boolean
@@ -2509,6 +2493,9 @@ export type Database = {
           reference_link?: string | null
           reference_notes?: string | null
           reference_video_url?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
           requires_temperature_validation?: boolean
           station_id?: string | null
           temperature_alert_enabled?: boolean
@@ -2536,6 +2523,9 @@ export type Database = {
           reference_link?: string | null
           reference_notes?: string | null
           reference_video_url?: string | null
+          repeat_mode?: string
+          repeat_monthly_occurrence?: number | null
+          repeat_start_date?: string | null
           requires_temperature_validation?: boolean
           station_id?: string | null
           temperature_alert_enabled?: boolean
@@ -3934,6 +3924,385 @@ export type Database = {
           sources?: NonNullable<Json>
           unit?: string | null
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      db_stall_activity: {
+        Row: {
+          application_name: string | null
+          backend_type: string | null
+          blocked_by: number[] | null
+          episode_id: number | null
+          id: number
+          pid: number
+          query_id: number | null
+          query_norm: string | null
+          reading_id: number
+          role_name: string | null
+          source: string
+          state: string | null
+          stmt_secs: number | null
+          taken_at: string
+          wait_event: string | null
+          wait_event_type: string | null
+          xact_secs: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_name?: string | null
+          backend_type?: string | null
+          blocked_by?: number[] | null
+          episode_id?: number | null
+          id?: never
+          pid: number
+          query_id?: number | null
+          query_norm?: string | null
+          reading_id: number
+          role_name?: string | null
+          source: string
+          state?: string | null
+          stmt_secs?: number | null
+          taken_at: string
+          wait_event?: string | null
+          wait_event_type?: string | null
+          xact_secs?: number | null
+        }
+        Update: {
+          application_name?: string | null
+          backend_type?: string | null
+          blocked_by?: number[] | null
+          episode_id?: number | null
+          id?: never
+          pid?: number
+          query_id?: number | null
+          query_norm?: string | null
+          reading_id?: number
+          role_name?: string | null
+          source?: string
+          state?: string | null
+          stmt_secs?: number | null
+          taken_at?: string
+          wait_event?: string | null
+          wait_event_type?: string | null
+          xact_secs?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "db_stall_activity_reading_id_fkey"
+            columns: ["reading_id"]
+            isOneToOne: false
+            referencedRelation: "db_stall_readings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      db_stall_episodes: {
+        Row: {
+          id: number
+          last_seen_at: string
+          max_active: number
+          max_commit_ms: number
+          max_connections: number
+          max_late_ms: number
+          max_lock_waiters: number
+          max_stmt_secs: number
+          reading_count: number
+          reasons: string[]
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: never
+          last_seen_at: string
+          max_active?: number
+          max_commit_ms?: number
+          max_connections?: number
+          max_late_ms?: number
+          max_lock_waiters?: number
+          max_stmt_secs?: number
+          reading_count?: number
+          reasons: string[]
+          started_at: string
+        }
+        Update: {
+          id?: never
+          last_seen_at?: string
+          max_active?: number
+          max_commit_ms?: number
+          max_connections?: number
+          max_late_ms?: number
+          max_lock_waiters?: number
+          max_stmt_secs?: number
+          reading_count?: number
+          reasons?: string[]
+          started_at?: string
+        }
+        Relationships: []
+      }
+      db_stall_failed_jobs: {
+        Row: {
+          copied_at: string
+          end_time: string | null
+          jobid: number | null
+          jobname: string | null
+          return_message: string | null
+          runid: number
+          start_time: string | null
+          status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          copied_at?: string
+          end_time?: string | null
+          jobid?: number | null
+          jobname?: string | null
+          return_message?: string | null
+          runid: number
+          start_time?: string | null
+          status?: string | null
+        }
+        Update: {
+          copied_at?: string
+          end_time?: string | null
+          jobid?: number | null
+          jobname?: string | null
+          return_message?: string | null
+          runid?: number
+          start_time?: string | null
+          status?: string | null
+        }
+        Relationships: []
+      }
+      db_stall_gaps: {
+        Row: {
+          gap_end: string
+          gap_seconds: number
+          gap_start: string
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          gap_end: string
+          gap_seconds: number
+          gap_start: string
+          id?: never
+        }
+        Update: {
+          gap_end?: string
+          gap_seconds?: number
+          gap_start?: string
+          id?: never
+        }
+        Relationships: []
+      }
+      db_stall_heartbeat: {
+        Row: {
+          id: boolean
+          last_cleanup_at: string | null
+          last_failed_runid: number | null
+          last_run_ended_at: string | null
+          last_run_started_at: string | null
+          last_tick_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          last_cleanup_at?: string | null
+          last_failed_runid?: number | null
+          last_run_ended_at?: string | null
+          last_run_started_at?: string | null
+          last_tick_at?: string | null
+        }
+        Update: {
+          id?: boolean
+          last_cleanup_at?: string | null
+          last_failed_runid?: number | null
+          last_run_ended_at?: string | null
+          last_run_started_at?: string | null
+          last_tick_at?: string | null
+        }
+        Relationships: []
+      }
+      db_stall_minutes: {
+        Row: {
+          housekeeping_note: string | null
+          id: number
+          last_error: string | null
+          late_ticks: number
+          max_active: number
+          max_commit_ms: number
+          max_connections: number
+          max_idle_in_tx: number
+          max_late_ms: number
+          max_lock_waiters: number
+          max_read_ms: number
+          max_stmt_secs: number
+          minute_start: string
+          notable_ticks: number
+          reading_errors: number
+          run_ended_at: string
+          run_started_at: string
+          ticks: number
+        }
+        ComputedFields: never
+        Insert: {
+          housekeeping_note?: string | null
+          id?: never
+          last_error?: string | null
+          late_ticks: number
+          max_active: number
+          max_commit_ms: number
+          max_connections: number
+          max_idle_in_tx: number
+          max_late_ms: number
+          max_lock_waiters: number
+          max_read_ms: number
+          max_stmt_secs: number
+          minute_start: string
+          notable_ticks: number
+          reading_errors: number
+          run_ended_at: string
+          run_started_at: string
+          ticks: number
+        }
+        Update: {
+          housekeeping_note?: string | null
+          id?: never
+          last_error?: string | null
+          late_ticks?: number
+          max_active?: number
+          max_commit_ms?: number
+          max_connections?: number
+          max_idle_in_tx?: number
+          max_late_ms?: number
+          max_lock_waiters?: number
+          max_read_ms?: number
+          max_stmt_secs?: number
+          minute_start?: string
+          notable_ticks?: number
+          reading_errors?: number
+          run_ended_at?: string
+          run_started_at?: string
+          ticks?: number
+        }
+        Relationships: []
+      }
+      db_stall_readings: {
+        Row: {
+          active: number
+          commit_ms: number
+          connections: number
+          episode_id: number | null
+          id: number
+          idle_in_tx: number
+          idle_tx_secs: number
+          late_ms: number
+          lock_waiters: number
+          read_ms: number
+          reasons: string[]
+          stmt_secs: number
+          taken_at: string
+          tick_no: number
+        }
+        ComputedFields: never
+        Insert: {
+          active: number
+          commit_ms: number
+          connections: number
+          episode_id?: number | null
+          id?: never
+          idle_in_tx: number
+          idle_tx_secs: number
+          late_ms: number
+          lock_waiters: number
+          read_ms: number
+          reasons: string[]
+          stmt_secs: number
+          taken_at: string
+          tick_no: number
+        }
+        Update: {
+          active?: number
+          commit_ms?: number
+          connections?: number
+          episode_id?: number | null
+          id?: never
+          idle_in_tx?: number
+          idle_tx_secs?: number
+          late_ms?: number
+          lock_waiters?: number
+          read_ms?: number
+          reasons?: string[]
+          stmt_secs?: number
+          taken_at?: string
+          tick_no?: number
+        }
+        Relationships: []
+      }
+      db_stall_slow_queries: {
+        Row: {
+          application_name: string | null
+          duration_secs: number
+          first_seen_at: string
+          id: number
+          last_seen_at: string
+          others_active: number
+          others_lock_waiting: number
+          others_waiting: number
+          pid: number
+          query_id: number | null
+          query_start: string
+          query_text: string | null
+          recorder_late_ms: number
+          samples: number
+          state: string | null
+          text_source: string
+          usename: string | null
+          wait_event: string | null
+          wait_event_type: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          application_name?: string | null
+          duration_secs: number
+          first_seen_at: string
+          id?: never
+          last_seen_at: string
+          others_active?: number
+          others_lock_waiting?: number
+          others_waiting?: number
+          pid: number
+          query_id?: number | null
+          query_start: string
+          query_text?: string | null
+          recorder_late_ms?: number
+          samples?: number
+          state?: string | null
+          text_source?: string
+          usename?: string | null
+          wait_event?: string | null
+          wait_event_type?: string | null
+        }
+        Update: {
+          application_name?: string | null
+          duration_secs?: number
+          first_seen_at?: string
+          id?: never
+          last_seen_at?: string
+          others_active?: number
+          others_lock_waiting?: number
+          others_waiting?: number
+          pid?: number
+          query_id?: number | null
+          query_start?: string
+          query_text?: string | null
+          recorder_late_ms?: number
+          samples?: number
+          state?: string | null
+          text_source?: string
+          usename?: string | null
+          wait_event?: string | null
+          wait_event_type?: string | null
         }
         Relationships: []
       }
@@ -8061,6 +8430,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -8116,6 +8486,7 @@ export type Database = {
           second_meal_break_hours?: number | null
           second_meal_waiver_max_hours?: number | null
           seventh_day_rule?: boolean
+          six_hour_meal_waiver_flag?: boolean
           split_shift_enabled?: boolean
           split_shift_gap_minutes?: number | null
           state_code?: string | null
@@ -8169,6 +8540,7 @@ export type Database = {
           second_meal_break_hours?: number | null
           second_meal_waiver_max_hours?: number | null
           seventh_day_rule?: boolean
+          six_hour_meal_waiver_flag?: boolean
           split_shift_enabled?: boolean
           split_shift_gap_minutes?: number | null
           state_code?: string | null
@@ -14972,6 +15344,59 @@ export type Database = {
           },
         ]
       }
+      shift_offer_direct_history: {
+        Row: {
+          action: string
+          actor_is_manager: boolean
+          actor_user_id: string | null
+          created_at: string
+          id: string
+          offer_id: string
+          to_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_is_manager?: boolean
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          offer_id: string
+          to_user_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_is_manager?: boolean
+          actor_user_id?: string | null
+          created_at?: string
+          id?: string
+          offer_id?: string
+          to_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_offer_direct_history_actor_user_id_fkey"
+            columns: ["actor_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offer_direct_history_offer_id_fkey"
+            columns: ["offer_id"]
+            isOneToOne: false
+            referencedRelation: "shift_offers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offer_direct_history_to_user_id_fkey"
+            columns: ["to_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shift_offers: {
         Row: {
           approved_at: string | null
@@ -14979,8 +15404,14 @@ export type Database = {
           approved_via: string | null
           claimed_by_user_id: string | null
           created_at: string
+          direct_action_by_user_id: string | null
+          direct_action_role: string | null
+          direct_seq: number
+          direct_state: string | null
           id: string
+          offer_target: string
           offered_by_user_id: string
+          offered_to_user_id: string | null
           shift_id: string
           status: string
           updated_at: string
@@ -14992,8 +15423,14 @@ export type Database = {
           approved_via?: string | null
           claimed_by_user_id?: string | null
           created_at?: string
+          direct_action_by_user_id?: string | null
+          direct_action_role?: string | null
+          direct_seq?: number
+          direct_state?: string | null
           id?: string
+          offer_target?: string
           offered_by_user_id: string
+          offered_to_user_id?: string | null
           shift_id: string
           status?: string
           updated_at?: string
@@ -15004,8 +15441,14 @@ export type Database = {
           approved_via?: string | null
           claimed_by_user_id?: string | null
           created_at?: string
+          direct_action_by_user_id?: string | null
+          direct_action_role?: string | null
+          direct_seq?: number
+          direct_state?: string | null
           id?: string
+          offer_target?: string
           offered_by_user_id?: string
+          offered_to_user_id?: string | null
           shift_id?: string
           status?: string
           updated_at?: string
@@ -15026,8 +15469,22 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "shift_offers_direct_action_by_user_id_fkey"
+            columns: ["direct_action_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "shift_offers_offered_by_user_id_fkey"
             columns: ["offered_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_offers_offered_to_user_id_fkey"
+            columns: ["offered_to_user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -15319,6 +15776,25 @@ export type Database = {
           id?: string
           metadata?: Json | null
           reason?: string
+        }
+        Relationships: []
+      }
+      system_admins: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          user_id?: string
         }
         Relationships: []
       }
@@ -15828,8 +16304,12 @@ export type Database = {
           shareable: boolean
           show_on_dashboard: boolean
           show_on_punch_clock: boolean | null
+          start_alert_pending: boolean
+          start_alert_queued_at: string | null
+          starts_at: string | null
           task_style: string
           title: string
+          visibility_hours: number | null
           write_up_id: string | null
         }
         ComputedFields: never
@@ -15867,8 +16347,12 @@ export type Database = {
           shareable?: boolean
           show_on_dashboard?: boolean
           show_on_punch_clock?: boolean | null
+          start_alert_pending?: boolean
+          start_alert_queued_at?: string | null
+          starts_at?: string | null
           task_style?: string
           title: string
+          visibility_hours?: number | null
           write_up_id?: string | null
         }
         Update: {
@@ -15905,8 +16389,12 @@ export type Database = {
           shareable?: boolean
           show_on_dashboard?: boolean
           show_on_punch_clock?: boolean | null
+          start_alert_pending?: boolean
+          start_alert_queued_at?: string | null
+          starts_at?: string | null
           task_style?: string
           title?: string
+          visibility_hours?: number | null
           write_up_id?: string | null
         }
         Relationships: [
@@ -18435,6 +18923,10 @@ export type Database = {
         Args: { _actor: string; _location_ids: string[] }
         Returns: number
       }
+      _auto_reactivate_restored_staff: {
+        Args: { _actor: string; _location_ids: string[] }
+        Returns: number
+      }
       _can_access_profile_gender: {
         Args: { _caller: string; _target: string }
         Returns: boolean
@@ -18451,6 +18943,10 @@ export type Database = {
         Args: { _location_id: string; _user: string }
         Returns: boolean
       }
+      _can_manage_location_tasks: {
+        Args: { _location_id: string; _user_id: string }
+        Returns: boolean
+      }
       _can_manage_promo: {
         Args: {
           _brand_id: string
@@ -18465,6 +18961,20 @@ export type Database = {
         Returns: boolean
       }
       _can_override_goal: { Args: { _user_id: string }; Returns: boolean }
+      _can_see_shift_offer: {
+        Args: { _offer_id: string; _user_id: string }
+        Returns: boolean
+      }
+      _can_see_shift_offer_cols: {
+        Args: {
+          _offer_target: string
+          _offered_by_user_id: string
+          _offered_to_user_id: string
+          _shift_id: string
+          _user_id: string
+        }
+        Returns: boolean
+      }
       _can_view_employee_wage: {
         Args: {
           _location_id: string
@@ -18477,6 +18987,14 @@ export type Database = {
       _checklist_response_has_photo: {
         Args: { _image_url: string; _text: string }
         Returns: boolean
+      }
+      _direct_offer_check_target: {
+        Args: { _loc: string; _owner: string; _to: string }
+        Returns: undefined
+      }
+      _direct_offer_lock: {
+        Args: { _offer_id: string }
+        Returns: Record<string, unknown>
       }
       _google_reviews_refresh_due: { Args: { _now?: string }; Returns: boolean }
       _gross_sum: {
@@ -18942,6 +19460,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      _salary_start_bounds: {
+        Args: { _location_ids: string[]; _user_id: string }
+        Returns: Json
+      }
       _salary_store_open: {
         Args: { _date: string; _location_id: string }
         Returns: boolean
@@ -19042,6 +19564,7 @@ export type Database = {
         Args: { _offer_id: string }
         Returns: Record<string, unknown>
       }
+      _shift_offer_location: { Args: { _offer_id: string }; Returns: string }
       _shift_offer_push: {
         Args: {
           _claimer?: string
@@ -19075,6 +19598,7 @@ export type Database = {
         Args: { _d: string; _location_id: string }
         Returns: Record<string, unknown>
       }
+      _support_email_call: { Args: { _payload: Json }; Returns: undefined }
       _system_alert_in_location_scope: {
         Args: { _location_ids: string[] }
         Returns: boolean
@@ -19182,6 +19706,7 @@ export type Database = {
         Args: { _message_id: string }
         Returns: undefined
       }
+      am_system_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       announcement_post_recipients: {
         Args: { _post_id: string }
         Returns: {
@@ -19255,6 +19780,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -19649,6 +20175,18 @@ export type Database = {
       }
       customer_review_html_escape: { Args: { _text: string }; Returns: string }
       customer_review_public_text: { Args: { _text: string }; Returns: string }
+      db_stall_capture_slow: {
+        Args: { _late_ms: number; _taken_at: string }
+        Returns: number
+      }
+      db_stall_digest: { Args: { _hours?: number }; Returns: Json }
+      db_stall_mask: { Args: { _q: string }; Returns: string }
+      db_stall_normalize: { Args: { _q: string }; Returns: string }
+      db_stall_pt: { Args: { _t: string }; Returns: string }
+      db_stall_source: {
+        Args: { _app: string; _backend_type: string; _role: string }
+        Returns: string
+      }
       decide_time_off_request: {
         Args: {
           _decision_location_id?: string
@@ -19656,6 +20194,10 @@ export type Database = {
           _request_id: string
           _status: string
         }
+        Returns: undefined
+      }
+      decline_direct_shift_offer: {
+        Args: { _offer_id: string }
         Returns: undefined
       }
       decline_labor_rule_proposal: {
@@ -19713,9 +20255,23 @@ export type Database = {
           timezone: string
         }[]
       }
+      dispatch_scheduled_quick_tasks: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       duplicate_checklist_as_draft: {
         Args: { _activation_at?: string; _source_id: string }
         Returns: string
+      }
+      dynamic_item_shows_on: {
+        Args: {
+          _d: string
+          _days_of_week: number[]
+          _repeat_mode: string
+          _repeat_monthly_occurrence: number
+          _repeat_start_date: string
+        }
+        Returns: boolean
       }
       edit_announcement_comment: {
         Args: { _body: string; _comment_id: string }
@@ -19811,6 +20367,13 @@ export type Database = {
       get_chat_unread_counts: {
         Args: { _location_id: string; _user_id: string }
         Returns: Json
+      }
+      get_checklist_answered_items: {
+        Args: { _location_id: string; _windows: Json }
+        Returns: {
+          checklist_id: string
+          item_ids: string[]
+        }[]
       }
       get_corrective_action_transcript: {
         Args: { _writeup_id: string }
@@ -20097,6 +20660,19 @@ export type Database = {
           source: string
         }[]
       }
+      get_store_matrix: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          brand_name: string
+          fresh_kds_active: boolean
+          integrations: Json
+          is_active: boolean
+          is_test: boolean
+          location_id: string
+          location_name: string
+          org_name: string
+        }[]
+      }
       get_store_pack_lens: {
         Args: { _location_id: string }
         Returns: {
@@ -20116,6 +20692,7 @@ export type Database = {
           show_inner_packs: boolean
         }[]
       }
+      get_system_overview: { Args: { _hours?: number }; Returns: Json }
       get_temperature_validation_entries: {
         Args: {
           p_from?: string
@@ -20293,6 +20870,7 @@ export type Database = {
       }
       is_punch_device: { Args: { _user_id: string }; Returns: boolean }
       is_super_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_system_admin: { Args: { _user_id: string }; Returns: boolean }
       is_task_assignee: {
         Args: { _task_id: string; _user_id: string }
         Returns: boolean
@@ -20404,9 +20982,22 @@ export type Database = {
           quote: string
         }[]
       }
+      list_system_admins: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          granted_at: string
+          user_id: string
+        }[]
+      }
       location_is_live: { Args: { _location_id: string }; Returns: boolean }
       location_pos_source: { Args: { _location_id: string }; Returns: string }
       log_pin_nudge: { Args: { p_target_user_id: string }; Returns: Json }
+      manager_decline_direct_shift_offer: {
+        Args: { _offer_id: string }
+        Returns: undefined
+      }
       mark_inbox_seen: { Args: { _ids?: string[] }; Returns: undefined }
       mark_theo_read: {
         Args: { p_location_id: string; p_message_id: string }
@@ -20433,12 +21024,17 @@ export type Database = {
       }
       my_dnd_on: { Args: Record<PropertyKey, never>; Returns: boolean }
       my_labor_rules_access: { Args: { _location_id: string }; Returns: Json }
+      my_location_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       next_customer_review_question_set: {
         Args: Record<PropertyKey, never>
         Returns: string
       }
       normalize_person_name: { Args: { input: string }; Returns: string }
       normalize_vendor_name: { Args: { _name: string }; Returns: string }
+      offer_shift_direct: {
+        Args: { _shift_id: string; _to_user_id: string }
+        Returns: string
+      }
       oneshot_backfill_qu_pmix: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -20700,6 +21296,10 @@ export type Database = {
           status: string
         }[]
       }
+      redirect_direct_shift_offer: {
+        Args: { _offer_id: string; _to_user_id: string }
+        Returns: undefined
+      }
       refresh_all_pfg_tokens: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -20746,6 +21346,10 @@ export type Database = {
       run_due_checklist_swaps: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      salary_start_bounds: {
+        Args: { _location_ids: string[]; _user_id: string }
+        Returns: Json
       }
       sales_pace_today: {
         Args: {
@@ -20831,6 +21435,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -20949,6 +21554,7 @@ export type Database = {
           second_meal_break_hours: number | null
           second_meal_waiver_max_hours: number | null
           seventh_day_rule: boolean
+          six_hour_meal_waiver_flag: boolean
           split_shift_enabled: boolean
           split_shift_gap_minutes: number | null
           state_code: string | null
@@ -20975,6 +21581,10 @@ export type Database = {
       }
       send_day_part_pulse: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      send_direct_shift_offer_to_pool: {
+        Args: { _offer_id: string }
         Returns: undefined
       }
       send_hourly_sales_pulse: {
@@ -21179,6 +21789,10 @@ export type Database = {
       trigger_alarm_tasks_sql: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      undo_dash_quick_task: {
+        Args: { _id: string; _kind: string }
+        Returns: boolean
       }
       undo_schedule_change: {
         Args: { _dry_run?: boolean; _schedule_id: string }

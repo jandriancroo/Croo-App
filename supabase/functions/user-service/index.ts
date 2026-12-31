@@ -1,9 +1,10 @@
 // @ts-nocheck
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { renderEmailHeader, resolveEmailLogo } from "../_shared/emailHeader.ts";
+import { escapeEmailHtml, renderEmailHeader, renderEmailDateLine, resolveEmailLogo, renderEmailFooter, wrapEmail as sharedWrapEmail, formatEmailDateForLocation } from "../_shared/emailHeader.ts";
 import { normalizeEmail, validateEmail } from "../_shared/emailValidation.ts";
 import { setUserRole } from "../_shared/userRoleWrite.ts";
+import { assignNewUserSixDigitPin } from "../_shared/newUserSixDigitPin.ts";
 import { runDeleteAuthUser, runPermDelete } from "./permDelete.ts";
 
 const corsHeaders = {
@@ -25,11 +26,11 @@ const textColor = "#0f1215";
 const systemFontStack = "'Manrope', -apple-system, BlinkMacSystemFont, 'SF Pro', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
 function wrapEmail(content: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body style="margin:0;padding:0;background-color:${backgroundColor};font-family:${systemFontStack};"><table style="width:100%;border-collapse:collapse;"><tr><td style="padding:30px 20px;"><table style="width:100%;max-width:720px;margin:0 auto;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.06);">${content}</table></td></tr></table></body></html>`;
+  return sharedWrapEmail(content);
 }
 
 function getEmailFooter(): string {
-  return `<tr><td style="background-color:#f0ebe1;padding:30px 40px;border-top:1px solid #e8e5df;"><table role="presentation" style="width:100%;"><tr><td style="text-align:center;padding-bottom:12px;"><div style="display:inline-flex;align-items:center;gap:10px;justify-content:center;"><span style="color:#3a5f7d;font-size:16px;font-weight:400;letter-spacing:-0.2px;">Powered by</span><img src="https://lmodeiyrpwvgyqcvjkjr.supabase.co/storage/v1/object/public/email-assets/croo-logo-transparent.webp" alt="CrooHQ" style="height:44px;" /></div></td></tr><tr><td style="text-align:center;"><p style="color:#999;font-size:12px;margin:0;">&copy; 2026 Croo. All rights reserved.</p></td></tr></table></td></tr>`;
+  return renderEmailFooter();
 }
 
 async function queueEmailDirect(supabaseAdmin: any, opts: { from: string; to: string[]; subject: string; html: string; source: string; dedupKey?: string }) {
@@ -373,6 +374,24 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     }
   }
 
+  // New users get a 6-digit punch PIN automatically (Jordan, Dec 25 2026). Runs after user_locations
+  // is written. Uniqueness is database-wide (all stores, active and inactive), like admin_save_six_digit_pin.
+  // Stores the bcrypt hash in pin_pending and the
+  // readable copy in pin_pending_plaintext, same as admin_save_six_digit_pin. Never blocks the invite,
+  // never emails the PIN, never logs it.
+  let assignedPunchPin: string | null = null;
+  try {
+    const pinResult = await assignNewUserSixDigitPin(supabaseAdmin, {
+      userId,
+      actorId: requestingUserId,
+      userMetadata: newUser.user.user_metadata ?? null,
+    });
+    if (pinResult.status === 'assigned') assignedPunchPin = pinResult.pin;
+    console.log(`[user-service] New-user 6-digit PIN: ${pinResult.status}${'reason' in pinResult ? ` (${pinResult.reason})` : ''}`);
+  } catch (_pinError) {
+    console.error('[user-service] New-user 6-digit PIN assignment failed');
+  }
+
   if ((await recordInviteRequest(supabaseAdmin, { requestId, userId, actorId: requestingUserId, kind: 'invite', email })) === 'duplicate') {
     return alreadySent();
   }
@@ -399,22 +418,24 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
   if (resetLink && !demoOrg) {
     try {
       const branding = await getOrgBranding(supabaseAdmin, locationId);
+      const inviteDate = await formatEmailDateForLocation(supabaseAdmin, locationId);
 
       await queueEmailDirect(supabaseAdmin, {
         from: "CrooHQ Hiring <hiring@croohq.email>",
         to: [email],
         subject: `Welcome to ${branding.displayName}${branding.locName ? ` - ${branding.locName}` : ''}!`,
         html: wrapEmail(`
-          ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, line1: branding.displayName, line2: branding.locName })}
-          <tr><td style="padding:28px 32px;">
+          ${renderEmailHeader({ title: "Welcome to the Team!", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
+          <tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">
+            ${renderEmailDateLine(inviteDate)}
             <div style="text-align:center;margin-bottom:24px;font-size:48px;">🎉</div>
-            <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullName}!</p>
-            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;"><strong>Congratulations!</strong> You've been invited to join <strong style="color:${primaryColor};">${branding.displayName}</strong>${branding.locName ? ` at the <strong>${branding.locName}</strong> location` : ''}.</p>
+            <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullName)}!</p>
+            <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;"><strong>Congratulations!</strong> You've been invited to join <strong style="color:${primaryColor};">${escapeEmailHtml(branding.displayName)}</strong>${branding.locName ? ` at the <strong>${escapeEmailHtml(branding.locName)}</strong> location` : ''}.</p>
             <div style="background:#fafaf8;border-radius:16px;padding:24px;margin-bottom:24px;">
               <p style="color:${primaryColor};font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin:0 0 12px;">Next Steps</p>
               <p style="color:${textColor};font-size:14px;line-height:1.6;margin:0;">Click the button below to set your password and get started. Once you're in, your manager will add you to the schedule.</p>
             </div>
-            <div style="text-align:center;margin:28px 0;"><a href="${resetLink}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
+            <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(resetLink)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
             <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
           </td></tr>
           ${getEmailFooter()}`),
@@ -436,6 +457,9 @@ async function handleInvite(payload: InviteUserPayload, req: Request, supabaseAd
     message: "User invited successfully",
     demoStubbed: demoOrg || undefined,
     resetLink,
+    // The PIN just assigned (null if skipped or failed); admins can also reveal it later with the eye button.
+    punchPin: assignedPunchPin,
+    punchPinAssigned: assignedPunchPin !== null,
   }), {
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
@@ -534,6 +558,7 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
     console.log(`[demo] Stubbed resend-invite email for ${emailToUse} (location ${locationId})`);
   } else try {
     const branding = await getOrgBranding(supabaseAdmin, locationId);
+    const resendDate = await formatEmailDateForLocation(supabaseAdmin, locationId);
     const fullNameForEmail = (profile.full_name || '').trim() || 'there';
 
     await queueEmailDirect(supabaseAdmin, {
@@ -541,11 +566,12 @@ async function handleResendInvite(req: Request, supabaseAdmin: any, requestingUs
       to: [emailToUse],
       subject: `Your CrooHQ Invite - ${branding.displayName}`,
       html: wrapEmail(`
-        ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, line1: branding.displayName, line2: branding.locName })}
-        <tr><td style="padding:28px 32px;">
-          <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${fullNameForEmail}!</p>
-          <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${branding.displayName}</strong>. Click below to set your password and get started.</p>
-          <div style="text-align:center;margin:28px 0;"><a href="${resetLink}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
+        ${renderEmailHeader({ title: "Set Your Password", logoUrl: branding.logo.logoUrl, alt: branding.logo.alt, location: branding.locName || branding.displayName })}
+        <tr><td class="croo-content" style="padding:30px 32px;font-size:15px;line-height:23px;color:#0f1215;">
+          ${renderEmailDateLine(resendDate)}
+          <p style="color:${textColor};font-size:18px;margin:0 0 20px;">Hey ${escapeEmailHtml(fullNameForEmail)}!</p>
+          <p style="color:${textColor};font-size:15px;line-height:1.7;margin:0 0 24px;">Your manager has re-sent your invite to <strong style="color:${primaryColor};">${escapeEmailHtml(branding.displayName)}</strong>. Click below to set your password and get started.</p>
+          <div style="text-align:center;margin:28px 0;"><a href="${escapeEmailHtml(resetLink)}" style="display:inline-block;background:${accentColor};color:#fff;text-decoration:none;padding:14px 36px;border-radius:10px;font-weight:600;font-size:15px;">Set Your Password</a></div>
           <p style="color:#999;font-size:12px;text-align:center;">This link expires in 24 hours.</p>
         </td></tr>
         ${getEmailFooter()}`),

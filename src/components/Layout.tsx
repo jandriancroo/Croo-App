@@ -13,7 +13,8 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { resolveDisplayName, resolveFirstName } from '@/lib/displayName';
 import { Button } from '@/components/ui/button';
-import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type, BookOpen, Bell } from 'lucide-react';
+import { useSystemAdmin } from '@/hooks/useSystemAdmin';
+import { CheckSquare, Users, Calendar, MessageSquare, Clock, CalendarCheck, DollarSign, Settings as SettingsIcon, ChevronDown, ChevronRight, FileText, DoorOpen, LogOut, MapPin, Briefcase, Building2, User, LayoutDashboard, Check, Mic, MicOff, Palette, Package, ArrowLeft, RefreshCw, Type, Bell, Activity, CircleHelp } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -301,6 +302,7 @@ export const Layout = ({
     role
   } = useUserRole();
   const isMobile = useIsMobile();
+  const { isSystemAdmin } = useSystemAdmin();
   // iPhone Duo: the shell sets html.duo + duo-folded/duo-open. All Duo behavior is additive.
   const duo = useDuo();
   const [duoLeftTitleSlot, setDuoLeftTitleSlot] = useState<HTMLDivElement | null>(null);
@@ -420,7 +422,9 @@ export const Layout = ({
   
   
   const { counts: chatUnreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
-  const unreadCount = chatUnreadCounts.total;
+  // Chat icon badge = messages only. Support tickets live on the Settings page (with their
+  // own badge there) and count open tickets, not unread ones, so they'd keep the chat icon red.
+  const unreadCount = Math.max(0, (chatUnreadCounts.total ?? 0) - (chatUnreadCounts.support ?? 0));
   const { hasPermission, loading: permissionsLoading } = useRolePermissions();
   // Wait for role to load before checking - prevents flash of missing nav items
   const canAccessLogs = !roleLoading && isShiftManager; // Shift managers and above can access logbook
@@ -1135,6 +1139,18 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
             {/* Right side items */}
             <div className="flex items-center gap-1 px-2">
 
+              {/* System Admin — helpers with the System Admin role (super admin reaches it from Settings › Super Admin) */}
+              {isSystemAdmin && !isSuperAdmin && (
+                <button
+                  onClick={() => navigate('/system')}
+                  className={`flex items-center gap-2 px-2 xl:px-3 py-1.5 rounded-lg transition-all ${location.pathname.startsWith('/system') ? 'bg-white/25 text-primary-foreground font-medium' : 'text-primary-foreground/80 hover:bg-white/15 hover:text-primary-foreground'}`}
+                  aria-label="System Admin"
+                >
+                  <Activity className="h-4 w-4 flex-shrink-0" />
+                  <span className="text-sm hidden xl:inline">System Admin</span>
+                </button>
+              )}
+
               {/* Ask Theo — shift managers and above */}
               {!roleLoading && isShiftManager && (
                 <button
@@ -1228,8 +1244,8 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onClick={() => navigate('/knowledge-base')} className="gap-2 cursor-pointer min-h-11">
-                    <BookOpen className="h-4 w-4" />
-                    Knowledge Base
+                    <CircleHelp className="h-4 w-4" />
+                    Help
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate('/my-alerts')} className="gap-2 cursor-pointer">
                     <Bell className="h-4 w-4" />
@@ -1595,9 +1611,19 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                   onClick={() => { navigate('/knowledge-base'); setMenuOpen(false); }}
                   className="justify-start gap-3 h-12 px-4"
                 >
-                  <BookOpen className="h-5 w-5" />
-                  <span className="text-base">Knowledge Base</span>
+                  <CircleHelp className="h-5 w-5" />
+                  <span className="text-base">Help</span>
                 </Button>
+                {isSystemAdmin && (
+                  <Button
+                    variant={location.pathname.startsWith('/system') ? 'secondary' : 'outline'}
+                    onClick={() => { navigate('/system'); setMenuOpen(false); }}
+                    className="justify-start gap-3 h-12 px-4"
+                  >
+                    <Activity className="h-5 w-5" />
+                    <span className="text-base">System Admin</span>
+                  </Button>
+                )}
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                   {mobileMenuItems.filter(i => i.path === '/settings').map(item => {
                     const Icon = item.icon;

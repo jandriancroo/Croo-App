@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { rememberPostLoginRedirect } from '@/lib/postLoginRedirect';
 import { useAuth } from '@/lib/auth';
 import { useOptionalLocation } from '@/hooks/useLocation';
 import { useUserRole } from '@/hooks/useUserRole';
@@ -8,14 +9,16 @@ import { NoActiveLocationScreen } from '@/components/NoActiveLocationScreen';
 export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const routeLocation = useLocation();
   const locationCtx = useOptionalLocation();
   const { isSuperAdmin, loading: roleLoading } = useUserRole();
 
   useEffect(() => {
     if (!loading && !user) {
+      rememberPostLoginRedirect(routeLocation.pathname + routeLocation.search + routeLocation.hash);
       navigate('/auth');
     }
-  }, [user, loading, navigate]);
+  }, [user, loading, navigate, routeLocation]);
 
   if (loading) {
     return (
