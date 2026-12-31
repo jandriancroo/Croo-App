@@ -48,7 +48,7 @@ export default function EditTabContent({
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
   const duo = useDuo();
   const [subSlot, setSubSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setSubSlot(duo.isDuo ? document.getElementById('duo-tasks-subtabs') : null); }, [duo.isDuo]);
+  useEffect(() => { setSubSlot(document.getElementById('duo-tasks-subtabs')); }, [duo.isDuo]);
   // Duo orb: New Quick Task switches to that sub-tab (its section opens the dialog); New Checklist opens the type chooser.
   useEffect(() => {
     if (duoAction === 'open-new-quick-task' || duoAction === 'open-quick-task-templates') setActiveTab('quick-tasks');
@@ -212,7 +212,7 @@ export default function EditTabContent({
   return (
     <div className="space-y-4">
       {/* Sub-navigation. On Duo it joins the History/Edit row (one row). */}
-      {duo.isDuo && subSlot ? createPortal(seg, subSlot) : seg}
+      {subSlot ? createPortal(seg, subSlot) : seg}
 
       {/* Quick Tasks Tab Content */}
       {activeTab === "quick-tasks" && (
