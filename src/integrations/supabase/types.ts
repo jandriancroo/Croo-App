@@ -2280,6 +2280,7 @@ export type Database = {
           is_arcade: boolean
           is_group: boolean
           location_id: string | null
+          location_ids: string[] | null
           title: string | null
           updated_at: string
         }
@@ -2293,6 +2294,7 @@ export type Database = {
           is_arcade?: boolean
           is_group?: boolean
           location_id?: string | null
+          location_ids?: string[] | null
           title?: string | null
           updated_at?: string
         }
@@ -2305,6 +2307,7 @@ export type Database = {
           is_arcade?: boolean
           is_group?: boolean
           location_id?: string | null
+          location_ids?: string[] | null
           title?: string | null
           updated_at?: string
         }
@@ -20814,6 +20817,14 @@ export type Database = {
       }
       has_brand_access_via_location: {
         Args: { _location_id: string; _user_id: string }
+        Returns: boolean
+      }
+      has_chat_store_access: {
+        Args: {
+          _location_id: string
+          _location_ids: string[]
+          _user_id: string
+        }
         Returns: boolean
       }
       has_location_access: {
