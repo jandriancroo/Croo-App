@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { MessageCircle } from 'lucide-react';
 import { AnnouncementFeed } from '@/components/feed/AnnouncementFeed';
 import { DmPanel } from '@/components/messages/DmPanel';
+import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
 import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
 import { PageTitle } from '@/components/PageTitle';
@@ -20,7 +21,9 @@ export default function Messages() {
   const { currentLocation } = useAppLocation();
   const duo = useDuo();
   const { counts: unreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
-  const dmBadge = (unreadCounts.chats ?? 0) + (unreadCounts.hiring ?? 0);
+  const hiringAccess = useCanAccessHiring();
+  const navigate = useNavigate();
+  const dmBadge = (unreadCounts.chats ?? 0) + (hiringAccess.canAccess ? 0 : (unreadCounts.hiring ?? 0));
 
   const [dmOpen, setDmOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -61,14 +64,18 @@ export default function Messages() {
     searchParams.get('tab') === 'hiring' ? searchParams.get('applicationId') : null
   );
   useEffect(() => {
-    if (!hiringTarget) return;
+    if (!hiringTarget || hiringAccess.loading) return;
+    if (hiringAccess.canAccess) {
+      navigate(`/hiring?chat=${encodeURIComponent(hiringTarget)}`, { replace: true });
+      return;
+    }
     setDmOpen(true);
     const next = new URLSearchParams(searchParams);
     next.delete('tab');
     next.delete('applicationId');
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hiringAccess.loading]);
 
   return (
     <Layout>

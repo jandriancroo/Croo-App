@@ -1,3 +1,4 @@
+import { HiringBubble } from '@/components/hiring/HiringBubble';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation as useRouterLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -44,6 +45,7 @@ export function DuoNav({ brandLogo, brandName }: { brandLogo?: string | null; br
   const [ovTop, setOvTop] = useState(120);
   const [late, setLate] = useState(0);
   const [chat, setChat] = useState('');
+  const [hiring, setHiring] = useState(0);
   const { mode: themeMode, theme } = useDuoTheme();
   const [timeOpen, setTimeOpen] = useState(false);
   useEffect(() => {
@@ -60,10 +62,10 @@ export function DuoNav({ brandLogo, brandName }: { brandLogo?: string | null; br
   useEffect(() => { if (!open) setOvOpen(false); }, [open]);
   useEffect(() => {
     const root = document.documentElement;
-    const update = () => setLate(Number(root.dataset.nudgeLate) || 0);
+    const update = () => { setLate(Number(root.dataset.nudgeLate) || 0); setHiring(Number(root.dataset.hiringUnread) || 0); };
     update();
     const observer = new MutationObserver(update);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-nudge-late'] });
+    observer.observe(root, { attributes: true, attributeFilter: ['data-nudge-late', 'data-hiring-unread'] });
     return () => observer.disconnect();
   }, []);
   // Theo orb: tap = actions menu, long press = fly to center and open Theo's full-screen voice mode.
@@ -192,7 +194,7 @@ export function DuoNav({ brandLogo, brandName }: { brandLogo?: string | null; br
         <Button variant="ghost" className="duo-menu-loc" onClick={() => { setOpen(false); window.setTimeout(openLocation, 300); }}>{brandLogo ? <img src={brandLogo} alt="" /> : <i aria-hidden />}<span><b>{currentLocation?.name}</b><small>{brandName} · tap to switch</small></span><ChevronRight size={16} /></Button>
         {showOvation && <Button variant="ghost" className="duo-menu-ovation" onClick={(e) => { setOvTop(e.currentTarget.getBoundingClientRect().bottom); setOvOpen(o => !o); }}><span>{reviewsView.source === 'google' ? 'Google' : 'Ovation'}</span><b>{ovation!.toFixed(1)}</b></Button>}
       </div>
-      <div className="duo-menu-items">{menu.map(m => <Button key={m.title} variant="ghost" className={active(m.path) ? 'duo-selected' : ''} onClick={() => { setOpen(false); navigate(m.path); }}><m.icon size={21} />{m.title}{m.title === 'Chat' && chat && <b className="duo-badge">{chat}</b>}</Button>)}{timeItems.length > 0 && <><Button variant="ghost" className={`duo-menu-group${timeActive ? ' duo-selected' : ''}`} aria-expanded={timeOpen} onClick={() => setTimeOpen(o => !o)}><Clock size={21} />Time<ChevronDown size={16} className={`duo-group-chev${timeOpen ? ' duo-open' : ''}`} /></Button>{timeOpen && timeItems.map(m => <Button key={m.title} variant="ghost" className={`duo-menu-sub${active(m.path) ? ' duo-selected' : ''}`} onClick={() => { setOpen(false); navigate(m.path); }}><m.icon size={19} />{m.title}</Button>)}</>}</div>
+      <div className="duo-menu-items">{menu.map(m => <Button key={m.title} variant="ghost" className={active(m.path) ? 'duo-selected' : ''} onClick={() => { setOpen(false); navigate(m.path); }}><m.icon size={21} />{m.title}{m.title === 'Chat' && chat && <b className="duo-badge">{chat}</b>}{m.title === 'Hiring' && <HiringBubble count={hiring} />}</Button>)}{timeItems.length > 0 && <><Button variant="ghost" className={`duo-menu-group${timeActive ? ' duo-selected' : ''}`} aria-expanded={timeOpen} onClick={() => setTimeOpen(o => !o)}><Clock size={21} />Time<ChevronDown size={16} className={`duo-group-chev${timeOpen ? ' duo-open' : ''}`} /></Button>{timeOpen && timeItems.map(m => <Button key={m.title} variant="ghost" className={`duo-menu-sub${active(m.path) ? ' duo-selected' : ''}`} onClick={() => { setOpen(false); navigate(m.path); }}><m.icon size={19} />{m.title}</Button>)}</>}</div>
       <div className="duo-userrow">
         <Button variant="ghost" className="duo-user" onClick={() => { setOpen(false); navigate('/my-profile'); }}>{profile?.profile_photo_url && <img src={profile.profile_photo_url} alt="" />}<span><b>{profile?.nickname || profile?.full_name}</b><small>{role?.replace(/_/g, ' ')}</small></span></Button>
         <Button variant="ghost" size="icon" className={`duo-gear${active('/settings') ? ' duo-selected' : ''}`} aria-label="Settings" onClick={() => { setOpen(false); navigate('/settings'); }}><Settings size={21} /></Button>

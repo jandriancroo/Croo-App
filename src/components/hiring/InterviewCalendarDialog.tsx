@@ -18,12 +18,15 @@ interface InterviewCalendarDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
+  /** Render on the page (the Interviews tab) instead of in a popup. */
+  inline?: boolean;
 }
 
 export function InterviewCalendarDialog({ 
   open, 
   onOpenChange,
-  organizationId
+  organizationId,
+  inline = false,
 }: InterviewCalendarDialogProps) {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [downloadingDay, setDownloadingDay] = useState(false);
@@ -48,7 +51,7 @@ export function InterviewCalendarDialog({
       }
       return rows.map((r: any) => ({ ...r, timezone: tz.get(r.location_id) || 'America/Los_Angeles' }));
     },
-    enabled: open && !!organizationId,
+    enabled: (open || inline) && !!organizationId,
   });
 
   // Fetch manager schedules for the week across ALL locations in the org
@@ -129,7 +132,7 @@ export function InterviewCalendarDialog({
           user: profileMap.get(shift.user_id) || null
         }));
     },
-    enabled: open && !!organizationId,
+    enabled: (open || inline) && !!organizationId,
   });
 
   // Get interviews for selected date
@@ -163,16 +166,8 @@ export function InterviewCalendarDialog({
 
   const isLoading = interviewsLoading || shiftsLoading;
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden sm:max-w-3xl flex flex-col">
-        <DialogHeader className="flex-shrink-0">
-          <DialogTitle className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-primary" />
-            Interview Calendar
-          </DialogTitle>
-        </DialogHeader>
-        
+  const body = (
+    <>
         {isLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -333,6 +328,23 @@ export function InterviewCalendarDialog({
             </div>
           </div>
         )}
+    </>
+  );
+
+  if (inline) {
+    return <div className="rounded-xl border bg-card p-3 [&_.sticky]:static [&_.sticky]:bg-transparent">{body}</div>;
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="app-dialog duo-popup max-h-[90dvh] overflow-hidden sm:max-w-3xl flex flex-col">
+        <DialogHeader className="flex-shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-primary" />
+            Interview Calendar
+          </DialogTitle>
+        </DialogHeader>
+        {body}
       </DialogContent>
     </Dialog>
   );
