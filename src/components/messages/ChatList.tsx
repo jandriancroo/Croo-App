@@ -2,7 +2,7 @@ import { useRef, useState, useCallback } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { Users, Pin, PinOff, ChevronDown } from 'lucide-react';
+import { Users, Pin, PinOff, ChevronDown, MapPin } from 'lucide-react';
 import { isToday } from 'date-fns';
 import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogBody, AppDialogContent, AppDialogHeader } from "@/components/ui/app-dialog";
@@ -28,6 +28,7 @@ interface Chat {
   unreadCount?: number;
   messagePreview?: string;
   isPinned?: boolean;
+  storeTag?: string | null;
   chat_members?: Array<{
     user_id: string;
     profiles: {
@@ -262,6 +263,12 @@ export function ChatList({ chats, selectedChatId, onSelectChat, onTogglePin, loa
             )}
           </div>
         </div>
+        {chat.storeTag && (
+          <span className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
+            <MapPin aria-hidden className="h-3 w-3 shrink-0" />
+            <span className="truncate">{chat.storeTag}</span>
+          </span>
+        )}
         {chat.messagePreview && (
           <div className="flex items-center gap-1.5 mt-1">
             <p className={`text-[14px] truncate flex-1 min-w-0 ${

@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { getDisplayName } from '@/utils/displayName';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
+import { chatStores, storeTag } from '@/lib/chatScope';
 import { useAuth } from '@/lib/auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
@@ -40,7 +41,9 @@ export type ViewMode = 'all' | 'announcements' | 'hiring' | 'support';
 export function useMessagesData() {
   const { user } = useAuth();
   const { isAdmin, isManager, isSuperAdmin, loading: roleLoading } = useUserRole();
-  const { currentLocation } = useAppLocation();
+  const { currentLocation, locations } = useAppLocation();
+  // Inbox lists chats from all the viewer's stores in this organization; each row is tagged with its store.
+  const stores = useMemo(() => chatStores(locations ?? [], currentLocation), [locations, currentLocation]);
   const isMobile = useIsMobile();
   const showHiringTab = isAdmin || isManager;
 
@@ -103,7 +106,7 @@ export function useMessagesData() {
         .order('updated_at', { ascending: false });
 
       if (currentLocation) {
-        query = query.eq('location_id', currentLocation.id);
+        query = query.in('location_id', stores.length ? stores.map((s) => s.id) : [currentLocation.id]);
       }
 
       const { data, error } = await query;
@@ -152,7 +155,7 @@ export function useMessagesData() {
 
         const isPinned = currentMember?.is_pinned || false;
 
-        return { ...chat, title, unreadCount, isPinned, messagePreview, updated_at: lastMessageTime };
+        return { ...chat, title, unreadCount, isPinned, messagePreview, updated_at: lastMessageTime, storeTag: storeTag([chat.location_id], stores) };
       });
 
       const sortedChats = chatsWithUnread
@@ -177,7 +180,7 @@ export function useMessagesData() {
     } finally {
       setLoading(false);
     }
-  }, [currentLocation, viewMode, user, applyViewFilter]);
+  }, [currentLocation, stores, viewMode, user, applyViewFilter]);
 
   const debouncedFetchChats = useCallback(() => {
     if (fetchChatsTimerRef.current) return;
