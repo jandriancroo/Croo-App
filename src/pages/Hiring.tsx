@@ -82,7 +82,7 @@ export default function Hiring() {
   const { counts: unreadCounts } = useChatUnreadCounts(currentLocation?.id || null);
   const hiringUnread = unreadCounts.hiring ?? 0;
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('pending');
   const [rejectionTemplateFilter, setRejectionTemplateFilter] = useState<string>('all');
   const [locationFilter, setLocationFilter] = useState<string>(currentLocation?.id ?? 'all');
   useEffect(() => {
@@ -465,11 +465,13 @@ export default function Hiring() {
   const deepLinkAppId = hiringParams.get('applicationId');
   useEffect(() => {
     if (!deepLinkAppId || appsLoading || !applications) return;
+    // The list opens on Pending; a linked applicant may have moved on, so look through all.
+    if (statusFilter !== 'all') { setStatusFilter('all'); return; }
     if (applications.some((a: any) => a.id === deepLinkAppId)) setSelectedApplicant(deepLinkAppId);
     const next = new URLSearchParams(hiringParams);
     next.delete('applicationId');
     setHiringParams(next, { replace: true });
-  }, [deepLinkAppId, appsLoading, applications, hiringParams, setHiringParams]);
+  }, [deepLinkAppId, appsLoading, applications, statusFilter, hiringParams, setHiringParams]);
 
   // Deep link (hiring-message push): /hiring?chat=<applicationId> opens that thread.
   const deepLinkChatId = hiringParams.get('chat');

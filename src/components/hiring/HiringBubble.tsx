@@ -11,7 +11,7 @@ export function HiringBubble({ count, className = '' }: { count: number; classNa
   );
 }
 
-/** "3 new" pill for the Hiring menu rows: applications from the last 24 hours. */
+/** "3 new" pill for the Hiring menu rows: applications from the last 48 hours. */
 export function ApplicantBadge({ count }: { count: number }) {
   if (!count) return null;
   return (

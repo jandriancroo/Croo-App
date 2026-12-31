@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
-/** Applications submitted to this store in the last 24 hours. */
+/** Applications submitted to this store in the last 48 hours. */
 export function useNewApplicants(locationId: string | null | undefined, enabled: boolean): number {
   const { data } = useQuery({
     queryKey: ['new-applicants', locationId ?? null],
     enabled: !!locationId && enabled,
     refetchInterval: 60_000,
     queryFn: async () => {
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
       const { count, error } = await supabase
         .from('job_applications')
         .select('id', { count: 'exact', head: true })
