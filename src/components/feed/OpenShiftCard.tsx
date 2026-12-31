@@ -409,8 +409,10 @@ export function OpenShiftCard({ offerId, started = false, variant = 'row' }: Ope
           <AvatarFallback className="bg-card text-xs font-semibold">{who.slice(0, 2).toUpperCase()}</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[13px] font-semibold text-foreground">{offer.shift.template?.position || 'Shift'}</div>
-          <div className="truncate text-[11px] text-muted-foreground">{note ?? who}</div>
+          <div className="truncate text-[13px] font-semibold text-foreground">{who}</div>
+          {(note ?? offer.shift.template?.position) && (
+            <div className="truncate text-[11px] text-muted-foreground">{note ?? offer.shift.template?.position}</div>
+          )}
           <div className="truncate text-[11px] text-foreground">{d.toFormat('ccc d')} · {formatTime(offer.shift.start_time)}–{formatTime(offer.shift.end_time)}</div>
         </div>
         {first && (
