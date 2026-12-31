@@ -20088,6 +20088,7 @@ export type Database = {
           location_id: string | null
           media: NonNullable<Json>
           pinned: boolean
+          pinned_at: string | null
           require_confirm: boolean
           subject: string | null
           updated_at: string
