@@ -84,7 +84,7 @@ export function HiringChatPreview({
 
   const openChat = () => {
     // Navigate to internal Messages page with hiring tab and applicationId
-    navigate(`/messages?tab=hiring&applicationId=${applicationId}`);
+    navigate(`/hiring?chat=${applicationId}`);
   };
 
   const [starting, setStarting] = useState(false);

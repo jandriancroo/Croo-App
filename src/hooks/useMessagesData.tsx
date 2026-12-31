@@ -116,25 +116,17 @@ export function useMessagesData() {
       chatIdsRef.current = new Set(chatIds);
 
       const latestPerChat = new Map<string, { id: string; sender_id: string; content: string | null; created_at: string }>();
-      if (chatIds.length > 0) {
-        const { data: latestMessages } = await supabase
+      // One lookup per chat. A single shared limit let busy group chats use it up, so quiet
+      // DMs lost their last message and showed (and sorted by) the day the chat was started.
+      await Promise.all(chatIds.map(async (chatId: string) => {
+        const { data: rows } = await supabase
           .from('messages')
-          .select('id, chat_id, sender_id, content, created_at')
-          .in('chat_id', chatIds)
+          .select('id, sender_id, content, created_at')
+          .eq('chat_id', chatId)
           .order('created_at', { ascending: false })
-          .limit(chatIds.length * 3);
-
-        for (const msg of latestMessages || []) {
-          if (!latestPerChat.has(msg.chat_id)) {
-            latestPerChat.set(msg.chat_id, {
-              id: msg.id,
-              sender_id: msg.sender_id,
-              content: msg.content,
-              created_at: msg.created_at,
-            });
-          }
-        }
-      }
+          .limit(1);
+        if (rows?.[0]) latestPerChat.set(chatId, rows[0]);
+      }));
 
       const chatsWithUnread = userChats.map((chat: any) => {
         const latest = latestPerChat.get(chat.id);
