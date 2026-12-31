@@ -24,6 +24,10 @@ import { fetchStoreLabor } from '@/hooks/useStoreLabor';
 interface Props {
   anchorDate: Date;
   range: 'week' | 'month';
+  /** Regular layout: where the tapped day's details go (null until that element mounts). */
+  detailSlot?: HTMLElement | null;
+  /** Regular layout: jump to the Day list for a date. */
+  onOpenDay?: (date: Date) => void;
 }
 
 interface DayCell {
@@ -41,7 +45,7 @@ interface DaySalesLabor {
   laborHours: number;
 }
 
-export function ChecklistHeatmap({ anchorDate, range }: Props) {
+export function ChecklistHeatmap({ anchorDate, range, detailSlot, onOpenDay }: Props) {
   const { user } = useAuth();
   const { currentLocation } = useAppLocation();
   const { timezone, getBusinessDayRangeInTimezone, closeTime, loading: tzLoading } = useLocationTimezone();
@@ -317,6 +321,18 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
 
+  // Regular layout: open on the current day of the range, so the details are never an empty box.
+  const regular = detailSlot !== undefined;
+  const anchorStr = format(anchorDate, 'yyyy-MM-dd');
+  useEffect(() => {
+    if (!regular) return;
+    const endStr = format(endDate, 'yyyy-MM-dd');
+    const first = format(startDate, 'yyyy-MM-dd');
+    const pick = [anchorStr, todayStr, endStr].sort()[0];
+    setSelectedDate(pick < first ? null : pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [regular, anchorStr, range]);
+
   const getColor = (pct: number | null, inRange: boolean, isFuture: boolean) => {
     if (!inRange) return 'bg-muted/20';
     if (isFuture) return 'bg-muted/30';
@@ -341,15 +357,16 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
   }, [cells, todayStr]);
 
   return (
-    <Card className="duo-tasks-heat">
+    <Card className="duo-tasks-heat tasks-heat">
       <CardContent className="py-4 px-4">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h3 className="text-sm font-semibold">
+            {/* The date bar above already names the period in the regular layout. */}
+            {!regular && <h3 className="text-sm font-semibold">
               {range === 'week'
                 ? `Week of ${format(startDate, 'MMM d')}`
                 : format(anchorDate, 'MMMM yyyy')}
-            </h3>
+            </h3>}
             {summary && (
               <p className="text-xs text-muted-foreground mt-0.5">
                 {summary.avg}% avg · {summary.perfectDays}/{summary.total} perfect days
@@ -389,7 +406,7 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
                     <button
                       type="button"
                       disabled={!clickable}
-                      onClick={() => clickable && setSelectedDate(prev => (prev === cell.dateStr ? null : cell.dateStr))}
+                      onClick={() => clickable && setSelectedDate(prev => (prev === cell.dateStr && !regular ? null : cell.dateStr))}
                       className={cn(
                         'aspect-square w-full rounded-md flex items-center justify-center text-[11px] font-medium transition-all relative',
                         getColor(cell.completionPct, cell.inRange, isFuture),
@@ -401,7 +418,12 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
                         !isFuture && cell.completionPct !== null && cell.completionPct >= 50 ? 'text-foreground' : 'text-muted-foreground'
                       )}
                     >
-                      {format(cell.date, 'd')}
+                      {regular && range === 'week' ? (
+                        <span className="flex flex-col items-center leading-tight">
+                          <span>{format(cell.date, 'd')}</span>
+                          {!isFuture && cell.completionPct !== null && <span className="tasks-heat-pct">{cell.completionPct}%</span>}
+                        </span>
+                      ) : format(cell.date, 'd')}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top" className="hidden md:block">
@@ -456,13 +478,13 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
                     <div className="text-[11px] text-muted-foreground">No checklists scheduled</div>
                   )}
                 </div>
-                <Button variant="ghost" size="icon-sm"
+                {!regular && (<Button variant="ghost" size="icon-sm"
                   onClick={() => setSelectedDate(null)}
                   className="[&_svg]:size-auto text-muted-foreground hover:text-foreground"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" />
-                </Button>
+                </Button>)}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {/* Sales vs Goal */}
@@ -530,8 +552,12 @@ export function ChecklistHeatmap({ anchorDate, range }: Props) {
                 </div>
               )}
             </div>
+            {onOpenDay && (
+              <Button variant="outline" className="mt-3 w-full" onClick={() => onOpenDay(cell.date)}>See everything done this day</Button>
+            )}
             </div>
           );
+          if (regular) return detailSlot ? createPortal(panel, detailSlot) : null;
           return dockSlot ? createPortal(panel, dockSlot) : panel;
         })()}
       </CardContent>
