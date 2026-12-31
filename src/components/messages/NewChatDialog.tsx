@@ -10,6 +10,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useUserRole, ASSIGNABLE_ROLE_OPTIONS } from '@/hooks/useUserRole';
+import { chatStoresFor, type ChatStore } from '@/lib/chatScope';
 import { Badge } from '@/components/ui/badge';
 import { Users, ChevronDown, ChevronUp } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -28,15 +29,20 @@ interface NewChatDialogProps {
   canCreateGroup: boolean;
   locationId?: string;
   locationName?: string;
+  /** The viewer's stores in this organization; people from all of them can be picked. */
+  stores?: ChatStore[];
 }
 
 const ROLE_OPTIONS = ASSIGNABLE_ROLE_OPTIONS;
 
-export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGroup, locationId, locationName }: NewChatDialogProps) {
+export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGroup, locationId, locationName, stores = [] }: NewChatDialogProps) {
   const { isSuperAdmin, isOrgAdmin, isAdmin } = useUserRole();
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
-  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [userStores, setUserStores] = useState<Record<string, string[]>>({});
+  const [storeFilter, setStoreFilter] = useState('all');
+  const multiStore = stores.length > 1;
+  const storeKey = stores.map((s) => s.id).join(',');
   const [chatTitle, setChatTitle] = useState('');
   const [isGroup, setIsGroup] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -46,10 +52,10 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
     if (open) {
       fetchProfiles();
       setSelectedUsers([]);
-      setSelectedRoles([]);
+      setStoreFilter('all');
       setShowIndividualSelection(false);
     }
-  }, [open, isSuperAdmin, isOrgAdmin, locationId]);
+  }, [open, isSuperAdmin, isOrgAdmin, locationId, storeKey]);
 
   const fetchProfiles = async () => {
     try {
@@ -60,10 +66,13 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
       if (locationId) {
         const { data: locationUsers } = await supabase
           .from('user_locations')
-          .select('user_id')
-          .eq('location_id', locationId);
+          .select('user_id, location_id')
+          .in('location_id', multiStore ? stores.map((s) => s.id) : [locationId]);
 
-        const userIds = locationUsers?.map(u => u.user_id) || [];
+        const byUser: Record<string, string[]> = {};
+        (locationUsers || []).forEach(u => (byUser[u.user_id] ??= []).push(u.location_id));
+        setUserStores(byUser);
+        const userIds = Object.keys(byUser);
         
         if (userIds.length === 0) {
           setProfiles([]);
@@ -129,38 +138,29 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
     }
   };
 
-  // Get final recipient list based on role selection + individual selection
-  const getFinalRecipients = (): string[] => {
-    const recipients = new Set<string>();
-    
-    // Add users matching selected roles
-    if (selectedRoles.length > 0) {
-      profiles
-        .filter(p => selectedRoles.includes(p.role || 'team_member'))
-        .forEach(p => recipients.add(p.id));
-    }
-    
-    // Add individually selected users
-    selectedUsers.forEach(id => recipients.add(id));
-    
-    return Array.from(recipients);
+  const shown = storeFilter === 'all' ? profiles : profiles.filter(p => userStores[p.id]?.includes(storeFilter));
+  const roleIds = (role: string) => shown.filter(p => (p.role || 'team_member') === role).map(p => p.id);
+
+  const handleSelectAllShown = () => {
+    setSelectedUsers(prev => Array.from(new Set([...prev, ...shown.map(p => p.id)])));
   };
 
-  const handleSelectAllAtLocation = () => {
-    setSelectedUsers(profiles.map(p => p.id));
-    setSelectedRoles([]);
-  };
-
+  // A role chip picks (or clears) everyone with that role in the list as filtered right now.
   const toggleRole = (role: string) => {
-    setSelectedRoles(prev =>
-      prev.includes(role)
-        ? prev.filter(r => r !== role)
-        : [...prev, role]
-    );
+    const ids = roleIds(role);
+    setSelectedUsers(prev => ids.every(id => prev.includes(id))
+      ? prev.filter(id => !ids.includes(id))
+      : Array.from(new Set([...prev, ...ids])));
   };
+
+  const storeTags = (userId: string) => multiStore && (
+    <span className="block truncate text-[11px] text-muted-foreground">
+      {stores.filter(s => userStores[userId]?.includes(s.id)).map(s => s.name).join(', ')}
+    </span>
+  );
 
   const handleCreate = async () => {
-    const recipients = isGroup ? getFinalRecipients() : selectedUsers;
+    const recipients = selectedUsers;
     
     if (recipients.length === 0) {
       toast.error('Please select at least one user');
@@ -177,6 +177,10 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
+      const chatStoreIds = locationId && multiStore
+        ? chatStoresFor(recipients.map(id => userStores[id] ?? []), stores.map(s => s.id), locationId, isGroup)
+        : locationId ? [locationId] : [];
+
       // Create chat
       const { data: chat, error: chatError } = await supabase
         .from('chats')
@@ -184,7 +188,8 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
           title: isGroup ? chatTitle.trim() : null,
           is_group: isGroup,
           created_by: user.id,
-          location_id: locationId || null,
+          location_id: (locationId && chatStoreIds.includes(locationId) ? locationId : chatStoreIds[0]) || null,
+          ...(chatStoreIds.length > 1 ? { location_ids: chatStoreIds } : {}),
         })
         .select()
         .single();
@@ -208,7 +213,6 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
       
       // Reset form
       setSelectedUsers([]);
-      setSelectedRoles([]);
       setChatTitle('');
       setIsGroup(false);
     } catch (error: any) {
@@ -227,13 +231,9 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
     );
   };
 
-  const deselectAll = () => {
-    setSelectedUsers([]);
-    setSelectedRoles([]);
-  };
+  const deselectAll = () => setSelectedUsers([]);
 
-  const totalUserCount = profiles.length;
-  const selectedCount = getFinalRecipients().length;
+  const selectedCount = selectedUsers.length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -282,18 +282,33 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
               )}
             </div>
 
+            {multiStore && (
+              <div className="flex flex-wrap gap-2">
+                {[{ id: 'all', name: 'All' }, ...stores].map(st => (
+                  <Badge
+                    key={st.id}
+                    variant={storeFilter === st.id ? 'default' : 'outline'}
+                    className="cursor-pointer"
+                    onClick={() => setStoreFilter(st.id)}
+                  >
+                    {st.name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
             {/* Group chat: Show role selection and all-at-location option */}
             {isGroup && (isAdmin || isOrgAdmin || isSuperAdmin) && (
               <>
                 {/* Quick Select: All at Location */}
                 <Button
                   type="button"
-                  variant={selectedCount === totalUserCount ? 'default' : 'outline'}
+                  variant={shown.length > 0 && shown.every(p => selectedUsers.includes(p.id)) ? 'default' : 'outline'}
                   className="w-full justify-start gap-2"
-                  onClick={handleSelectAllAtLocation}
+                  onClick={handleSelectAllShown}
                 >
                   <Users className="h-4 w-4" />
-                  All at {locationName || 'Location'} ({totalUserCount})
+                  {storeFilter === 'all' && multiStore ? 'Everyone' : `All at ${stores.find(s => s.id === storeFilter)?.name ?? locationName ?? 'Location'}`} ({shown.length})
                 </Button>
 
                 {/* Role Selection */}
@@ -301,12 +316,13 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
                   <Label className="text-sm">Or select by role:</Label>
                   <div className="flex flex-wrap gap-2">
                     {ROLE_OPTIONS.map(role => {
-                      const count = profiles.filter(p => p.role === role.value).length;
+                      const ids = roleIds(role.value);
+                      const count = ids.length;
                       if (count === 0) return null;
                       return (
                         <Badge
                           key={role.value}
-                          variant={selectedRoles.includes(role.value) ? 'default' : 'outline'}
+                          variant={ids.every(id => selectedUsers.includes(id)) ? 'default' : 'outline'}
                           className="cursor-pointer"
                           onClick={() => toggleRole(role.value)}
                         >
@@ -332,13 +348,13 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <div className="border rounded-lg max-h-40 overflow-y-auto mt-2">
-                      {profiles.map((profile) => (
+                      {shown.map((profile) => (
                         <label
                           key={profile.id}
                           className="flex items-center gap-3 p-2 hover:bg-muted cursor-pointer transition-colors"
                         >
                           <Checkbox
-                            checked={selectedUsers.includes(profile.id) || selectedRoles.includes(profile.role || 'team_member')}
+                            checked={selectedUsers.includes(profile.id)}
                             onCheckedChange={() => toggleUser(profile.id)}
                           />
                           <Avatar className="h-6 w-6">
@@ -347,7 +363,7 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
                               {profile.full_name?.charAt(0) || '?'}
                             </AvatarFallback>
                           </Avatar>
-                          <span className="flex-1 text-sm">{profile.full_name}</span>
+                          <span className="flex-1 min-w-0 text-sm">{profile.full_name}{storeTags(profile.id)}</span>
                           <span className="text-xs text-muted-foreground capitalize">{profile.role?.replace('_', ' ')}</span>
                         </label>
                       ))}
@@ -360,7 +376,7 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
             {/* DM or non-admin group: Simple list */}
             {(!isGroup || (!isAdmin && !isOrgAdmin && !isSuperAdmin)) && (
               <div className="border rounded-lg max-h-60 overflow-y-auto">
-                {profiles.map((profile) => (
+                {shown.map((profile) => (
                   <label
                     key={profile.id}
                     className="flex items-center gap-3 p-3 hover:bg-muted cursor-pointer transition-colors"
@@ -375,7 +391,7 @@ export function NewChatDialog({ open, onOpenChange, onChatCreated, canCreateGrou
                         {profile.full_name?.charAt(0)}
                       </AvatarFallback>
                     </Avatar>
-                    <span className="flex-1">{profile.full_name}</span>
+                    <span className="flex-1 min-w-0">{profile.full_name}{storeTags(profile.id)}</span>
                   </label>
                 ))}
               </div>

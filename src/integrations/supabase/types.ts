@@ -2280,6 +2280,7 @@ export type Database = {
           is_arcade: boolean
           is_group: boolean
           location_id: string | null
+          location_ids: string[] | null
           title: string | null
           updated_at: string
         }
@@ -2293,6 +2294,7 @@ export type Database = {
           is_arcade?: boolean
           is_group?: boolean
           location_id?: string | null
+          location_ids?: string[] | null
           title?: string | null
           updated_at?: string
         }
@@ -2305,6 +2307,7 @@ export type Database = {
           is_arcade?: boolean
           is_group?: boolean
           location_id?: string | null
+          location_ids?: string[] | null
           title?: string | null
           updated_at?: string
         }

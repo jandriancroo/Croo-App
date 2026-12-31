@@ -87,7 +87,7 @@ export function GroupSettingsDialog({
           .eq('chat_id', chatId),
         supabase
           .from('chats')
-          .select('location_id')
+          .select('location_id, location_ids')
           .eq('id', chatId)
           .single()
       ]);
@@ -95,14 +95,15 @@ export function GroupSettingsDialog({
       const memberIds = memberData?.map(m => m.user_id) || [];
       const locationId = chatData?.location_id;
 
-      // If chat has a location, only show users at that location
+      // If chat has a location, only show users at its store(s)
+      const chatStoreIds = chatData?.location_ids ?? [locationId];
       if (locationId) {
         const { data: locationUsers } = await supabase
           .from('user_locations')
           .select('user_id')
-          .eq('location_id', locationId);
+          .in('location_id', chatStoreIds);
 
-        const locationUserIds = locationUsers?.map(u => u.user_id) || [];
+        const locationUserIds = Array.from(new Set(locationUsers?.map(u => u.user_id) || []));
 
         const { data, error } = await supabase
           .from('profiles')

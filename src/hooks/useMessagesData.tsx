@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useLocation as useAppLocation } from '@/hooks/useLocation';
-import { chatStores, storeTag } from '@/lib/chatScope';
+import { chatStores, storeTag, storeNames } from '@/lib/chatScope';
 import { useAuth } from '@/lib/auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useChatUnreadCounts } from '@/hooks/useChatUnreadCounts';
@@ -106,7 +106,8 @@ export function useMessagesData() {
         .order('updated_at', { ascending: false });
 
       if (currentLocation) {
-        query = query.in('location_id', stores.length ? stores.map((s) => s.id) : [currentLocation.id]);
+        const ids = (stores.length ? stores.map((s) => s.id) : [currentLocation.id]).join(',');
+        query = query.or(`location_id.in.(${ids}),location_ids.ov.{${ids}}`);
       }
 
       const { data, error } = await query;
@@ -155,7 +156,7 @@ export function useMessagesData() {
 
         const isPinned = currentMember?.is_pinned || false;
 
-        return { ...chat, title, unreadCount, isPinned, messagePreview, updated_at: lastMessageTime, storeTag: storeTag([chat.location_id], stores) };
+        return { ...chat, title, unreadCount, isPinned, messagePreview, updated_at: lastMessageTime, storeTag: storeTag(chat.location_ids ?? [chat.location_id], stores), storeNames: storeNames(chat.location_ids ?? [chat.location_id], stores) };
       });
 
       const sortedChats = chatsWithUnread
@@ -353,6 +354,7 @@ export function useMessagesData() {
   return {
     user,
     currentUserId,
+    stores,
     currentLocation,
     isMobile,
     isAdmin,
