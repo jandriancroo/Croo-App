@@ -1712,12 +1712,12 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         </Card>
       )}
 
-      <Card>
-        <CardContent className="pt-4">
+      <Card className="dash-sales-card">
+        <CardContent className="pt-4 dash-sales-content">
           <div className="w-full">
             {/* Unified nav bar: chevrons navigate date, tapping label cycles view */}
-            <div className="mb-2">
-              <div className="flex items-center justify-between bg-primary rounded-lg px-3 py-1.5 w-full">
+            <div className="mb-2 dash-sales-bar-wrap">
+              <div className="flex items-center justify-between bg-primary rounded-lg px-3 py-1.5 w-full dash-sales-flush">
                 <Button size="icon-sm" 
                   variant="ghost" 
                   onClick={() => {
@@ -1772,7 +1772,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
               
               {/* Scoreboard Hero Tile */}
               <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none"
+                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush"
                 style={{ borderBottomLeftRadius: expandedToday ? '0' : undefined, borderBottomRightRadius: expandedToday ? '0' : undefined }}
                 onClick={() => setExpandedToday((v) => !v)}
               >
@@ -2013,7 +2013,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
               
               {/* Scoreboard Hero Tile - Week */}
               <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none mt-2"
+                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush mt-2"
                 style={{ borderBottomLeftRadius: expandedWeek ? '0' : undefined, borderBottomRightRadius: expandedWeek ? '0' : undefined }}
                 onClick={() => setExpandedWeek((v) => !v)}
               >
@@ -2156,7 +2156,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
               
               {/* Scoreboard Hero Tile - Month */}
               <div
-                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none mt-2"
+                className="relative rounded-2xl bg-accent border border-accent/80 px-4 py-2.5 cursor-pointer select-none dash-sales-hero dash-sales-flush mt-2"
                 style={{ borderBottomLeftRadius: expandedMonth ? '0' : undefined, borderBottomRightRadius: expandedMonth ? '0' : undefined }}
                 onClick={() => setExpandedMonth((v) => !v)}
               >
