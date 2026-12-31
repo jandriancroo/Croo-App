@@ -263,7 +263,7 @@ export function ChatList({ chats, selectedChatId, onSelectChat, onTogglePin, loa
             )}
           </div>
         </div>
-        {chat.storeTag && (
+        {chat.is_group && chat.storeTag && (
           <span className="mt-0.5 inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
             <MapPin aria-hidden className="h-3 w-3 shrink-0" />
             <span className="truncate">{chat.storeTag}</span>
