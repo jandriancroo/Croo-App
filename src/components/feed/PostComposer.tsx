@@ -43,11 +43,13 @@ interface PostComposerProps {
   /** Stores the poster may send to (announcementScopeLocations). More than one shows the Locations row. */
   locationOptions?: ScopeLocation[];
   currentLocationId?: string | null;
+  /** Opened from "New announcement": start with the announcement switch on. */
+  startAsAnnouncement?: boolean;
 }
 
 export function PostComposer({
   open, onOpenChange, channels, badges, canAnnounce, canCreateBadges,
-  onSubmit, onCreateBadge, locationOptions = [], currentLocationId = null,
+  onSubmit, onCreateBadge, locationOptions = [], currentLocationId = null, startAsAnnouncement = false,
 }: PostComposerProps) {
   const duo = useDuo();
   const isMobile = useIsMobile();
@@ -94,6 +96,10 @@ export function PostComposer({
       setChannelId(defaultChannelId);
     }
   }, [open, channelId, channels, defaultChannelId]);
+
+  useEffect(() => {
+    if (open && startAsAnnouncement && canAnnounce) setIsAnnouncement(true);
+  }, [open, startAsAnnouncement, canAnnounce]);
 
   const handleFiles = async (files: FileList | null, kind: 'image' | 'file') => {
     if (!files || !user) return;

@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Button } from '@/components/ui/button';
-import { MessageCircle, Plus } from 'lucide-react';
+import { MessageCircle, MessageSquarePlus, Megaphone, PenSquare, Plus } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useUserRole } from '@/hooks/useUserRole';
 import { AnnouncementFeed } from '@/components/feed/AnnouncementFeed';
 import { DmPanel } from '@/components/messages/DmPanel';
 import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
@@ -27,6 +29,12 @@ export default function Messages() {
 
   const [dmOpen, setDmOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [asAnnouncement, setAsAnnouncement] = useState(false);
+  const { isAdmin, isManager, isSuperAdmin } = useUserRole();
+  const canAnnounce = isAdmin || isManager || isSuperAdmin;
+  // Plus menu: a post/announcement, or a new chat (the Inbox's own New chat dialog).
+  const newPost = () => { setAsAnnouncement(canAnnounce); setComposerOpen(true); };
+  const newChat = () => window.dispatchEvent(new CustomEvent('open-new-dm'));
   const [searchParams, setSearchParams] = useSearchParams();
   // Duo action button: New post / Inbox (New DM is handled inside DmPanel).
   useEffect(() => {
@@ -90,9 +98,29 @@ export default function Messages() {
           })()}
           action={
             <div className="flex items-center gap-2">
-            <Button size="icon" onClick={() => setComposerOpen(true)} className="shrink-0 shadow-sm" aria-label="New post">
-              <Plus className="h-5 w-5" />
-            </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon" className="shrink-0 shadow-sm" aria-label="New">
+                  <Plus className="h-5 w-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60 rounded-[22px] p-1.5">
+                <DropdownMenuItem onSelect={newPost} className="cursor-pointer gap-3 rounded-2xl px-3 py-2.5">
+                  {canAnnounce ? <Megaphone className="h-5 w-5 text-primary" /> : <PenSquare className="h-5 w-5 text-primary" />}
+                  <span>
+                    <span className="block font-semibold">{canAnnounce ? 'New announcement' : 'New post'}</span>
+                    <span className="block text-xs text-muted-foreground">Share with the team</span>
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={newChat} className="cursor-pointer gap-3 rounded-2xl px-3 py-2.5">
+                  <MessageSquarePlus className="h-5 w-5 text-primary" />
+                  <span>
+                    <span className="block font-semibold">New chat</span>
+                    <span className="block text-xs text-muted-foreground">Message someone</span>
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="default"
               size="icon"
@@ -118,8 +146,10 @@ export default function Messages() {
           focusPostId={postParam}
           onFocusPostHandled={handlePostFocused}
           composerOpen={composerOpen}
+          composerAsAnnouncement={asAnnouncement}
           onComposerOpenChange={(o) => {
             setComposerOpen(o);
+            if (!o) setAsAnnouncement(false);
             // Clear stale ?chat param once user interacts with the feed
             if (o && searchParams.get('chat')) {
               const next = new URLSearchParams(searchParams);
