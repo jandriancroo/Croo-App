@@ -38,12 +38,12 @@ export default function Messages() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Duo action button: New post / Inbox (New DM is handled inside DmPanel).
   useEffect(() => {
-    const post = () => setComposerOpen(true);
+    const post = () => { setAsAnnouncement(canAnnounce); setComposerOpen(true); };
     const inbox = () => setDmOpen(true);
     window.addEventListener('open-new-post', post);
     window.addEventListener('open-inbox', inbox);
     return () => { window.removeEventListener('open-new-post', post); window.removeEventListener('open-inbox', inbox); };
-  }, []);
+  }, [canAnnounce]);
 
   // Deep link from push notification: /messages?chat=<id> → open DM panel to that chat.
   // ?msg=<id> (chat push) scrolls to that message, then both params are cleared.
