@@ -26,12 +26,14 @@ import {
 
 interface AnnouncementFeedProps {
   composerOpen?: boolean;
+  /** Open the composer with the announcement switch on. */
+  composerAsAnnouncement?: boolean;
   onComposerOpenChange?: (open: boolean) => void;
   focusPostId?: string | null;
   onFocusPostHandled?: () => void;
 }
 
-export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpenChange, focusPostId, onFocusPostHandled }: AnnouncementFeedProps = {}) {
+export function AnnouncementFeed({ composerOpen: composerOpenProp, composerAsAnnouncement, onComposerOpenChange, focusPostId, onFocusPostHandled }: AnnouncementFeedProps = {}) {
   const { user } = useAuth();
   const { isAdmin, isOrgAdmin, isManager, isSuperAdmin, isShiftManager } = useUserRole();
   const locationCtx = useOptionalLocation();
@@ -222,6 +224,7 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
         canAnnounce={canAnnounce}
         canCreateBadges={canCreateBadges}
         onSubmit={createPost}
+        startAsAnnouncement={composerAsAnnouncement}
         onCreateBadge={createBadge}
         locationOptions={composerLocations}
         currentLocationId={currentLocation?.id ?? null}
