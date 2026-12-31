@@ -13,16 +13,18 @@ export function resolveStoredGoal(row?: StoredGoalRow | null): number {
   return resolveGoal(row);
 }
 
-export function storedGoalBreakdown(
-  start: string, end: string, actuals: { date: string; sales: number }[], rows: StoredGoalRow[],
-): { date: string; sales: number; projected: number }[] {
+export function storedGoalBreakdown<T extends { date: string; sales: number }>(
+  start: string, end: string, actuals: T[], rows: StoredGoalRow[],
+): (Partial<T> & { date: string; sales: number; projected: number })[] {
   const goals = new Map(rows.map(row => [row.sale_date, row]));
-  const sales = new Map(actuals.map(row => [row.date, row.sales]));
-  const result = [];
+  const byDate = new Map(actuals.map(row => [row.date, row]));
+  const result: (Partial<T> & { date: string; sales: number; projected: number })[] = [];
   for (let day = DateTime.fromFormat(start, 'yyyy-MM-dd', { zone: 'America/Los_Angeles' });
     day.toFormat('yyyy-MM-dd') <= end; day = day.plus({ days: 1 })) {
     const date = day.toFormat('yyyy-MM-dd');
-    result.push({ date, sales: sales.get(date) ?? 0, projected: resolveStoredGoal(goals.get(date)) });
+    // Keep the day's other figures (guest and pizza counts); only the goal is added here.
+    const actual: Partial<T> | undefined = byDate.get(date);
+    result.push({ ...actual, date, sales: actual?.sales ?? 0, projected: resolveStoredGoal(goals.get(date)) });
   }
   return result;
 }
