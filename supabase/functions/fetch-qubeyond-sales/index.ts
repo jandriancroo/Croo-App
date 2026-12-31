@@ -2671,6 +2671,15 @@ serve(async (req) => {
       });
     }
 
+    // Keep per-hour guest counts (checksCount): the projection step above rebuilds rows without them.
+    const checksByHour = new Map<string, number>(
+      (todayHourly || []).map((h: any): [string, number] => [String(h.hour).slice(0, 2), Number(h.checksCount) || 0]),
+    );
+    hourlyWithLabor = hourlyWithLabor.map((h) => {
+      const checksCount = checksByHour.get(String(h.hour).slice(0, 2));
+      return checksCount == null ? h : { ...h, checksCount };
+    });
+
     // Add labor % to weekly breakdown if we have weekly labor data
     // IMPORTANT: Calculate laborPercent from laborCost / sales since cache stores laborPercent as 0
     let weeklyWithLabor = weeklyWithProjections;
