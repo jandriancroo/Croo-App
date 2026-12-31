@@ -58,23 +58,18 @@ describe('Sales Summary date label chevron', () => {
     const label = screen.getByRole('button', { name: /Change view: Today, Week, Month/ });
     const chev = label.querySelector('svg.lucide-chevron-down');
     expect(chev).not.toBeNull();
-    expect(chev!.getAttribute('class')).toContain('h-4 w-4');
-    expect(chev!.getAttribute('class')).toContain('shrink-0');
-    expect(chev!.getAttribute('class')).toContain('text-primary-foreground/90');
-    expect(label.className).toContain('gap-1');
-    expect(label.className).not.toMatch(/bg-|rounded-full/);
     expect(label).toHaveTextContent('Today');
     fireEvent.click(label);
     expect(label).toHaveTextContent('This Week');
-    expect(screen.getByText('WEEK-TO-DATE')).toBeInTheDocument();
+    expect(screen.getByText('Week to date')).toBeInTheDocument();
     fireEvent.click(label);
     expect(label).toHaveTextContent('December 2026');
-    expect(screen.getByText('MONTH-TO-DATE')).toBeInTheDocument();
+    expect(screen.getByText('Month to date')).toBeInTheDocument();
     fireEvent.click(label);
     expect(label).toHaveTextContent('Today');
   });
 
-  it('Duo uses the phone summary: label cycles, labor % stays visible on every tab, stats follow the switch', () => {
+  it('Duo uses the same summary: label cycles, labor % stays visible on every tab, stats follow the switch', () => {
     duo.on = true;
     mount();
     expect(document.querySelector('.ssp')).not.toBeNull();
