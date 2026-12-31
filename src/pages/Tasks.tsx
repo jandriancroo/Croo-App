@@ -9,8 +9,6 @@ import { useDuo } from '@/hooks/useDuo';
 import { ChevronLeft } from 'lucide-react';
 import { TasksHistoryTimeline } from '@/components/history/TasksHistoryTimeline';
 import { useTasksData } from '@/hooks/useTasksData';
-import { Layers, Grid3x3 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { PageTitle } from '@/components/PageTitle';
@@ -52,7 +50,12 @@ export default function Tasks() {
   const [selectedCompletedTask, setSelectedCompletedTask] = useState<any>(null);
   const [viewMode, setViewMode] = useState<'grouped' | 'heatmap'>('grouped');
   const [heatmapRange, setHeatmapRange] = useState<'week' | 'month'>('week');
-  const duoSpan: 'day' | 'week' | 'month' = viewMode === 'grouped' ? 'day' : heatmapRange;
+  // One Day / Week / Month choice (Day = list by category, Week and Month = heatmap), as on the Duo.
+  const span: 'day' | 'week' | 'month' = viewMode === 'grouped' ? 'day' : heatmapRange;
+
+  // Regular layout: day details sit beside the heatmap on wide screens and under it on phones.
+  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
+  const canEdit = isAdmin || isManager;
 
   // Calculate completion percentage
   const completionPercent = useMemo(() => {
@@ -130,18 +133,21 @@ export default function Tasks() {
                 </svg>
               </div>
           }>Tasks</PageTitle>}
-          <div className={duo.isDuo ? 'duo-tasks-ctl' : undefined}>
-                <TabsList>
+          <div className={duo.isDuo ? 'duo-tasks-ctl' : 'tasks-ctl'}>
+                {/* Crew only have History, so a one-button switch would just take up the row. */}
+                {(duo.isDuo || canEdit) && <TabsList>
                   <TabsTrigger value="history">History</TabsTrigger>
-                  {(isAdmin || isManager) && (
+                  {canEdit && (
                     <TabsTrigger value="edit">Edit</TabsTrigger>
                   )}
-                </TabsList>
-                {duo.isDuo && activeTab === 'edit' && <span id="duo-tasks-subtabs" className="contents" />}
-                {duo.isDuo && activeTab === 'history' && (
+                </TabsList>}
+                {activeTab === 'edit' && <span id="duo-tasks-subtabs" className="contents" />}
+                {activeTab === 'history' && (
                   <SegmentedControl
                     variant="neutral"
-                    value={duoSpan}
+                    aria-label="Day, week or month"
+                    fullWidth={!duo.isDuo}
+                    value={span}
                     onValueChange={(v: 'day' | 'week' | 'month') => {
                       if (v === 'day') setViewMode('grouped');
                       else { setViewMode('heatmap'); setHeatmapRange(v); }
@@ -156,32 +162,6 @@ export default function Tasks() {
               <PageSkeleton variant="grid" />
             ) : (
               <>
-                {/* View toggle ABOVE date navigator */}
-                <div className={cn("flex flex-wrap items-center gap-2", duo.isDuo && "hidden")}>
-                  <SegmentedControl
-                    variant="neutral"
-                    fullWidth
-                    className="min-w-[250px] flex-1"
-                    value={viewMode}
-                    onValueChange={(v) => setViewMode(v)}
-                    options={[
-                      { value: 'grouped', label: 'By Category', icon: <Layers />, ariaLabel: 'Grouped view' },
-                      { value: 'heatmap', label: 'Heatmap', icon: <Grid3x3 />, ariaLabel: 'Heatmap view' },
-                    ]}
-                  />
-
-                  {/* When in heatmap mode, show week/month sub-toggle */}
-                  {viewMode === 'heatmap' && (
-                    <SegmentedControl
-                      variant="neutral"
-                      className="shrink-0"
-                      value={heatmapRange}
-                      onValueChange={(v) => setHeatmapRange(v)}
-                      options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]}
-                    />
-                  )}
-                </div>
-
                 {/* Date navigator — steps by day / week / month based on view */}
                 <DateNavigator
                   onPrev={() => {
@@ -211,6 +191,7 @@ export default function Tasks() {
                   className="w-full duo-ctl"
                 />
 
+                <div className={duo.isDuo ? 'contents' : 'tasks-split'}>
                 {viewMode === 'grouped' ? (
                   <TasksHistoryTimeline
                     historyStats={historyStats}
@@ -223,9 +204,18 @@ export default function Tasks() {
                   />
                 ) : (
                   <Suspense fallback={<PageSkeleton variant="grid" />}>
-                    <ChecklistHeatmap anchorDate={historyDate} range={heatmapRange} />
+                    <ChecklistHeatmap
+                      anchorDate={historyDate}
+                      range={heatmapRange}
+                      detailSlot={duo.isDuo ? undefined : sideSlot}
+                      onOpenDay={duo.isDuo ? undefined : (d) => { setHistoryDate(d); setViewMode('grouped'); }}
+                    />
                   </Suspense>
                 )}
+                {!duo.isDuo && (viewMode === 'grouped'
+                  ? totalCount > 0 && <aside className="tasks-side tasks-side-day">{summary}</aside>
+                  : <aside className="tasks-side" ref={setSideSlot} />)}
+                </div>
               </>
             )}
           </TabsContent>

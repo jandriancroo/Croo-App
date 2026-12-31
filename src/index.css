@@ -3100,3 +3100,50 @@ html.duo .duo-dash .ssp .ssp-switch-item[data-state=on] { color: hsl(var(--prima
   .ssp-plot > .recharts-responsive-container { position: absolute; inset: 0; }
   .ssp-empty { flex: 1; min-height: 220px; height: auto; }
 }
+
+/* Tasks page, regular layout (phone, iPad, desktop). The Duo has its own rules in
+   duo-dash.css, so everything here is scoped away from html.duo. */
+.tasks-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tasks-ctl > [role="group"], .tasks-ctl > .contents > [role="group"] { flex: 1 1 170px; display: flex; width: auto; }
+.tasks-ctl > [role="group"] > *, .tasks-ctl > .contents > [role="group"] > * { flex: 1 1 0; padding-inline: 8px; }
+.tasks-side { margin-top: 10px; }
+.tasks-side-day { display: none; }
+.tasks-side .duo-day-detail, .tasks-side-day { background: hsl(var(--card)); border: 1px solid hsl(var(--border) / 0.6); border-radius: 16px; padding: 14px; }
+.tasks-side .duo-day-detail { margin-top: 0; }
+.tasks-side .duo-day-detail .grid.grid-cols-3 { gap: 0; row-gap: 12px; }
+.tasks-side .duo-day-detail .grid.grid-cols-3 > .rounded-md { background: transparent; border-radius: 0; padding: 2px 10px; }
+.tasks-side .duo-day-detail .grid.grid-cols-3 > .rounded-md:first-child { padding-left: 0; }
+.tasks-side .duo-day-detail .grid.grid-cols-3 > .rounded-md + .rounded-md { border-left: 1px solid hsl(var(--border)); }
+.tasks-side .duo-day-detail [class*="text-[10px]"] { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.tasks-side .duo-day-detail [class*="text-[11px]"] { font-size: 12px; }
+.tasks-side .duo-day-detail .grid .text-sm { font-size: 18px; font-weight: 800; }
+.tasks-heat-pct { font-size: 11px; font-weight: 600; }
+
+html:not(.duo) .tasks-heat .grid-cols-7 > button { font-size: 14px; font-weight: 700; border-radius: 10px; }
+html:not(.duo) .tasks-heat [class*="text-[10px]"] { font-size: 12px; }
+
+html:not(.duo) .tasks-day-head { margin-bottom: 2px; }
+html:not(.duo) .tasks-day-head .text-xs { font-size: 14px; }
+html:not(.duo) .tasks-day-head [class*="text-[10px]"] { font-size: 13px; }
+html:not(.duo) .tasks-day-rows { margin-left: 0; }
+html:not(.duo) .tasks-day-rows > * + * { margin-top: 0; border-top: 1px solid hsl(var(--border) / 0.6); }
+html:not(.duo) .tasks-day-row { min-height: 44px; padding: 6px 2px; border-radius: 0; }
+html:not(.duo) .tasks-day-row .w-14 { width: 66px; font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+html:not(.duo) .tasks-day-row .text-xs { font-size: 15px; }
+html:not(.duo) .tasks-day-row [class*="text-[10px]"]:not(.w-14), html:not(.duo) .tasks-day-row [class*="text-[9px]"] { font-size: 13px; }
+html:not(.duo) .tasks-day-row svg { width: 18px; height: 18px; }
+
+.tasks-side .duo-tasks-big { font-size: 44px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: color-mix(in srgb, hsl(var(--primary)) 82%, hsl(var(--foreground))); }
+.tasks-side .duo-tasks-big small { font-size: 22px; }
+.tasks-side .duo-tasks-sub { margin: 4px 0 10px; font-size: 13px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.tasks-side .duo-tasks-sub::first-letter { text-transform: uppercase; }
+.tasks-side .duo-tasks-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid hsl(var(--border) / 0.6); font-size: 14px; }
+.tasks-side .duo-tasks-row b { font-variant-numeric: tabular-nums; }
+
+/* Wide: list or heatmap on the left, the day's completion box on the right. */
+@media (min-width: 768px) {
+  html:not(.duo) .tasks-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
+  html:not(.duo) .tasks-side { margin-top: 0; }
+  html:not(.duo) .tasks-side-day { display: block; }
+  html:not(.duo) .tasks-split:not(:has(> .tasks-side)) { grid-template-columns: minmax(0, 1fr); }
+}

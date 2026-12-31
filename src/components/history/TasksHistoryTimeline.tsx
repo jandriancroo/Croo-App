@@ -137,7 +137,7 @@ const GroupedView = memo(function GroupedView({ items }: { items: TimelineItem[]
   ].filter(g => g.items.length > 0), [items]);
 
   return (
-    <div className="space-y-4">
+    <div className="tasks-day space-y-4">
       {groups.map(group => {
         const GroupIcon = group.icon;
         const isAlarmGroup = group.label === 'Alarm Checks';
@@ -147,12 +147,12 @@ const GroupedView = memo(function GroupedView({ items }: { items: TimelineItem[]
 
         return (
           <div key={group.label}>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="tasks-day-head flex items-center gap-2 mb-1">
               <GroupIcon className={cn('h-3.5 w-3.5', group.color)} />
               <span className="text-xs font-semibold text-foreground">{group.label}</span>
               <span className="text-[10px] text-muted-foreground">{completedCount}/{group.items.length}</span>
             </div>
-            <div className="space-y-0.5 ml-5">
+            <div className="tasks-day-rows space-y-0.5 ml-5">
               {group.items.map(item => {
                 const isMissed = item.type === 'alarm-missed';
                 const isComplete = item.completionLevel === 100;
@@ -163,7 +163,7 @@ const GroupedView = memo(function GroupedView({ items }: { items: TimelineItem[]
                   <div
                     key={item.id}
                     onClick={item.onClick}
-                    className={cn('flex items-center gap-2 py-1 px-2 rounded-md cursor-pointer hover:bg-muted/40 transition-colors', isMissed && 'opacity-50')}
+                    className={cn('tasks-day-row flex items-center gap-2 py-1 px-2 rounded-md cursor-pointer hover:bg-muted/40 transition-colors', isMissed && 'opacity-50')}
                   >
                     <span className="text-[10px] font-mono text-muted-foreground w-14 shrink-0">{anchorTime}</span>
                     <span className={cn('text-xs font-medium flex-1 truncate', isMissed && 'line-through text-muted-foreground')}>{item.title}</span>
