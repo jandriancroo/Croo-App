@@ -3050,6 +3050,8 @@ html.duo .data-tile{height:100%;min-height:150px}
 .ssp-heroes > div { container-type: inline-size; min-width: 0; }
 .ssp-heroes > div:first-child { padding-right: 14px; }
 .ssp-heroes .ssp-big { font-size: min(34px, 20cqw); }
+.ssp-heroes .ssp-chip { max-width: 100%; justify-content: center; padding: 2px 6px; font-size: min(12px, 7cqw); line-height: 1.25; white-space: normal; text-align: center; }
+.ssp-heroes button.ssp-chip svg:first-child { display: none; }
 .ssp-big { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
 .ssp-sales { color: color-mix(in srgb, hsl(var(--primary)) 82%, hsl(var(--foreground))); }
 .ssp-labor-num { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }
