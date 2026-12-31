@@ -3031,10 +3031,11 @@ html.duo .data-tile{height:100%;min-height:150px}
    restyle rules for shared utility classes never reach it. */
 .ssp { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
 .ssp p { margin: 0; }
-.ssp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.ssp-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .ssp-plot { height: 190px; }
 .ssp-card { background: hsl(var(--card)); border: 1px solid hsl(var(--border) / 0.6); border-radius: 16px; overflow: clip; }
-.ssp-head { display: flex; align-items: center; justify-content: space-between; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 4px; }
+.ssp-head { display: flex; align-items: center; justify-content: space-between; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); padding: 2px 4px; border-radius: 16px 16px 0 0; }
+.ssp-numbers { border-top: 0; border-radius: 0 0 16px 16px; }
 .ssp-head button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; color: inherit; }
 .ssp-head button:disabled { opacity: 0.45; }
 .ssp-head svg { width: 20px; height: 20px; }
@@ -3071,7 +3072,7 @@ html.duo .data-tile{height:100%;min-height:150px}
 .ssp-goal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
 .ssp-goal-row .ssp-chip { margin-top: 0; }
 .ssp-labor-text { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }
-.ssp-chart { padding: 12px 10px; }
+.ssp-chart { padding: 12px 10px; margin-top: 10px; }
 .ssp-chart-head { display: flex; justify-content: space-between; padding: 0 4px 4px; }
 .ssp-key::before { content: ''; display: inline-block; width: 14px; height: 0; border-top: 2px solid hsl(var(--muted-foreground) / 0.55); vertical-align: middle; margin-right: 5px; }
 .ssp-empty { height: 190px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: hsl(var(--muted-foreground)); }
@@ -3086,9 +3087,14 @@ html.duo .duo-dash .ssp button.ssp-chip-good { color: color-mix(in srgb, hsl(var
 html.duo .duo-dash .ssp button[role=switch] { min-height: 0; }
 html.duo .duo-dash .ssp .ssp-switch-item { min-height: 0; }
 html.duo .duo-dash .ssp .ssp-switch-item[data-state=on] { color: hsl(var(--primary-foreground)); }
-/* Room for both (iPad, desktop): numbers beside the graph. */
+/* Room for both (iPad, desktop): one card, date bar across the top because it
+   drives both halves, numbers and graph at equal width underneath. */
 @container (min-width: 640px) {
-  .ssp-grid { grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 14px; }
+  .ssp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); background: hsl(var(--card)); border: 1px solid hsl(var(--border) / 0.6); border-radius: 16px; overflow: clip; }
+  .ssp-head { grid-column: 1 / -1; border-radius: 0; }
+  .ssp-grid > .ssp-card { border: 0; border-radius: 0; background: transparent; }
+  .ssp-grid > .ssp-chart { margin-top: 0; padding: 14px; border-left: 1px solid hsl(var(--border)); }
+  .ssp-body { padding: 16px; }
   .ssp-chart { display: flex; flex-direction: column; }
   .ssp-plot { flex: 1; height: auto; min-height: 220px; position: relative; }
   .ssp-plot > .recharts-responsive-container { position: absolute; inset: 0; }

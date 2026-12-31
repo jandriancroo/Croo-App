@@ -48,8 +48,8 @@ interface Props {
   ticket: string;
   guests: string;
   points: SummaryPoint[];
-  /** Hourly labor is not stored, so the day view's labor graph shows the week by day. */
-  laborPoints: SummaryPoint[];
+  /** This week by day: the day view falls back to it when a store has no hourly labor or guests. */
+  dayPoints: SummaryPoint[];
   delayedNote?: ReactNode;
   footer?: ReactNode;
   children?: ReactNode;
@@ -115,8 +115,11 @@ export function SalesSummaryCard(p: Props) {
   const status = p.paceStatus ? STATUS[p.paceStatus] : null;
   const paceVsLY = p.pace > 0 && p.lastYear && p.lastYear > 0 ? ((p.pace - p.lastYear) / p.lastYear) * 100 : null;
 
-  const byDay = metric === 'labor' && p.view === 'today';
-  const points = metric === 'labor' ? p.laborPoints : p.points;
+  // Without real per-hour labor every hour carries the same daily %, which is not worth graphing.
+  const hourlyLabor = new Set(p.points.filter((d) => (d.laborPercent || 0) > 0).map((d) => d.laborPercent!.toFixed(2))).size > 1;
+  const hourlyGuests = p.points.some((d) => (d.guests || 0) > 0);
+  const byDay = p.view === 'today' && ((metric === 'labor' && !hourlyLabor) || (metric === 'product' && !hourlyGuests));
+  const points = byDay ? p.dayPoints : p.points;
   const key = metric === 'sales' ? 'sales' : metric === 'labor' ? 'laborPercent' : 'guests';
   const hasBars = points.some((d) => (Number(d[key]) || 0) > 0 || (metric === 'sales' && (d.projected || 0) > 0));
   const noun = metric === 'sales' ? 'Sales' : metric === 'labor' ? 'Labor %' : 'Guests';
@@ -126,7 +129,6 @@ export function SalesSummaryCard(p: Props) {
   return (
     <div className="ssp">
       <div className="ssp-grid">
-      <section className="ssp-card">
         <div className="ssp-head">
           <button type="button" aria-label="Previous" onClick={p.onPrev}><ChevronLeft aria-hidden="true" /></button>
           <button type="button" className="ssp-period" aria-label="Change view: Today, Week, Month" onClick={p.onCycleView}>
@@ -134,7 +136,7 @@ export function SalesSummaryCard(p: Props) {
           </button>
           <button type="button" aria-label="Next" onClick={p.onNext} disabled={p.nextDisabled}><ChevronRight aria-hidden="true" /></button>
         </div>
-
+      <section className="ssp-card ssp-numbers">
         <div className="ssp-body">
           <div className="ssp-heroes">
             <div>
@@ -207,7 +209,7 @@ export function SalesSummaryCard(p: Props) {
             <ComposedChart data={points} barCategoryGap="14%" margin={{ top: 8, right: 2, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
               <XAxis dataKey="label" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} interval="equidistantPreserveStart" axisLine={false} tickLine={false} />
-              <YAxis width={46} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false}
+              <YAxis width={46} domain={metric === 'labor' ? [0, (max: number) => Math.min(100, Math.ceil(max / 10) * 10)] : undefined} allowDataOverflow={metric === 'labor'} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false}
                 tickFormatter={(v: number) => (metric === 'sales' ? (v >= 1000 ? `$${Math.round(v / 100) / 10}k` : `$${v}`) : metric === 'labor' ? `${v}%` : String(v))} />
               <Tooltip cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} content={({ active, payload }) => {
                 const d = payload?.[0]?.payload as SummaryPoint | undefined;
