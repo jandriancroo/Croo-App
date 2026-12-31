@@ -920,7 +920,7 @@ export default function Hiring() {
                     <div className="min-w-0">
                       <h3 className="font-semibold">Share link</h3>
                       <p className="text-sm text-muted-foreground">One link for the whole organization</p>
-                      <div className="mt-2 flex gap-2">
+                      <div className="mt-2 flex flex-wrap gap-2">
                         <Button size="sm" onClick={copyLink}><Copy className="h-4 w-4 mr-2" />Copy link</Button>
                         <Button size="sm" variant="outline" onClick={() => setShowQrDialog(true)}><QrCode className="h-4 w-4 mr-2" />Show QR</Button>
                       </div>
