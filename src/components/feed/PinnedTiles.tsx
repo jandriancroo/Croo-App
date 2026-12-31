@@ -1,5 +1,6 @@
 import { Megaphone } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
+import { ScrollRow } from './ScrollRow';
 import type { FeedPost } from '@/hooks/useAnnouncementFeed';
 
 const COLORS = ['bg-primary text-primary-foreground', 'bg-accent text-accent-foreground', 'bg-foreground text-background'];
@@ -10,7 +11,7 @@ export function PinnedTiles({ posts, onSelect }: { posts: FeedPost[]; onSelect: 
   return (
     <section aria-label="Pinned posts" className="space-y-1.5">
       <span className="block px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/85">Pinned</span>
-      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+      <ScrollRow>
         {posts.map((p, i) => {
           const photo = p.media.find((m) => m.type === 'image')?.url;
           const title = p.subject || p.body.split('\n')[0] || 'Pinned post';
@@ -37,7 +38,7 @@ export function PinnedTiles({ posts, onSelect }: { posts: FeedPost[]; onSelect: 
             </button>
           );
         })}
-      </div>
+      </ScrollRow>
     </section>
   );
 }

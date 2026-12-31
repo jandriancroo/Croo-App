@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { OpenShiftCard } from '@/components/feed/OpenShiftCard';
+import { ScrollRow } from '@/components/feed/ScrollRow';
 import type { OpenShiftOffer } from '@/hooks/useOpenShiftOffers';
 
 /** Open shifts row above the feed: short cards that scroll sideways; "See all" stacks every one. */
@@ -7,6 +8,9 @@ export function ShiftSwapBar({ offers }: { offers: OpenShiftOffer[] }) {
   const [all, setAll] = useState(false);
   if (!offers.length) return null;
   const sorted = [...offers].sort((a, b) => (a.shift_date || '').localeCompare(b.shift_date || ''));
+  const cards = sorted.map((o) => (
+    <OpenShiftCard key={o.id} offerId={o.id} variant="pill" started={o.started} />
+  ));
 
   return (
     <section aria-label="Open shifts" className="space-y-1.5">
@@ -18,11 +22,7 @@ export function ShiftSwapBar({ offers }: { offers: OpenShiftOffer[] }) {
           </button>
         )}
       </div>
-      <div className={all ? 'flex flex-wrap gap-2' : 'flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]'}>
-        {sorted.map((o) => (
-          <OpenShiftCard key={o.id} offerId={o.id} variant="pill" started={o.started} />
-        ))}
-      </div>
+      {all ? <div className="flex flex-wrap gap-2">{cards}</div> : <ScrollRow>{cards}</ScrollRow>}
     </section>
   );
 }
