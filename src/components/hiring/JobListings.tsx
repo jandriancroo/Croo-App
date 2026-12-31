@@ -230,16 +230,16 @@ export function JobListings({ organizationId, orgSlug }: JobListingsProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-center">
         <p className="text-sm text-muted-foreground">
           Create job listings to syndicate across job boards
         </p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowFeedDialog(true)}>
+          <Button variant="outline" size="sm" className="flex-1 sm:flex-none" onClick={() => setShowFeedDialog(true)}>
             <Rss className="h-4 w-4 mr-2" />
             Feed URLs
           </Button>
-          <Button onClick={openNew}>
+          <Button size="sm" className="flex-1 sm:flex-none" onClick={openNew}>
             <Plus className="h-4 w-4 mr-2" />
             New Listing
           </Button>
