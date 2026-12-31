@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Megaphone, Loader2, Plus, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -9,12 +8,12 @@ import { useOpenShiftOffers } from '@/hooks/useOpenShiftOffers';
 import { useOptionalLocation } from '@/hooks/useLocation';
 import { announcementScopeLocations } from '@/lib/announcementLocations';
 import { PostCard } from './PostCard';
+import { PinnedTiles } from './PinnedTiles';
+import { spotlight } from './spotlight';
 import { PostComposer } from './PostComposer';
 
 import { SeenByDialog } from './SeenByDialog';
 import { ShiftSwapBar } from './ShiftSwapBar';
-import { supabase } from '@/integrations/supabase/client';
-import { useQuery } from '@tanstack/react-query';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,21 +27,6 @@ interface AnnouncementFeedProps {
   onComposerOpenChange?: (open: boolean) => void;
   focusPostId?: string | null;
   onFocusPostHandled?: () => void;
-}
-
-function useCurrentProfile(userId: string | null) {
-  return useQuery({
-    queryKey: ['profile-mini', userId],
-    enabled: !!userId,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('full_name, nickname, profile_photo_url')
-        .eq('id', userId!)
-        .maybeSingle();
-      return data;
-    },
-  });
 }
 
 export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpenChange, focusPostId, onFocusPostHandled }: AnnouncementFeedProps = {}) {
@@ -77,7 +61,6 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
     [channels, isShiftManager],
   );
   const { offers: openShiftOffers } = useOpenShiftOffers();
-  const { data: me } = useCurrentProfile(user?.id ?? null);
 
   // Push deep link: show All, scroll to the post, brief highlight. Missing post = just show the feed.
   useEffect(() => {
@@ -100,10 +83,15 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPostId, isLoading, isFetching, activeBadge, posts]);
 
+  // Pinned posts get a tile up top and also stay in the feed, in date order, so people can comment.
   const pinnedPosts = useMemo(() => posts.filter(p => p.pinned), [posts]);
-  const regularPosts = useMemo(() => posts.filter(p => !p.pinned), [posts]);
-  const hasPinnedStrip = pinnedPosts.length > 0 || openShiftOffers.length > 0;
-
+  const feedPosts = useMemo(() => [...posts].sort((a, b) => b.created_at.localeCompare(a.created_at)), [posts]);
+  const jumpToPost = (postId: string) => {
+    const el = document.getElementById(`post-${postId}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    spotlight(el);
+  };
 
   useEffect(() => {
     // Everyone can post; keep this as a no-op guard in case parent triggers composer when unauthed.
@@ -111,33 +99,18 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerOpen, user]);
 
-  const displayName = me?.nickname || me?.full_name || 'You';
-  const initials = displayName.split(' ').filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase() ?? '').join('') || '?';
-
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Feed list */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="px-0 pt-2 pb-3 space-y-3 md:pt-3 md:space-y-3">
-          {/* Inline composer trigger */}
+          {/* Pinned tiles, then open shifts, then the feed */}
+          <PinnedTiles posts={pinnedPosts} onSelect={jumpToPost} />
+          <ShiftSwapBar offers={openShiftOffers} />
+
           {user && (
             <>
-              <button
-                type="button"
-                onClick={() => setComposerOpen(true)}
-                className="duo-composer-trigger w-full flex items-center gap-3 bg-card border border-border rounded-2xl px-4 py-3 shadow-sm hover:bg-muted/60 transition-colors text-left"
-              >
-              <Avatar className="h-10 w-10 shrink-0">
-                <AvatarImage src={me?.profile_photo_url ?? undefined} alt={displayName} />
-                <AvatarFallback className="bg-primary/10 text-primary font-semibold">{initials}</AvatarFallback>
-              </Avatar>
-              <span className="flex-1 min-w-0 truncate text-muted-foreground text-[13px]">Share something with the team…</span>
-              <span className="inline-flex items-center justify-center h-9 w-9 rounded-full bg-primary text-primary-foreground shrink-0">
-                <Plus className="h-4 w-4" />
-              </span>
-            </button>
-
-            {/* ACTIVITY label + badge filter row sits directly under the composer trigger */}
+            {/* ACTIVITY label + badge filter row sits above the posts */}
             <div className="duo-activity-row flex items-center justify-between px-1 py-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/85">
                 ACTIVITY
@@ -204,30 +177,7 @@ export function AnnouncementFeed({ composerOpen: composerOpenProp, onComposerOpe
             </div>
           ) : (
             <>
-              {hasPinnedStrip && (
-                <div className="space-y-3">
-                  <ShiftSwapBar offers={openShiftOffers} />
-                  {pinnedPosts.map(p => (
-                    <PostCard
-                      key={p.id}
-                      post={p}
-                      currentUserId={user?.id ?? null}
-                      canModerate={canModerate}
-                      onOpenSeenBy={setSeenByPost}
-                      onToggleReaction={toggleReaction}
-                      onDelete={(id) => deletePost(id)}
-                      onTogglePin={(id, pinned) => updatePost({ postId: id, pinned })}
-                      onEdit={(id, body) => updatePost({ postId: id, body })}
-
-                      onMarkSeen={markSeen}
-                    />
-                  ))}
-                  {regularPosts.length > 0 && (
-                    <div className="pt-1 border-t border-border/60" />
-                  )}
-                </div>
-              )}
-              {regularPosts.map(p => (
+              {feedPosts.map(p => (
                 <PostCard
                   key={p.id}
                   post={p}

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { Button } from '@/components/ui/button';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Plus } from 'lucide-react';
 import { AnnouncementFeed } from '@/components/feed/AnnouncementFeed';
 import { DmPanel } from '@/components/messages/DmPanel';
 import { useCanAccessHiring } from '@/hooks/useCanAccessHiring';
@@ -89,6 +89,10 @@ export default function Messages() {
             return { text: [c ? `${c} UNREAD` : '', a ? `${a} ANNOUNCEMENT${a === 1 ? '' : 'S'}` : ''].filter(Boolean).join(' · ') };
           })()}
           action={
+            <div className="flex items-center gap-2">
+            <Button size="icon" onClick={() => setComposerOpen(true)} className="shrink-0 shadow-sm" aria-label="New post">
+              <Plus className="h-5 w-5" />
+            </Button>
             <Button
               variant="default"
               size="icon"
@@ -103,6 +107,7 @@ export default function Messages() {
                 </span>
               )}
             </Button>
+            </div>
           }
         >
           Chats
