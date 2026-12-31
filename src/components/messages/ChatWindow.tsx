@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Settings, Trash2, Megaphone, Users, Loader2, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Settings, Trash2, Megaphone, Users, Loader2, ChevronDown } from 'lucide-react';
 import { isSameDay } from 'date-fns';
 import { supabase } from '@/integrations/supabase/client';
 import { Virtuoso } from 'react-virtuoso';
@@ -53,9 +53,11 @@ interface ChatWindowProps {
   onChatUpdated: () => void;
   focusMessageId?: string | null;
   onFocusMessageHandled?: () => void;
+  /** Shows a back arrow in the chat's own header. */
+  onBack?: () => void;
 }
 
-export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, focusMessageId, onFocusMessageHandled }: ChatWindowProps) {
+export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, focusMessageId, onFocusMessageHandled, onBack }: ChatWindowProps) {
   const data = useChatWindowData(chatId, chatDetails, focusMessageId, onFocusMessageHandled);
   const {
     currentUserId, isAdmin,
@@ -126,11 +128,19 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header */}
+      {!chatDetails && onBack && (
+        <div className="border-b border-border px-1 py-1 shrink-0">
+          <Button variant="ghost" size="icon" aria-label="Back to chats" onClick={onBack}><ArrowLeft className="h-5 w-5" /></Button>
+        </div>
+      )}
       {chatDetails && (
-        <div className="border-b border-border p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Avatar className="h-10 w-10">
+        <div className={`border-b border-border shrink-0 py-1.5 pr-2 ${onBack ? 'pl-1' : 'pl-3'}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {onBack && (
+                <Button variant="ghost" size="icon" className="shrink-0" aria-label="Back to chats" onClick={onBack}><ArrowLeft className="h-5 w-5" /></Button>
+              )}
+              <Avatar className="h-9 w-9 shrink-0">
                 {chatDetails.is_announcement ? (
                   <AvatarFallback className="bg-primary/10">
                     <Megaphone className="h-5 w-5 text-primary" />
@@ -147,8 +157,8 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
                   </>
                 )}
               </Avatar>
-              <div>
-                <h3 className="font-semibold">{chatDetails.title || 'Chat'}</h3>
+              <div className="min-w-0">
+                <h3 className="truncate font-semibold leading-tight">{chatDetails.title || 'Chat'}</h3>
                 {chatDetails.is_announcement ? (
                   <p className="text-xs text-muted-foreground">📢 Announcement</p>
                 ) : chatDetails.is_group ? (
@@ -261,7 +271,7 @@ export function ChatWindow({ chatId, chatDetails, onChatDeleted, onChatUpdated, 
               const showName = isFirstInCluster && !isOwnMessage;
               
               return (
-                <div id={`msg-${message.id}`} className={`py-0.5 px-4 sm:px-6 transition-colors ${message.isNew ? 'animate-fade-in' : ''}`}>
+                <div id={`msg-${message.id}`} className={`py-0.5 px-2.5 transition-colors ${message.isNew ? 'animate-fade-in' : ''}`}>
                   {showDateSeparator && <DateSeparator date={messageDate} />}
                   <MemoizedMessageBubble
                     message={message}

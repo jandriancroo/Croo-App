@@ -185,8 +185,8 @@ export function MessageBubble({
   if (isDeleted) {
     return (
       <div className={`flex gap-2 ${isOwnMessage ? 'flex-row-reverse' : ''} ${clusterSpacing}`}>
-        <div className="w-8 flex-shrink-0" />
-        <div className={`flex flex-col min-w-0 max-w-[75%] ${isOwnMessage ? 'items-end' : ''}`}>
+        {!isOwnMessage && <div className="w-8 flex-shrink-0" />}
+        <div className={`flex flex-col min-w-0 max-w-[88%] ${isOwnMessage ? 'items-end' : ''}`}>
           <div className="rounded-2xl px-3 py-2 bg-muted/50 border border-border/50 italic text-muted-foreground text-sm">
             🚫 This message was removed
           </div>
@@ -202,8 +202,8 @@ export function MessageBubble({
     <div
       className={`flex gap-2 ${isOwnMessage ? 'flex-row-reverse' : ''} ${clusterSpacing}`}
     >
-      <div className="w-8 flex-shrink-0">
-        {showAvatar && !isOwnMessage && (
+      {!isOwnMessage && <div className="w-8 flex-shrink-0">
+        {showAvatar && (
           <Avatar className="h-8 w-8">
             <AvatarImage src={message.profiles?.profile_photo_url || undefined} />
             <AvatarFallback className="text-xs">
@@ -211,10 +211,10 @@ export function MessageBubble({
             </AvatarFallback>
           </Avatar>
         )}
-      </div>
+      </div>}
 
       <div
-        className={`flex flex-col min-w-0 ${isShiftOffer ? 'w-full max-w-[92%]' : isAnnouncement ? 'max-w-[90%]' : 'max-w-[75%]'} overflow-hidden ${isOwnMessage ? 'items-end' : ''}`}
+        className={`flex flex-col min-w-0 ${isShiftOffer ? 'w-full max-w-full' : isAnnouncement ? 'max-w-[92%]' : 'max-w-[88%]'} overflow-hidden ${isOwnMessage ? 'items-end' : ''}`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -223,7 +223,7 @@ export function MessageBubble({
         style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'manipulation' }}
       >
         {showName && isFirstInCluster && (
-          <div className="flex items-center gap-2 mb-1 flex-wrap">
+          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
             <span className="text-xs font-medium text-muted-foreground">
               {isPending ? 'You' : getDisplayName(message.profiles?.full_name, (message.profiles as any)?.nickname) || 'Unknown'}
             </span>
@@ -318,7 +318,7 @@ export function MessageBubble({
             ) : null}
 
             {message.content && (
-              <div className="text-[15px] leading-relaxed">
+              <div className="text-[15px] leading-snug">
                 <MessageContent
                   content={message.content}
                   chatId={chatId}
@@ -327,29 +327,18 @@ export function MessageBubble({
               </div>
             )}
           </div>
-
-          {isOwnMessage && isLastInCluster && !isPending && (
-            <div className="flex justify-end mt-0.5 pr-1">
-              <ReadReceipts
-                messageId={message.id}
-                senderId={message.sender_id}
-                currentUserId={currentUserId}
-                chatId={chatId}
-              />
-            </div>
-          )}
         </div>
 
         {!isPending && (
           <>
-            <div className="flex items-center gap-1 mt-1 text-muted-foreground">
-              <ReactionPicker onSelect={reaction => onReaction(message.id, reaction)} />
-              <Button size="icon-sm" variant="ghost" aria-label="Reply" onClick={() => onReply(message)}>
+            <div className="flex items-center gap-1 text-muted-foreground">
+              <ReactionPicker className="h-7 min-h-0" onSelect={reaction => onReaction(message.id, reaction)} />
+              <Button size="icon-sm" variant="ghost" className="h-7 min-h-0" aria-label="Reply" onClick={() => onReply(message)}>
                 <MessageSquare className="h-3.5 w-3.5" />
               </Button>
               <Popover open={showMobileActions} onOpenChange={setShowMobileActions}>
                 <PopoverTrigger asChild>
-                  <Button ref={actionsTriggerRef} size="icon-sm" variant="ghost" aria-label="Message options">
+                  <Button ref={actionsTriggerRef} size="icon-sm" variant="ghost" className="h-7 min-h-0" aria-label="Message options">
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
                 </PopoverTrigger>
@@ -368,6 +357,16 @@ export function MessageBubble({
                   )}
                 </PopoverContent>
               </Popover>
+              {isOwnMessage && isLastInCluster && (
+                <span className="ml-1 mr-1">
+                  <ReadReceipts
+                    messageId={message.id}
+                    senderId={message.sender_id}
+                    currentUserId={currentUserId}
+                    chatId={chatId}
+                  />
+                </span>
+              )}
             </div>
             <MessageReactions messageId={message.id} currentUserId={currentUserId} />
           </>

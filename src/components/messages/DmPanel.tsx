@@ -157,12 +157,6 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
 
   const dmDetail = selectedChatId ? (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-2 p-3 border-b border-border shrink-0">
-        <Button variant="ghost" size="sm" onClick={() => { setSelectedChatId(null); fetchChats(); }}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <h3 className="text-sm font-semibold">Chat</h3>
-      </div>
       <div className="flex-1 min-h-0">
         <ChatWindow
           chatId={selectedChatId}
@@ -171,6 +165,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
           onChatUpdated={fetchChats}
           focusMessageId={focusMessageId && selectedChatId === initialChatId ? focusMessageId : null}
           onFocusMessageHandled={onFocusMessageHandled}
+          onBack={() => { setSelectedChatId(null); fetchChats(); }}
         />
       </div>
     </div>
@@ -180,7 +175,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
     <div className="flex flex-col h-full">
       {selectedHiringConversation ? (
         <>
-          <div className="flex items-center gap-2 p-3 border-b border-border shrink-0">
+          <div className="flex items-center gap-1 px-1 py-1 border-b border-border shrink-0">
             <Button variant="ghost" size="sm" onClick={() => setSelectedHiringConversation(null)}>
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -287,7 +282,7 @@ export function DmPanel({ open, onOpenChange, initialChatId, initialHiringApplic
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side={isMobile ? 'bottom' : 'right'}
-          className={duo.isDuo ? 'duo-slide p-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[420px] sm:max-w-[420px] p-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
+          className={duo.isDuo ? 'duo-slide p-0 gap-0 flex flex-col' : isMobile ? 'h-[92vh] p-0 gap-0 flex flex-col rounded-t-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground' : 'desk-drawer w-[420px] sm:max-w-[420px] p-0 gap-0 flex flex-col my-3 h-[calc(100vh-1.5rem)] rounded-l-[22px] rounded-r-none border border-r-0 shadow-2xl overflow-hidden [&_[data-radix-dialog-close]]:text-primary-foreground'}
         >
           {headerEl}
           {body}
