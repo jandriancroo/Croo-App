@@ -82,7 +82,7 @@ describe('Sales Summary date label chevron', () => {
     expect(screen.getByText('Hours')).toBeInTheDocument();
     expect(screen.queryByText('Last year')).toBeNull();
     expect(labor).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'Product' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Guests' }));
     expect(screen.getByText('Pizzas')).toBeInTheDocument();
     expect(labor).toBeInTheDocument();
     fireEvent.click(label);
