@@ -1516,6 +1516,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
     ? (salesData?.avgTicket ? formatCurrencyDecimal(salesData.avgTicket) : '--')
     : (guests && total ? formatCurrencyDecimal(total / guests) : '--');
   const monthByWeek = isMobile || duoPresentation;
+  const hourTotal = (salesData?.hourly ?? []).reduce((sum, h) => sum + (h.sales || 0), 0);
+  const dayPizzas = (typeof pc === 'object' ? pc.daily : pc) || 0;
   const dayPoints = (salesData?.weeklyBreakdown ?? []).map(d => {
     const dt = toBusinessDateTime(d.date);
     return { label: dt.toFormat('ccc'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
@@ -1526,7 +1528,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         const dt = toBusinessDateTime(d.date);
         return { label: dt.toFormat('d'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
       }))
-      : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, guests: h.checksCount, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
+      : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, guests: h.checksCount, pizzas: hourTotal > 0 ? ((h.sales || 0) / hourTotal) * dayPizzas : 0, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
   return (
     <SalesSummaryCard
       view={view}

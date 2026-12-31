@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Activity, AlertCircle, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flame, TrendingDown, TrendingUp } from 'lucide-react';
 import { ResponsiveContainer, Tooltip, ComposedChart, Bar, Area, XAxis, YAxis, CartesianGrid, ReferenceLine } from 'recharts';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
@@ -18,6 +18,8 @@ export interface SummaryPoint {
   projected?: number;
   laborPercent?: number;
   guests?: number;
+  /** Estimated from each hour's share of sales. */
+  pizzas?: number;
   gross?: number | null;
 }
 
@@ -56,6 +58,35 @@ interface Props {
 const usd = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
 
+const STATUS = {
+  ahead: { label: 'On Fire', Icon: Flame, tone: 'good' },
+  onTrack: { label: 'On Track', Icon: Activity, tone: 'info' },
+  behind: { label: 'Behind', Icon: AlertCircle, tone: 'bad' },
+} as const;
+
+/** Tap-open chip with the two amounts and the difference behind a percentage. */
+function ComparePopup({ percent, chipText, title, rows, className = '' }: {
+  percent: number; chipText: string; title: string; rows: [[string, number], [string, number]]; className?: string;
+}) {
+  const up = percent >= 0;
+  const diff = rows[0][1] - rows[1][1];
+  const Trend = up ? TrendingUp : TrendingDown;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className={`ssp-chip ${up ? 'ssp-chip-good' : 'ssp-chip-bad'} ${className}`} aria-label={`${chipText}. Show details`}>
+          <Trend aria-hidden="true" />{chipText}<ChevronUp aria-hidden="true" className="ssp-chip-more" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent side="top" sideOffset={6} className="w-auto rounded-md border-border bg-card px-3 py-2 text-sm text-popover-foreground shadow-lg">
+        <p className="font-medium">{title}</p>
+        {rows.map(([label, value]) => <p key={label} className="text-muted-foreground">{label}: <span className="text-foreground">{usd(value)}</span></p>)}
+        <p className={up ? 'text-success' : 'text-destructive'}>Difference: <span className="font-medium">{diff >= 0 ? '+' : '-'}{usd(Math.abs(diff))} ({signed(percent)})</span></p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 const OPTIONS: SegmentedOption<SummaryMetric>[] = [
   { value: 'sales', label: 'Sales' },
   { value: 'labor', label: 'Labor' },
@@ -81,6 +112,7 @@ export function SalesSummaryCard(p: Props) {
   const goalPct = p.goal > 0 && p.sales !== undefined ? (p.sales / p.goal) * 100 : null;
   const change = p.comparison && p.comparison.value > 0 && p.sales !== undefined
     ? ((p.sales - p.comparison.value) / p.comparison.value) * 100 : null;
+  const status = p.paceStatus ? STATUS[p.paceStatus] : null;
   const paceVsLY = p.pace > 0 && p.lastYear && p.lastYear > 0 ? ((p.pace - p.lastYear) / p.lastYear) * 100 : null;
 
   const byDay = metric === 'labor' && p.view === 'today';
@@ -110,15 +142,8 @@ export function SalesSummaryCard(p: Props) {
               <p className="ssp-big ssp-sales">{p.sales !== undefined ? usd(p.sales) : '--'}</p>
               {p.gross != null && <p className="ssp-label" data-testid="gross-sales-line">Gross {usd(p.gross)}</p>}
               {change !== null && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button type="button" className={`ssp-chip ${change >= 0 ? 'ssp-chip-good' : 'ssp-chip-bad'}`}>{signed(change)} vs {p.comparison!.label}</button>
-                  </PopoverTrigger>
-                  <PopoverContent side="top" align="start" className="w-auto rounded-md bg-card px-3 py-2 text-sm text-popover-foreground shadow-lg">
-                    <p className="font-medium">{p.comparison!.detail}</p>
-                    <p className="text-muted-foreground">Now {usd(p.sales!)}, then {usd(p.comparison!.value)}</p>
-                  </PopoverContent>
-                </Popover>
+                <ComparePopup percent={change} chipText={`${signed(change)} vs ${p.comparison!.label}`} title={p.comparison!.detail}
+                  rows={[[p.salesLabel, p.sales!], [p.comparison!.label === 'LY' ? 'Last year' : p.comparison!.label, p.comparison!.value]]} />
               )}
             </div>
             <div className="ssp-labor">
@@ -136,7 +161,10 @@ export function SalesSummaryCard(p: Props) {
           {goalPct !== null && (
             <div className="ssp-goal">
               <div className="ssp-track"><i style={{ width: `${Math.min(100, Math.max(0, goalPct))}%` }} /></div>
-              <p className="ssp-label">{Math.round(goalPct)}% of goal</p>
+              <div className="ssp-goal-row">
+                <p className="ssp-label">{Math.round(goalPct)}% of goal</p>
+                {status && <span className={`ssp-chip ssp-chip-${status.tone}`}><status.Icon aria-hidden="true" />{status.label}</span>}
+              </div>
             </div>
           )}
 
@@ -149,7 +177,10 @@ export function SalesSummaryCard(p: Props) {
               <Stat label="Goal">{p.goal > 0 ? usd(p.goal) : '--'}</Stat>
               <Stat label="Pace" tone={p.paceStatus === 'ahead' ? 'good' : p.paceStatus === 'behind' ? 'bad' : undefined}>
                 {p.pace > 0 ? usd(p.pace) : '--'}
-                {paceVsLY !== null && <span className="ssp-sub">{signed(paceVsLY)} vs LY</span>}
+                {paceVsLY !== null && (
+                  <ComparePopup className="ssp-chip-sm" percent={paceVsLY} chipText={`${signed(paceVsLY)} vs LY`} title="Pace vs last year"
+                    rows={[['Pace', p.pace], ['Last year', p.lastYear!]]} />
+                )}
               </Stat>
             </>}
             {metric === 'labor' && <>
@@ -187,6 +218,9 @@ export function SalesSummaryCard(p: Props) {
                     <p>{noun}: <span className="font-semibold">{fmt(Number(d[key]) || 0)}</span></p>
                     {metric === 'sales' && <p className="text-muted-foreground">Projected: {usd(d.projected || 0)}</p>}
                     {metric === 'sales' && d.gross != null && <p className="text-muted-foreground">Gross: {usd(d.gross)}</p>}
+                    {metric === 'sales' && (d.laborPercent || 0) > 0 && <p className="ssp-labor-text">Labor: <span className="font-medium">{d.laborPercent!.toFixed(1)}%</span></p>}
+                    {metric === 'sales' && (d.guests || 0) > 0 && <p className="text-muted-foreground">Guests: {d.guests}</p>}
+                    {metric !== 'labor' && (d.pizzas || 0) > 0 && <p className="text-muted-foreground">🍕 Pizzas: about {Math.round(d.pizzas!)}</p>}
                     {metric !== 'sales' && <p className="text-muted-foreground">Sales: {usd(d.sales)}</p>}
                   </div>
                 );
