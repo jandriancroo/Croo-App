@@ -3063,7 +3063,14 @@ html.duo .data-tile{height:100%;min-height:150px}
 .ssp-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 14px; min-height: 56px; text-align: center; }
 .ssp-stat + .ssp-stat { border-left: 1px solid hsl(var(--border)); }
 .ssp-value { font-size: 18px; line-height: 1.3; font-weight: 800; }
-.ssp-sub { display: block; font-size: 11px; font-weight: 600; color: hsl(var(--muted-foreground)); }
+.ssp-chip svg { width: 13px; height: 13px; margin-right: 4px; flex: none; }
+.ssp-chip .ssp-chip-more { width: 11px; height: 11px; margin: 0 0 0 3px; opacity: 0.7; }
+.ssp-chip-info { background: hsl(var(--primary) / 0.14); color: color-mix(in srgb, hsl(var(--primary)) 72%, hsl(var(--foreground))); }
+.ssp .ssp-chip-sm { min-height: 20px; margin-top: 2px; padding: 1px 6px; font-size: 11px; letter-spacing: -0.01em; }
+.ssp-chip-sm svg:first-child { display: none; }
+.ssp-goal-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.ssp-goal-row .ssp-chip { margin-top: 0; }
+.ssp-labor-text { color: color-mix(in srgb, hsl(var(--accent)) 82%, hsl(var(--foreground))); }
 .ssp-chart { padding: 12px 10px; }
 .ssp-chart-head { display: flex; justify-content: space-between; padding: 0 4px 4px; }
 .ssp-key::before { content: ''; display: inline-block; width: 14px; height: 0; border-top: 2px solid hsl(var(--muted-foreground) / 0.55); vertical-align: middle; margin-right: 5px; }
@@ -3073,6 +3080,7 @@ html.duo .data-tile{height:100%;min-height:150px}
 .dark .ssp-labor-num, [data-theme="oled"] .ssp-labor-num { color: color-mix(in srgb, hsl(var(--accent)) 50%, hsl(var(--foreground))); }
 /* The Duo gives every button a 44px minimum and its own ink; chips and the gross switch opt out. */
 html.duo .duo-dash .ssp button.ssp-chip { min-height: 24px; }
+html.duo .duo-dash .ssp button.ssp-chip-sm { min-height: 20px; }
 html.duo .duo-dash .ssp button.ssp-chip-bad { color: color-mix(in srgb, hsl(var(--destructive)) 72%, hsl(var(--foreground))); }
 html.duo .duo-dash .ssp button.ssp-chip-good { color: color-mix(in srgb, hsl(var(--success)) 72%, hsl(var(--foreground))); }
 html.duo .duo-dash .ssp button[role=switch] { min-height: 0; }
