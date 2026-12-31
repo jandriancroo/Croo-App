@@ -1110,7 +1110,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       // Handle midnight (00:00) as end of day - treat as 24
       if (closeHour === 0) closeHour = 24;
       
-      const completeHourly: Array<{ hour: string; sales: number; projected?: number; checksCount?: number }> = [];
+      const completeHourly: Array<{ hour: string; sales: number; projected?: number; checksCount?: number; laborPercent?: number }> = [];
       for (let hour = openHour; hour < closeHour; hour++) {
         const hourStr24 = `${hour.toString().padStart(2, '0')}:00`;
         const existingData = rawSalesData.hourly?.find(item => {
@@ -1125,7 +1125,8 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
           hour: formatTime12Hour(hourStr24),
           sales: existingData?.sales || 0,
           projected: existingData?.projected || 0,
-          checksCount: existingData?.checksCount || 0
+          checksCount: existingData?.checksCount || 0,
+          laborPercent: existingData?.laborPercent
         });
       }
 
@@ -1528,7 +1529,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
         const dt = toBusinessDateTime(d.date);
         return { label: dt.toFormat('d'), title: dt.toFormat('cccc, MMM d'), sales: d.sales, projected: d.projected, laborPercent: d.laborPercent, guests: d.guestCount, gross: grossForDay(showGross, salesData?.gross, d.date, d.sales) };
       }))
-      : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, guests: h.checksCount, pizzas: hourTotal > 0 ? ((h.sales || 0) / hourTotal) * dayPizzas : 0, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
+      : (salesData?.hourly ?? []).map(h => ({ label: h.hour.replace(/:00| /g, '').toLowerCase().replace(/m$/, ''), title: h.hour, sales: h.sales, projected: h.projected, laborPercent: (h.sales || 0) > 0 ? h.laborPercent : undefined, guests: h.checksCount, pizzas: hourTotal > 0 ? ((h.sales || 0) / hourTotal) * dayPizzas : 0, gross: grossForHour(showGross, salesData?.gross, String(h.hour), h.sales) }));
   return (
     <SalesSummaryCard
       view={view}
@@ -1558,7 +1559,7 @@ export function SalesSummary({ locationSettings, onSalesDataChange }: SalesOverv
       ticket={ticket}
       guests={guests ? String(guests) : '--'}
       points={points}
-      laborPoints={view === 'month' ? points : dayPoints}
+      dayPoints={dayPoints}
       delayedNote={view === 'today' && isToday && toastFresh.isDelayed ? (
         <p className="mt-2 text-xs font-semibold text-warning">Toast data delayed{toastFresh.lastLabel ? `, last update ${toastFresh.lastLabel}` : ''}</p>
       ) : null}
