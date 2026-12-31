@@ -39,7 +39,6 @@ const SalesSummary = lazyWithRetry(() => import('./SalesSummary').then(m => ({ d
 import { PromoTrackerSection } from './promo/PromoTrackerSection';
 import { DEFAULT_SECTION_ORDER, getSectionOrder } from './EditDashboardDialog';
 import { toast } from 'sonner';
-import { Card } from '@/components/ui/card';
 import { GripVertical } from 'lucide-react';
 import { useIsOledTheme } from '@/hooks/useIsOledTheme';
 import { DashSectionTitle } from './DashSectionTitle';
@@ -113,7 +112,8 @@ function SortableDataCube({ cube, salesData, isLoading, locationSettings, isReor
         className={`w-full ${isDragging ? 'opacity-50' : ''} relative`}
         {...(isReorderMode ? { ...attributes, ...listeners } : {})}
       >
-        <Card className={`overflow-hidden ${isReorderMode ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+        {/* No card here: SalesSummary draws its own cards. */}
+        <div className={isReorderMode ? 'cursor-grab active:cursor-grabbing' : ''}>
           {/* Reorder overlay */}
           {isReorderMode && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40 rounded-lg">
@@ -123,12 +123,12 @@ function SortableDataCube({ cube, salesData, isLoading, locationSettings, isReor
             </div>
           )}
           <div className={isReorderMode ? 'opacity-85' : ''}>
-            <Suspense fallback={<div className="h-[320px] w-full animate-pulse bg-muted/40" />}>
+            <Suspense fallback={<div className="h-[320px] w-full animate-pulse rounded-2xl bg-muted/40" />}>
               <SalesSummary locationSettings={locationSettings} onSalesDataChange={onSalesDataChange as any} />
             </Suspense>
 
           </div>
-        </Card>
+        </div>
       </div>
     );
   }
