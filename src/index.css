@@ -3106,7 +3106,7 @@ html.duo .duo-dash .ssp .ssp-switch-item[data-state=on] { color: hsl(var(--prima
 .tasks-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tasks-ctl > [role="group"], .tasks-ctl > .contents > [role="group"] { flex: 1 1 170px; display: flex; width: auto; }
 .tasks-ctl > [role="group"] > *, .tasks-ctl > .contents > [role="group"] > * { flex: 1 1 0; padding-inline: 8px; }
-.tasks-ctl > .tasks-date { flex: 1 1 100%; }
+.tasks-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .tasks-ctl + [role="tabpanel"] { margin-top: 12px; }
 .tasks-side { margin-top: 10px; }
 .tasks-side-day { display: none; }
@@ -3147,10 +3147,9 @@ html:not(.duo) .tasks-day-row svg { width: 18px; height: 18px; }
   /* Switches are only as wide as they need to be; full width is a phone pattern. */
   .tasks-ctl > [role="group"] { flex: 0 0 240px; }
   .tasks-ctl > .contents > [role="group"] { flex: 0 0 280px; }
-  .tasks-ctl > .tasks-date { flex: 0 0 300px; margin-left: auto; }
-  .tasks-ctl > .tasks-date > div { min-height: 40px; padding-block: 0; }
-  .tasks-ctl > .tasks-date button { height: 40px; }
-  .tasks-ctl > .tasks-date span { font-size: 15px; }
+  .tasks-main > .tasks-date > div { min-height: 40px; padding-block: 0; }
+  .tasks-main > .tasks-date button { height: 40px; }
+  .tasks-main > .tasks-date span { font-size: 15px; }
   html:not(.duo) .tasks-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
   html:not(.duo) .tasks-side { margin-top: 0; }
   html:not(.duo) .tasks-side-day { display: block; }

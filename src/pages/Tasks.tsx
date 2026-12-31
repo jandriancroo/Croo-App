@@ -186,8 +186,6 @@ export default function Tasks() {
                     options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]}
                   />
                 )}
-                {/* Own row on phones, same row as the switches on iPad and desktop. */}
-                {!duo.isDuo && activeTab === 'history' && dateNav}
           </div>
 
           <TabsContent value="history" className="space-y-4">
@@ -198,6 +196,9 @@ export default function Tasks() {
                 {duo.isDuo && dateNav}
 
                 <div className={duo.isDuo ? 'contents' : 'tasks-split'}>
+                {/* The date bar sits on the column it drives, at that column's width. */}
+                <div className={duo.isDuo ? 'contents' : 'tasks-main'}>
+                {!duo.isDuo && dateNav}
                 {viewMode === 'grouped' ? (
                   <TasksHistoryTimeline
                     historyStats={historyStats}
@@ -218,6 +219,7 @@ export default function Tasks() {
                     />
                   </Suspense>
                 )}
+                </div>
                 {!duo.isDuo && (viewMode === 'grouped'
                   ? totalCount > 0 && <aside className="tasks-side tasks-side-day">{summary}</aside>
                   : <aside className="tasks-side" ref={setSideSlot} />)}
