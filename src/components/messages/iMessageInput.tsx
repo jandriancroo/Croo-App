@@ -169,7 +169,7 @@ export function IMessageInput({
 
   return (
     <div 
-      className="px-3 pb-kb-safe pt-2 flex-shrink-0 bg-background"
+      className="px-2 pb-kb-safe pt-1.5 flex-shrink-0 bg-background"
     >
       {/* Reply preview */}
       {replyTo && (

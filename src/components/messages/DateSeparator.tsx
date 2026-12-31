@@ -13,7 +13,7 @@ export function DateSeparator({ date }: DateSeparatorProps) {
   };
 
   return (
-    <div className="flex items-center justify-center my-4 px-4">
+    <div className="flex items-center justify-center my-2 px-1">
       <div className="flex-1 h-px bg-border/50" />
       <span className="px-3 text-xs text-muted-foreground font-medium">
         {getDateLabel()}
