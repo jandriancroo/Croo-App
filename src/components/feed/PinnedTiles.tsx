@@ -6,7 +6,7 @@ import type { FeedPost } from '@/hooks/useAnnouncementFeed';
 const COLORS = ['bg-primary text-primary-foreground', 'bg-accent text-accent-foreground', 'bg-foreground text-background'];
 
 /** Pinned posts as a row of tiles. The posts stay in the feed below; a tap jumps to the post. */
-export function PinnedTiles({ posts, onSelect }: { posts: FeedPost[]; onSelect: (postId: string) => void }) {
+export function PinnedTiles({ posts, onSelect, tagFor }: { posts: FeedPost[]; onSelect: (postId: string) => void; tagFor?: (ids: (string | undefined)[]) => string | null }) {
   if (!posts.length) return null;
   return (
     <section aria-label="Pinned posts" className="space-y-1.5">
@@ -15,6 +15,7 @@ export function PinnedTiles({ posts, onSelect }: { posts: FeedPost[]; onSelect: 
         {posts.map((p, i) => {
           const photo = p.media.find((m) => m.type === 'image')?.url;
           const title = p.subject || p.body.split('\n')[0] || 'Pinned post';
+          const tag = tagFor?.(p.store_ids ?? []);
           return (
             <button
               key={p.id}
@@ -33,7 +34,7 @@ export function PinnedTiles({ posts, onSelect }: { posts: FeedPost[]; onSelect: 
               )}
               <span className="relative min-w-0">
                 <span className="line-clamp-2 text-xs font-semibold leading-tight">{title}</span>
-                <span className="block text-[10px] opacity-80">{formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}</span>
+                <span className="block truncate text-[10px] opacity-80">{tag ?? formatDistanceToNowStrict(new Date(p.created_at), { addSuffix: true })}</span>
               </span>
             </button>
           );

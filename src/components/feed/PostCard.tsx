@@ -1,3 +1,4 @@
+import { StoreTag } from './StoreTag';
 import { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,9 @@ interface PostCardProps {
   onTogglePin?: (postId: string, pinned: boolean) => void | Promise<void>;
   onEdit?: (postId: string, body: string) => void | Promise<void>;
   onMarkSeen?: (postId: string) => boolean | Promise<boolean>;
+  /** Which store(s) this went to; only set when the viewer has more than one. */
+  storeTag?: string | null;
+  storeNames?: string[];
 }
 
 
@@ -43,7 +47,7 @@ function friendlyFileName(m: { name?: string; url: string }) {
   } catch { return 'Attachment'; }
 }
 
-function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggleReaction, onDelete, onTogglePin, onEdit, onMarkSeen }: PostCardProps) {
+function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggleReaction, onDelete, onTogglePin, onEdit, onMarkSeen, storeTag, storeNames }: PostCardProps) {
   const authorName = post.author?.nickname || post.author?.full_name || 'Unknown';
   const isMine = post.author_id === currentUserId;
   const images = post.media.filter(m => m.type === 'image').slice(0, 4);
@@ -162,8 +166,9 @@ function PostCardImpl({ post, currentUserId, canModerate, onOpenSeenBy, onToggle
     </div>
   );
 
-  const chips = (post.is_announcement || post.badge || post.channel) && (
+  const chips = (storeTag || post.is_announcement || post.badge || post.channel) && (
     <div className={cn('flex flex-wrap items-center gap-1 pl-4 pt-3 min-w-0', canManage && hasPhoto ? 'pr-12' : 'pr-4')}>
+      {storeTag && <StoreTag label={storeTag} names={storeNames ?? []} />}
       {post.is_announcement && (
         <span className="inline-flex items-center rounded-full bg-muted px-2 py-1" aria-label="Announcement" title="Announcement"><Megaphone className="h-3.5 w-3.5" /></span>
       )}
