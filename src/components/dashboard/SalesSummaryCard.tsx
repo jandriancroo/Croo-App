@@ -6,7 +6,7 @@ import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmente
 import { useLaborGoals, laborGoalTone } from '@/hooks/useLaborGoals';
 
 /**
- * Phone + Duo Sales Summary. Display only: every number arrives from SalesSummary,
+ * The Sales Summary on every screen. Display only: every number arrives from SalesSummary,
  * which stays the one owner of fetching, pace, goal and comparison math.
  */
 export type SummaryMetric = 'sales' | 'labor' | 'product';
@@ -23,6 +23,8 @@ export interface SummaryPoint {
 
 interface Props {
   view: 'today' | 'week' | 'month';
+  /** Phones and the Duo group the month graph by week; wider screens show each day. */
+  monthByWeek: boolean;
   periodLabel: string;
   onPrev: () => void;
   onNext: () => void;
@@ -69,7 +71,7 @@ function Stat({ label, children, tone }: { label: string; children: ReactNode; t
   );
 }
 
-export function SalesSummaryPhone(p: Props) {
+export function SalesSummaryCard(p: Props) {
   const [metric, setMetric] = useState<SummaryMetric>('sales');
   const goals = useLaborGoals();
   const laborGoal = p.view === 'today' ? goals.forDate(p.goalDate) : goals.weekly;
@@ -86,11 +88,12 @@ export function SalesSummaryPhone(p: Props) {
   const key = metric === 'sales' ? 'sales' : metric === 'labor' ? 'laborPercent' : 'guests';
   const hasBars = points.some((d) => (Number(d[key]) || 0) > 0 || (metric === 'sales' && (d.projected || 0) > 0));
   const noun = metric === 'sales' ? 'Sales' : metric === 'labor' ? 'Labor %' : 'Guests';
-  const per = p.view === 'month' ? 'by week' : p.view === 'week' || byDay ? 'by day' : 'by hour';
+  const per = p.view === 'month' && p.monthByWeek ? 'by week' : p.view !== 'today' || byDay ? 'by day' : 'by hour';
   const fmt = (v: number) => (metric === 'sales' ? usd(v) : metric === 'labor' ? `${v.toFixed(1)}%` : String(Math.round(v)));
 
   return (
     <div className="ssp">
+      <div className="ssp-grid">
       <section className="ssp-card">
         <div className="ssp-head">
           <button type="button" aria-label="Previous" onClick={p.onPrev}><ChevronLeft aria-hidden="true" /></button>
@@ -169,10 +172,10 @@ export function SalesSummaryPhone(p: Props) {
           {metric === 'sales' && <p className="ssp-label ssp-key">Projected</p>}
         </div>
         {hasBars ? (
-          <ResponsiveContainer width="100%" height={190}>
+          <div className="ssp-plot"><ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={points} barCategoryGap="14%" margin={{ top: 8, right: 2, left: -8, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} interval="preserveStartEnd" axisLine={false} tickLine={false} />
+              <XAxis dataKey="label" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} interval="equidistantPreserveStart" axisLine={false} tickLine={false} />
               <YAxis width={46} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false}
                 tickFormatter={(v: number) => (metric === 'sales' ? (v >= 1000 ? `$${Math.round(v / 100) / 10}k` : `$${v}`) : metric === 'labor' ? `${v}%` : String(v))} />
               <Tooltip cursor={{ fill: 'hsl(var(--muted) / 0.5)' }} content={({ active, payload }) => {
@@ -192,12 +195,13 @@ export function SalesSummaryPhone(p: Props) {
               {metric === 'labor' && laborGoal != null && <ReferenceLine y={laborGoal} ifOverflow="extendDomain" stroke="hsl(var(--foreground) / 0.55)" strokeDasharray="4 4" />}
               <Bar dataKey={key} fill={metric === 'labor' ? 'hsl(var(--accent))' : 'hsl(var(--primary))'} radius={[4, 4, 0, 0]} isAnimationActive={false} />
             </ComposedChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer></div>
         ) : (
           <div className="ssp-empty">No {noun === 'Labor %' ? 'labor' : noun.toLowerCase()} data {per} yet</div>
         )}
         {p.footer}
       </section>
+      </div>
       {p.children}
     </div>
   );
