@@ -1098,7 +1098,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                     }`}
                   >
                     <Icon className="h-4 w-4 flex-shrink-0" />
-                    <span className="text-sm hidden xl:inline">{item.label}</span>
+                    <span className="text-sm hidden lg:inline">{item.label}</span>
                     {showBadge && (
                       <Badge variant="destructive" className="absolute -top-1 -right-1 h-5 min-w-5 flex items-center justify-center p-0 text-[10px] rounded-full">
                         {unreadCount > 99 ? '99+' : unreadCount}
@@ -1120,7 +1120,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                       }`}
                     >
                       <Clock className="h-4 w-4 flex-shrink-0" />
-                      <span className="text-sm hidden xl:inline">Time</span>
+                      <span className="text-sm hidden lg:inline">Time</span>
                       <ChevronDown className="h-3 w-3 flex-shrink-0" />
                     </button>
                   </DropdownMenuTrigger>
@@ -1194,7 +1194,7 @@ const [updateAvailable, setUpdateAvailable] = useState<boolean | null>(null); //
                   onClick={() => setLocationDialogOpen(true)}
                 >
                   <MapPin className="h-4 w-4 flex-shrink-0" />
-                  <span className="max-w-[160px] truncate text-sm flex flex-col items-start leading-tight">
+                  <span className="max-w-[160px] lg:max-w-[100px] xl:max-w-[160px] truncate text-sm flex flex-col items-start leading-tight">
                     <span className="truncate">{isOnOrgDash ? (orgDashName || 'Select Location') : currentLocation?.name}</span>
                   </span>
                 </button>
