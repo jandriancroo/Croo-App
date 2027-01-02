@@ -70,6 +70,6 @@ Ask your accountant what they need this week. Pick one count time for every stor
 
 Built for operators, by operators.
 
-**If you want to see how a crew counts by voice with Theo and how counts compare across stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a crew counts by voice with Theo and how counts compare across stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

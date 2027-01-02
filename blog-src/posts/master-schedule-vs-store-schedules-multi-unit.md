@@ -77,6 +77,6 @@ A master schedule gives you consistency and costs you speed and ownership. Store
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo handle scheduling across several stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo handle scheduling across several stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -50,6 +50,6 @@ Have a question that isn't here? Bring it to a walkthrough and we'll go through 
 
 Built for operators, by operators.
 
-**If you're running more than one store and want to talk it through, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you're running more than one store and want to talk it through, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

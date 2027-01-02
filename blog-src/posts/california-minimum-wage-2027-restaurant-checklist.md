@@ -64,6 +64,6 @@ Figure out which rate applies to each store, update everyone below it, fix payro
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo keep labor in view across your stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo keep labor in view across your stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

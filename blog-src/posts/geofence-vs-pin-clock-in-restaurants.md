@@ -83,6 +83,6 @@ Whichever clock you use, punch problems still show up mid-shift. Theo, the voice
 
 Built for operators, by operators.
 
-**If you want to see a PIN clock that knows the schedule, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see a PIN clock that knows the schedule, [book a demo with CrooHQ](/demo).**
 
 **[See the CrooHQ time clock](https://croohq.com/).**

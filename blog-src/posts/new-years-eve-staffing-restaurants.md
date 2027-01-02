@@ -71,6 +71,6 @@ Set your hours now. Build the New Year's Eve close and the New Year's Day open t
 
 Built for operators, by operators.
 
-**If you want to see how a manager handles a holiday call-out with Theo from the line, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a manager handles a holiday call-out with Theo from the line, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

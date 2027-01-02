@@ -70,6 +70,6 @@ Decide early, write it down, and have a plan for the call-out you hope doesn't c
 
 Built for operators, by operators.
 
-**If you'd like to see how CrooHQ and Theo handle schedules and call-outs across several stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you'd like to see how CrooHQ and Theo handle schedules and call-outs across several stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

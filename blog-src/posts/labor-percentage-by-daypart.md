@@ -74,6 +74,6 @@ Split the day into the blocks you staff. Judge open and close by minimum crew, a
 
 Built for operators, by operators.
 
-**If you want to see how a manager gets a sales read from Theo in the middle of a shift, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a manager gets a sales read from Theo in the middle of a shift, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

@@ -66,6 +66,6 @@ Print the policy, post it near the clock, and cover it at hire. Put the signatur
 
 Built for operators, by operators.
 
-**If you want to see how a clock tied to the schedule catches missed punches early, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a clock tied to the schedule catches missed punches early, [book a demo with CrooHQ](/demo).**
 
 **[See the CrooHQ time clock](https://croohq.com/).**

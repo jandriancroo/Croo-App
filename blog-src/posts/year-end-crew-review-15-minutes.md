@@ -75,6 +75,6 @@ Fifteen minutes, one on one, off the line. Two specific wins, two questions you 
 
 Built for operators, by operators.
 
-**If you want to see what your managers and crew use every shift in CrooHQ, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see what your managers and crew use every shift in CrooHQ, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

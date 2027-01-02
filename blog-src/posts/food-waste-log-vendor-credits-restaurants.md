@@ -84,6 +84,6 @@ Pick one store and one week. Use the five fields. Review on the following Monday
 
 Built for operators, by operators.
 
-**To see how CrooHQ and Theo can handle logs like this across your stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**To see how CrooHQ and Theo can handle logs like this across your stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

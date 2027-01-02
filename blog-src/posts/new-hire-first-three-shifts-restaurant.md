@@ -72,6 +72,6 @@ Don't stop at three. At the end of shift three, ask the same question you asked 
 
 Built for operators, by operators.
 
-**If you want to see how a schedule, clock, and task list work together for a new hire, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how a schedule, clock, and task list work together for a new hire, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

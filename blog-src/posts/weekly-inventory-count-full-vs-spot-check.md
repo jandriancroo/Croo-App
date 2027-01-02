@@ -87,6 +87,6 @@ If you can only do one, pick whichever your team will actually complete every we
 
 Built for operators, by operators.
 
-**To see how CrooHQ and Theo support counts across your stores, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**To see how CrooHQ and Theo support counts across your stores, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

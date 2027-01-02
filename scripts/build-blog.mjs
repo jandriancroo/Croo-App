@@ -6,6 +6,12 @@ import fs from "node:fs"; import path from "node:path";
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SRC = path.join(ROOT, "blog-src"), OUT = path.join(ROOT, "public/blog"), A = path.join(OUT, "assets");
 const SITE = "https://croohq.com", DEMO = "/demo";
+const FORBIDDEN_HOST = "supaclose.lovable.app";
+const assertNoForbiddenHost = (where, text) => {
+  if (String(text).includes(FORBIDDEN_HOST)) {
+    throw new Error(`${where}: forbidden URL host ${FORBIDDEN_HOST}. Use ${DEMO} or ${SITE} instead.`);
+  }
+};
 // Front matter dates stay staggered and are the only sort key. A live page
 // publishes on min(scheduled date, the America/Los_Angeles build date): that
 // value is datePublished, the byline, the index, posts.json, and RSS pubDate.
@@ -47,13 +53,15 @@ const head = (o) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(o.title)}"><meta name="twitter:description" content="${esc(o.desc)}"><meta name="twitter:image" content="${o.img}">
 ${ldTag(o.ld)}
 ${FONT}<style>${CSS}</style></head><body>`;
-fs.rmSync(OUT,{recursive:true,force:true}); fs.mkdirSync(A,{recursive:true});
-fs.copyFileSync(path.join(SRC,"jordan-avatar.png"), path.join(A,"jordan-avatar.png"));
 const posts = fs.readdirSync(path.join(SRC,"posts")).filter(f=>f.endsWith(".md")).map(f => {
-  const [, fm, body] = fs.readFileSync(path.join(SRC,"posts",f),"utf8").split(/^---\n/m);
+  const raw = fs.readFileSync(path.join(SRC,"posts",f),"utf8");
+  assertNoForbiddenHost(`blog-src/posts/${f}`, raw);
+  const [, fm, body] = raw.split(/^---\n/m);
   const m = Object.fromEntries([...fm.matchAll(/^(\w+):\s*"?(.*?)"?\s*$/gm)].map(x=>[x[1],x[2]]));
   m.date = String(m.date); for (const k of ["title","seo_title","meta_description","slug","date","hero"]) if (!m[k]) throw new Error(`${f}: missing ${k}`);
   return { ...m, body }; }).sort((a,b)=>b.date.localeCompare(a.date));
+fs.rmSync(OUT,{recursive:true,force:true}); fs.mkdirSync(A,{recursive:true});
+fs.copyFileSync(path.join(SRC,"jordan-avatar.png"), path.join(A,"jordan-avatar.png"));
 for (const p of posts) {
   for (const s of ["1600x900","1200x627"]) fs.copyFileSync(path.join(SRC,"heroes",`${p.hero}-${s}.png`), path.join(A,`${p.slug}-${s}.png`));
   const parts = p.body.trim().split(/\n\s*\n/), cta = parts.slice(-2), main = parts.slice(0,-2).join("\n\n");
@@ -78,6 +86,7 @@ for (const p of posts) {
 <article>${conv(main)}</article>
 <section class="cta"><h3>Run the shift, not the spreadsheet.</h3><p>Your crew's HQ, built for operators, by operators.</p><div class="btns">${ctah}</div><div class="by sm"><img src="/blog/assets/jordan-avatar.png" alt="Jordan Andrian" width="44" height="44"><div><b>Jordan Andrian</b>, Founder, CrooHQ<br><span>${BIO}</span></div></div></section></main>
 ${FOOTER}</body></html>\n`;
+  assertNoForbiddenHost(`public/blog/${p.slug}/index.html`, html);
   fs.mkdirSync(path.join(OUT,p.slug),{recursive:true}); fs.writeFileSync(path.join(OUT,p.slug,"index.html"),html); console.log("post", p.slug, published === p.date ? p.date : `${p.date} -> ${published}`); }
 const cards = posts.map(p=>`<a class="card" href="/blog/${p.slug}/"><img src="/blog/assets/${p.slug}-1200x627.png" alt="${esc(p.hero_alt||p.title)}" width="1200" height="627" loading="lazy"><div><time datetime="${publishedOn(p)}">${fmtDate(publishedOn(p))}</time><h2>${esc(p.title)}</h2><p>${esc(p.excerpt)}</p></div></a>`).join("\n");
 const desc = "Operator notes from CrooHQ founder Jordan Andrian on restaurant scheduling, time punches, labor, and running a calmer shift.";
@@ -108,4 +117,8 @@ ${posts.map(p => `  <item>
 `);
 // blog sitemap (referenced from public/sitemap.xml index). lastmod never exceeds the build date.
 fs.writeFileSync(path.join(ROOT,"public/blog-sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE}/blog/</loc><lastmod>${publishedOn(posts[0])}</lastmod></url>\n${posts.map(p=>`  <url><loc>${SITE}/blog/${p.slug}/</loc><lastmod>${modifiedOn(p)}</lastmod></url>`).join("\n")}\n</urlset>\n`);
+for (const rel of ["index.html", "feed.xml", "posts.json"]) {
+  assertNoForbiddenHost(`public/blog/${rel}`, fs.readFileSync(path.join(OUT, rel), "utf8"));
+}
+assertNoForbiddenHost("public/blog-sitemap.xml", fs.readFileSync(path.join(ROOT, "public/blog-sitemap.xml"), "utf8"));
 console.log(`listing: ${posts.length} posts; feed public/blog/feed.xml; build date ${buildDate}`);

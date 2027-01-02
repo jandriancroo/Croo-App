@@ -68,6 +68,6 @@ Even better, when you or your GM want a quick read on how the week is tracking, 
 
 Built for operators, by operators.
 
-**If you want to start 2027 with calmer stores and managers who love their daily tools, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to start 2027 with calmer stores and managers who love their daily tools, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

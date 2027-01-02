@@ -50,6 +50,6 @@ While you are tightening up January admin, pair this walkthrough with our [W-2 a
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo keep multi-unit stores organized without the paperwork headache, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo keep multi-unit stores organized without the paperwork headache, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**

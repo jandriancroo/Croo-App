@@ -62,6 +62,6 @@ Pair this year-end payroll handoff with our [January labor law poster and handbo
 
 Built for operators, by operators.
 
-**If you want to see how CrooHQ and Theo take the friction out of daily store ops and payroll prep, [book a demo with CrooHQ](https://supaclose.lovable.app/demo).**
+**If you want to see how CrooHQ and Theo take the friction out of daily store ops and payroll prep, [book a demo with CrooHQ](/demo).**
 
 **[See CrooHQ](https://croohq.com/).**
